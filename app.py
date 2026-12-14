@@ -7,7 +7,7 @@ from supabase import create_client
 
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
 
-# --- 1. SAFE SECRET LOADER ---
+# --- 1. SAFE SECRET LOADER & DEBUGGER ---
 def get_secret(key, default=""):
     try:
         return str(st.secrets[key]).strip()
@@ -18,6 +18,12 @@ SUPABASE_URL = get_secret("https://jfcgvmjwdukkwthuvfrm.supabase.co").rstrip("/"
 SUPABASE_KEY = get_secret("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0")
 ODDS_API_KEY = get_secret("c0eeb40fc69cdfa7da2f3e615e44f99e")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "Kerry2026!Logan2019!")
+
+# Temporary debug line to show what keys Streamlit actually sees
+try:
+    st.caption(f"Debug - Secrets loaded: {list(st.secrets.keys())}")
+except Exception as e:
+    st.caption(f"Debug - Could not read secrets: {e}")
 
 supabase = None
 if SUPABASE_URL and SUPABASE_KEY:
