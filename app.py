@@ -8,7 +8,7 @@ from supabase import create_client
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
 
 # --- 1. LOAD SECRETS ---
-SUPABASE_URL = st.secrets.get("https://jfcgvmjwdukkwthuvfrm.supabase.co", os.environ.get("https://jfcgvmjwdukkwthuvfrm.supabase.co", ""))
+SUPABASE_URL = st.secrets.get("https://jfcgvmjwdukkwthuvfrm.supabase.co/rest/v1/", os.environ.get("https://jfcgvmjwdukkwthuvfrm.supabase.co/rest/v1/", ""))
 SUPABASE_KEY = st.secrets.get("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0", os.environ.get("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0", ""))
 ODDS_API_KEY = st.secrets.get("c0eeb40fc69cdfa7da2f3e615e44f99e", os.environ.get("c0eeb40fc69cdfa7da2f3e615e44f99e", ""))
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", "Kerry2026!Logan2019!")
