@@ -115,13 +115,21 @@ if is_admin_view:
 else:
     tab_play, tab_board = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard"])
     tab_admin = None
-# === TAB 1: PLAYER PICKS (WITH 4-DIGIT PIN PROTECTION) ===
+# === TAB 1: PLAYER PICKS (WITH NICKNAME PIN & MINI-LEAGUE PIN) ===
 with tab_play:
-    c1, c2, c3 = st.columns([2, 1, 1.2])
+    c1, c2, c3, c4 = st.columns([2, 1.1, 1.3, 1.1])
     username = c1.text_input("Your Player Nickname", placeholder="e.g. WithamLeftHook").strip()
-    user_pin = c2.text_input("4-Digit PIN", max_chars=4, type="password", placeholder="1234").strip()
+    user_pin = c2.text_input("Your 4-Digit PIN", max_chars=4, type="password", placeholder="1234").strip()
     league_code = c3.text_input("Mini-League Code", value=url_league).strip().upper() or "GLOBAL"
-    st.caption("🔒 Set a 4-digit PIN to lock your nickname so nobody else can change your picks. Want a league with mates? Invent any code (e.g. `PUB26`)!")
+    league_pin = c4.text_input(
+        "League PIN (If Private)",
+        max_chars=4,
+        type="password",
+        placeholder="Open" if league_code == "GLOBAL" else "4-digit",
+        disabled=(league_code == "GLOBAL")
+    ).strip()
+
+    st.caption("🔒 **Your PIN** locks your nickname. **GLOBAL** is open to everyone—or invent a custom **Mini-League Code + 4-digit League PIN** to share a private league with mates!")
 
     if not username:
         st.info("👆 Type your nickname and a 4-digit PIN above to load the upcoming fight card.")
@@ -131,13 +139,22 @@ with tab_play:
         existing_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
         saved_pin = existing_rows[0].get("pin") if existing_rows else None
 
-        # Verify PIN if nickname already exists
+        # 1. Verify Player Nickname PIN
         pin_valid = True
         if saved_pin and saved_pin != "0000" and user_pin != saved_pin:
             pin_valid = False
-            st.warning(f"🔒 **{username}** is already registered! Enter the correct **4-digit PIN** above to view or edit your picks.")
+            st.warning(f"🔒 **{username}** is already registered! Enter your **4-digit PIN** above to view or edit your picks.")
 
-        if pin_valid:
+        # 2. Verify Mini-League PIN (for non-GLOBAL leagues)
+        league_valid = True
+        if pin_valid and league_code != "GLOBAL":
+            league_rows = [p for p in all_picks if p.get("league_code", "GLOBAL").upper() == league_code and p.get("league_pin")]
+            saved_league_pin = league_rows[0].get("league_pin") if league_rows else None
+            if saved_league_pin and league_pin != saved_league_pin:
+                league_valid = False
+                st.warning(f"🔒 Mini-League **{league_code}** is private! Enter the **4-digit League PIN** above to join.")
+
+        if pin_valid and league_valid:
             user_picks = {p["fight_id"]: p for p in existing_rows}
             rows_to_save = []
 
@@ -192,6 +209,7 @@ with tab_play:
                             "username": username,
                             "pin": user_pin,
                             "league_code": league_code,
+                            "league_pin": "" if league_code == "GLOBAL" else league_pin,
                             "fight_id": f["id"],
                             "pick_winner": pick_w,
                             "pick_method": pick_m,
@@ -205,9 +223,11 @@ with tab_play:
                     st.error("⚠️ Please enter a 4-digit number PIN (e.g. `1234`) to protect your nickname.")
                 elif not is_clean_name(league_code):
                     st.error("⚠️ Mini-League code must be 3–20 clean characters.")
+                elif league_code != "GLOBAL" and (len(league_pin) != 4 or not league_pin.isdigit()):
+                    st.error("⚠️ Please enter a 4-digit League PIN for your private Mini-League (or use `GLOBAL`).")
                 elif supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
-                    st.success(f"Picks & PIN locked in for **{username}** (League: **{league_code}**)!")
+                    st.success(f"Picks locked in for **{username}** in **{league_code}**!")
                     st.rerun()
 
 # === TAB 2: LEADERBOARD ===
