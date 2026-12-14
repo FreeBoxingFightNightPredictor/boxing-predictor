@@ -7,20 +7,17 @@ from supabase import create_client
 
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
 
-# --- 1. SAFE SECRET LOADER & DEBUGGER ---
+# --- 1. LOAD SECRETS ---
 def get_secret(key, default=""):
     try:
         return str(st.secrets[key]).strip()
     except Exception:
         return str(os.environ.get(key, default)).strip()
 
-SUPABASE_URL = get_secret("https://jfcgvmjwdukkwthuvfrm.supabase.co").rstrip("/")
-SUPABASE_KEY = get_secret("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0")
-ODDS_API_KEY = get_secret("c0eeb40fc69cdfa7da2f3e615e44f99e")
-ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "Kerry2026!Logan2019!")
-
-# Diagnostic check to see exact lengths & start of URL
-st.caption(f"URL len: {len(SUPABASE_URL)} | KEY len: {len(SUPABASE_KEY)} | URL starts: {SUPABASE_URL[:12]}")
+SUPABASE_URL = get_secret("SUPABASE_URL").rstrip("/")
+SUPABASE_KEY = get_secret("SUPABASE_KEY")
+ODDS_API_KEY = get_secret("ODDS_API_KEY")
+ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 
 supabase = None
 if SUPABASE_URL and SUPABASE_KEY:
@@ -204,7 +201,7 @@ with tab_admin:
             if not ODDS_API_KEY:
                 st.error("Add `ODDS_API_KEY` in Streamlit Secrets first.")
             else:
-                api_url = "https://the-odds-api.com" + "/v4/sports/boxing_boxing/events"
+                api_url = "https://api." + "the-odds-api.com" + "/v4/sports/boxing_boxing/events"
                 res = requests.get(api_url, params={"apiKey": ODDS_API_KEY}, timeout=10)
                 if res.status_code == 200:
                     events = res.json()
