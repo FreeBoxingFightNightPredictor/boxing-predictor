@@ -7,13 +7,24 @@ from supabase import create_client
 
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
 
-# --- 1. LOAD SECRETS ---
-SUPABASE_URL = st.secrets.get("https://jfcgvmjwdukkwthuvfrm.supabase.co", os.environ.get("https://jfcgvmjwdukkwthuvfrm.supabase.co", ""))
-SUPABASE_KEY = st.secrets.get("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0", os.environ.get("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0", ""))
-ODDS_API_KEY = st.secrets.get("c0eeb40fc69cdfa7da2f3e615e44f99e", os.environ.get("c0eeb40fc69cdfa7da2f3e615e44f99e", ""))
-ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", "Kerry2026!Logan2019!")
+# --- 1. SAFE SECRET LOADER ---
+def get_secret(key, default=""):
+    try:
+        return str(st.secrets[key]).strip()
+    except Exception:
+        return str(os.environ.get(key, default)).strip()
 
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
+SUPABASE_URL = get_secret("https://jfcgvmjwdukkwthuvfrm.supabase.co/rest/v1/").rstrip("/")
+SUPABASE_KEY = get_secret("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0")
+ODDS_API_KEY = get_secret("c0eeb40fc69cdfa7da2f3e615e44f99e")
+ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "Kerry2026!Logan2019!")
+
+supabase = None
+if SUPABASE_URL and SUPABASE_KEY:
+    try:
+        supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+    except Exception as e:
+        st.error(f"Supabase connection error: {e}")
 
 # --- 2. BOXING SCORING & LOCKOUT LOGIC ---
 def calculate_fight_points(pick, fight):
@@ -72,7 +83,7 @@ st.title("🥊 Free Boxing Fight Night Predictor")
 st.write("**5 pts** Correct Winner • **+3 pts** Exact Method (KO/TKO or Decision) • **+5 pts** Exact KO Round • **15 pts** Draw!")
 
 if not supabase:
-    st.error("⚠️ Database not connected yet. Add `SUPABASE_URL` and `SUPABASE_KEY` in Streamlit Secrets.")
+    st.error("⚠️ Database not connected. Check `SUPABASE_URL` and `SUPABASE_KEY` in Streamlit Secrets.")
 
 fights = get_fights()
 all_picks = get_all_picks()
@@ -190,8 +201,8 @@ with tab_admin:
             if not ODDS_API_KEY:
                 st.error("Add `ODDS_API_KEY` in Streamlit Secrets first.")
             else:
-                url = "https://the-odds-api.com"
-                res = requests.get(url, params={"apiKey": ODDS_API_KEY}, timeout=10)
+                api_url = "https://the-odds-api.com" + "/v4/sports/boxing_boxing/events"
+                res = requests.get(api_url, params={"apiKey": ODDS_API_KEY}, timeout=10)
                 if res.status_code == 200:
                     events = res.json()
                     added = 0
@@ -210,7 +221,7 @@ with tab_admin:
                     st.success(f"Imported {added} new upcoming fights automatically!")
                     st.rerun()
                 else:
-                    st.error(f"API error: {res.status_code}")
+                    st.error(f"API error {res.status_code}: {res.text}")
 
         st.divider()
         st.markdown("#### 2. Enter Official Result (Updates Leaderboard Instantly)")
