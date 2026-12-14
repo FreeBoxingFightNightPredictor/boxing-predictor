@@ -40,16 +40,35 @@ if SUPABASE_URL and SUPABASE_KEY:
 # --- 2. SCORING & VALIDATION HELPERS ---
 def calculate_fight_points(pick, fight):
     if fight["status"] != "FINISHED" or not fight.get("actual_winner"):
-        return 0
+        return 0, False
 
     w_pick = pick["pick_winner"]
+    m_pick = pick.get("pick_method", "Winner Only")
+    r_pick = pick.get("pick_round")
+
     w_act = fight["actual_winner"]
+    m_act = fight.get("actual_method", "Official Result")
+    r_act = fight.get("actual_round")
 
     if w_pick == "Draw" and w_act == "Draw":
-        return 15
-    if w_pick == w_act:
-        return 5
-    return 0
+        return 15, True
+
+    if w_pick != w_act:
+        return 0, False
+
+    pts = 5  # Base points for correct winner
+    perfect = False
+
+    # Bonus points if official method/round has been entered
+    if m_act in ["KO/TKO", "Decision"] and m_pick == m_act:
+        pts += 3
+        if m_act == "KO/TKO" and r_pick == r_act:
+            pts += 5
+            perfect = True
+        elif m_act == "Decision":
+            perfect = True
+
+    return pts, perfect
 
 def is_locked(lock_iso):
     try:
@@ -81,7 +100,7 @@ def get_all_picks():
 
 # --- 4. MAIN WEB APP ---
 st.title("🥊 Free Boxing Fight Night Predictor")
-st.write("**5 pts** for every winning fighter • **15 pts** if you call a Draw • 100% Free to Play!")
+st.write("**5 pts** Correct Winner • **+3 pts** Exact Method (KO/TKO or Decision) • **+5 pts** Exact KO Round • **15 pts** Draw!")
 
 if not supabase:
     st.error("⚠️ Database not connected. Check `SUPABASE_URL` and `SUPABASE_KEY` in Streamlit Secrets.")
@@ -89,16 +108,15 @@ if not supabase:
 fights = get_fights()
 all_picks = get_all_picks()
 
-# Support shareable ?league=CODE links and hidden ?admin=true panel
 url_league = st.query_params.get("league", "GLOBAL").strip().upper() or "GLOBAL"
 is_admin_view = st.query_params.get("admin") == "true"
 
 if is_admin_view:
-    tab_play, tab_board, tab_admin = st.tabs(["🎯 Pick Winners", "🏆 Leaderboard", "⚙️ Promoter Admin"])
+    tab_play, tab_board, tab_admin = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard", "⚙️ Promoter Admin"])
 else:
-    tab_play, tab_board = st.tabs(["🎯 Pick Winners", "🏆 Leaderboard"])
+    tab_play, tab_board = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard"])
     tab_admin = None
-# === TAB 1: PLAYER PICKS ===
+    # === TAB 1: PLAYER PICKS ===
 with tab_play:
     c1, c2 = st.columns([2, 1])
     username = c1.text_input("Your Player Nickname", placeholder="e.g. WithamLeftHook").strip()
@@ -125,27 +143,48 @@ with tab_play:
                 if locked:
                     pts = 0
                     if existing:
-                        pts = calculate_fight_points(existing, f)
-                        st.write(f"Your Pick: **{existing['pick_winner']}**")
+                        pts, _ = calculate_fight_points(existing, f)
+                        m_txt = f" via {existing['pick_method']}" if existing.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
+                        rd_txt = f" (Rd {existing['pick_round']})" if existing.get("pick_method") == "KO/TKO" and existing.get("pick_round") else ""
+                        st.write(f"Your Pick: **{existing['pick_winner']}{m_txt}{rd_txt}**")
                     else:
                         st.write("No pick submitted before ringwalk.")
 
                     if f["status"] == "FINISHED":
-                        st.success(f"Official Winner: **{f['actual_winner']}** | You scored **+{pts} pts**")
+                        act_m = f.get("actual_method", "Official Result")
+                        m_res = f" by {act_m}" if act_m in ["KO/TKO", "Decision"] else ""
+                        r_res = f" Rd {f['actual_round']}" if act_m == "KO/TKO" and f.get("actual_round") else ""
+                        st.success(f"Official Result: **{f['actual_winner']}{m_res}{r_res}** | You scored **+{pts} pts**")
                     else:
                         st.warning("🔒 Ringwalk reached — picks locked!")
                 else:
+                    col_w, col_m, col_r = st.columns([2, 2, 1])
                     winner_opts = [f["fighter_a"], f["fighter_b"], "Draw"]
                     def_w = winner_opts.index(existing["pick_winner"]) if existing.get("pick_winner") in winner_opts else 0
-                    pick_w = st.radio("Who Wins?", winner_opts, index=def_w, key=f"w_{f['id']}", horizontal=True)
+                    pick_w = col_w.selectbox("Who Wins?", winner_opts, index=def_w, key=f"w_{f['id']}")
+
+                    method_opts = ["KO/TKO", "Decision"]
+                    def_m = method_opts.index(existing["pick_method"]) if existing.get("pick_method") in method_opts else 0
+                    pick_m = col_m.selectbox("Exact Method (+3 pts)", method_opts, index=def_m, key=f"m_{f['id']}", disabled=(pick_w == "Draw"))
+
+                    if pick_w == "Draw":
+                        pick_m = "Draw"
+                        pick_r = None
+                        col_r.write("—")
+                    elif pick_m == "KO/TKO":
+                        def_r = int(existing["pick_round"]) if existing.get("pick_round") else 6
+                        pick_r = col_r.number_input("Exact Round (+5 pts)", min_value=1, max_value=12, value=def_r, key=f"r_{f['id']}")
+                    else:
+                        pick_r = None
+                        col_r.write("Points")
 
                     rows_to_save.append({
                         "username": username,
                         "league_code": league_code,
                         "fight_id": f["id"],
                         "pick_winner": pick_w,
-                        "pick_method": "Winner",
-                        "pick_round": None
+                        "pick_method": pick_m,
+                        "pick_round": pick_r
                     })
 
         if rows_to_save and st.button("Lock In My Fight Card Picks", type="primary", use_container_width=True):
@@ -171,30 +210,52 @@ with tab_board:
             continue
         user = p["username"]
         if user not in board:
-            board[user] = {"Player": user, "League": p.get("league_code", "GLOBAL"), "Correct Picks": 0, "Total Points": 0}
+            board[user] = {"Player": user, "League": p.get("league_code", "GLOBAL"), "Exact Calls": 0, "Total Points": 0}
 
         f = fight_map.get(p["fight_id"])
         if f and f["status"] == "FINISHED":
-            pts = calculate_fight_points(p, f)
+            pts, is_exact = calculate_fight_points(p, f)
             board[user]["Total Points"] += pts
-            if pts > 0:
-                board[user]["Correct Picks"] += 1
+            if is_exact:
+                board[user]["Exact Calls"] += 1
 
     if board:
-        df = pd.DataFrame(list(board.values())).sort_values(by=["Total Points", "Correct Picks"], ascending=False)
+        df = pd.DataFrame(list(board.values())).sort_values(by=["Total Points", "Exact Calls"], ascending=False)
         df.insert(0, "Rank", range(1, len(df) + 1))
         st.dataframe(df, use_container_width=True, hide_index=True)
     else:
         st.info("No scored picks yet—results appear here automatically as soon as fights finish!")
-
 # === TAB 3: HIDDEN ADMIN PANEL ===
 if tab_admin:
     with tab_admin:
-        st.subheader("Moderation & Manual Override")
+        st.subheader("Bonus Round Grader & Moderation")
         pwd = st.text_input("Admin Password", type="password")
 
         if pwd == ADMIN_PASSWORD and supabase:
-            with st.expander("1. Moderate Leaderboard (Remove Offensive Player)"):
+            st.markdown("#### 1. Add Exact Method & Round Bonus (Optional)")
+            st.caption("Winners are graded automatically every 6 hours. Use this anytime to award +3 Method and +5 Round bonus points.")
+            if fights:
+                sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in fights])
+                target_id = sel_label.split("(")[-1].replace(")", "")
+                target_f = next(f for f in fights if f["id"].startswith(target_id))
+
+                def_w = [target_f["fighter_a"], target_f["fighter_b"], "Draw"].index(target_f["actual_winner"]) if target_f.get("actual_winner") in [target_f["fighter_a"], target_f["fighter_b"], "Draw"] else 0
+                act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w)
+                act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
+                act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
+
+                if st.button("Save Official Result & Bonus Points", type="primary"):
+                    supabase.table("fights").update({
+                        "status": "FINISHED",
+                        "actual_winner": act_w,
+                        "actual_method": act_m,
+                        "actual_round": act_r if act_m == "KO/TKO" else None
+                    }).eq("id", target_f["id"]).execute()
+                    st.success("Bonus points and official result updated!")
+                    st.rerun()
+
+            st.divider()
+            with st.expander("2. Moderate Leaderboard (Remove Offensive Player)"):
                 all_users = sorted(list({p["username"] for p in all_picks}))
                 if all_users:
                     bad_user = st.selectbox("Select Nickname to Delete", all_users)
@@ -204,25 +265,6 @@ if tab_admin:
                         st.rerun()
                 else:
                     st.info("No players on the board yet.")
-
-            with st.expander("2. Manual Result Override (If Needed)"):
-                open_fights = [f for f in fights if f["status"] != "FINISHED"]
-                if open_fights:
-                    sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in open_fights])
-                    target_id = sel_label.split("(")[-1].replace(")", "")
-                    target_f = next(f for f in open_fights if f["id"].startswith(target_id))
-                    act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"])
-                    if st.button("Force Publish Winner"):
-                        supabase.table("fights").update({
-                            "status": "FINISHED",
-                            "actual_winner": act_w,
-                            "actual_method": "Official Result",
-                            "actual_round": None
-                        }).eq("id", target_f["id"]).execute()
-                        st.success("Result updated!")
-                        st.rerun()
-                else:
-                    st.info("No open fights waiting for results.")
 
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
