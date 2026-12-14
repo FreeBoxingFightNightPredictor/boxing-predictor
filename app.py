@@ -88,7 +88,14 @@ if not supabase:
 fights = get_fights()
 all_picks = get_all_picks()
 
-tab_play, tab_board, tab_admin = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard", "⚙️ Promoter Admin"])
+# Hide Admin tab unless ?admin=true is in the URL
+is_admin_view = st.query_params.get("admin") == "true"
+
+if is_admin_view:
+    tab_play, tab_board, tab_admin = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard", "⚙️ Promoter Admin"])
+else:
+    tab_play, tab_board = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard"])
+    tab_admin = None
 # === TAB 1: PLAYER PICKS ===
 with tab_play:
     c1, c2 = st.columns([2, 1])
@@ -98,7 +105,7 @@ with tab_play:
     if not username:
         st.info("👆 Type your nickname above to load the upcoming fight card.")
     elif not fights:
-        st.info("No fights listed yet—click the Promoter Admin tab to auto-import upcoming bouts!")
+        st.info("No upcoming fights listed right now—check back soon for the next Fight Night card!")
     else:
         user_picks = {p["fight_id"]: p for p in all_picks if p["username"].lower() == username.lower()}
         rows_to_save = []
@@ -190,79 +197,80 @@ with tab_board:
     else:
         st.info("No scored picks yet—results appear here as soon as fights finish!")
 
-# === TAB 3: ADMIN PANEL ===
-with tab_admin:
-    st.subheader("Manage Fight Cards & Grade Results")
-    pwd = st.text_input("Admin Password", type="password")
+# === TAB 3: HIDDEN ADMIN PANEL ===
+if tab_admin:
+    with tab_admin:
+        st.subheader("Manage Fight Cards & Grade Results")
+        pwd = st.text_input("Admin Password", type="password")
 
-    if pwd == ADMIN_PASSWORD and supabase:
-        st.markdown("#### 1. Auto-Import Upcoming Pro Bouts (1-Click)")
-        if st.button("🔄 Fetch Upcoming Fights from API", type="primary"):
-            if not ODDS_API_KEY:
-                st.error("Add `ODDS_API_KEY` in Streamlit Secrets first.")
-            else:
-                api_url = "https://api." + "the-odds-api.com" + "/v4/sports/boxing_boxing/events"
-                res = requests.get(api_url, params={"apiKey": ODDS_API_KEY}, timeout=10)
-                if res.status_code == 200:
-                    events = res.json()
-                    added = 0
-                    existing_ids = {f["id"] for f in fights}
-                    for ev in events:
-                        if ev["id"] not in existing_ids:
-                            supabase.table("fights").insert({
-                                "id": ev["id"],
-                                "event_name": "Pro Boxing Fight Night",
-                                "fighter_a": ev["home_team"],
-                                "fighter_b": ev["away_team"],
-                                "lock_time": ev["commence_time"],
-                                "status": "OPEN"
-                            }).execute()
-                            added += 1
-                    st.success(f"Imported {added} new upcoming fights automatically!")
-                    st.rerun()
+        if pwd == ADMIN_PASSWORD and supabase:
+            st.markdown("#### 1. Auto-Import Upcoming Pro Bouts (1-Click)")
+            if st.button("🔄 Fetch Upcoming Fights from API", type="primary"):
+                if not ODDS_API_KEY:
+                    st.error("Add `ODDS_API_KEY` in Streamlit Secrets first.")
                 else:
-                    st.error(f"API error {res.status_code}: {res.text}")
+                    api_url = "https://api." + "the-odds-api.com" + "/v4/sports/boxing_boxing/events"
+                    res = requests.get(api_url, params={"apiKey": ODDS_API_KEY}, timeout=10)
+                    if res.status_code == 200:
+                        events = res.json()
+                        added = 0
+                        existing_ids = {f["id"] for f in fights}
+                        for ev in events:
+                            if ev["id"] not in existing_ids:
+                                supabase.table("fights").insert({
+                                    "id": ev["id"],
+                                    "event_name": "Pro Boxing Fight Night",
+                                    "fighter_a": ev["home_team"],
+                                    "fighter_b": ev["away_team"],
+                                    "lock_time": ev["commence_time"],
+                                    "status": "OPEN"
+                                }).execute()
+                                added += 1
+                        st.success(f"Imported {added} new upcoming fights automatically!")
+                        st.rerun()
+                    else:
+                        st.error(f"API error {res.status_code}: {res.text}")
 
-        st.divider()
-        st.markdown("#### 2. Enter Official Result (Updates Leaderboard Instantly)")
-        open_fights = [f for f in fights if f["status"] != "FINISHED"]
-        if open_fights:
-            sel_label = st.selectbox("Select Fight to Grade", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in open_fights])
-            target_id = sel_label.split("(")[-1].replace(")", "")
-            target_f = next(f for f in open_fights if f["id"].startswith(target_id))
+            st.divider()
+            st.markdown("#### 2. Enter Official Result (Updates Leaderboard Instantly)")
+            open_fights = [f for f in fights if f["status"] != "FINISHED"]
+            if open_fights:
+                sel_label = st.selectbox("Select Fight to Grade", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in open_fights])
+                target_id = sel_label.split("(")[-1].replace(")", "")
+                target_f = next(f for f in open_fights if f["id"].startswith(target_id))
 
-            act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"])
-            act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
-            act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=7)
+                act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"])
+                act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
+                act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=7)
 
-            if st.button("Publish Result & Update Leaderboard"):
-                supabase.table("fights").update({
-                    "status": "FINISHED",
-                    "actual_winner": act_w,
-                    "actual_method": act_m,
-                    "actual_round": act_r if act_m == "KO/TKO" else None
-                }).eq("id", target_f["id"]).execute()
-                st.success("Result saved and leaderboard updated!")
-                st.rerun()
-        else:
-            st.info("No open fights waiting for results.")
-
-        st.divider()
-        with st.expander("3. Add a Custom / Local Fight Manually"):
-            with st.form("manual_fight_form"):
-                f_id = st.text_input("Unique Fight ID (e.g. local-bout-1)")
-                ev_name = st.text_input("Event Name (e.g. York Hall Fight Night)")
-                fa = st.text_input("Fighter A")
-                fb = st.text_input("Fighter B")
-                lock_str = st.text_input("Ringwalk Lock Time (UTC ISO)", value="2026-12-19T22:00:00+00:00")
-                if st.form_submit_button("Add Custom Fight"):
-                    supabase.table("fights").upsert({
-                        "id": f_id.strip(), "event_name": ev_name.strip(),
-                        "fighter_a": fa.strip(), "fighter_b": fb.strip(),
-                        "lock_time": lock_str.strip(), "status": "OPEN"
-                    }).execute()
-                    st.success("Custom fight added!")
+                if st.button("Publish Result & Update Leaderboard"):
+                    supabase.table("fights").update({
+                        "status": "FINISHED",
+                        "actual_winner": act_w,
+                        "actual_method": act_m,
+                        "actual_round": act_r if act_m == "KO/TKO" else None
+                    }).eq("id", target_f["id"]).execute()
+                    st.success("Result saved and leaderboard updated!")
                     st.rerun()
+            else:
+                st.info("No open fights waiting for results.")
+
+            st.divider()
+            with st.expander("3. Add a Custom / Local Fight Manually"):
+                with st.form("manual_fight_form"):
+                    f_id = st.text_input("Unique Fight ID (e.g. local-bout-1)")
+                    ev_name = st.text_input("Event Name (e.g. York Hall Fight Night)")
+                    fa = st.text_input("Fighter A")
+                    fb = st.text_input("Fighter B")
+                    lock_str = st.text_input("Ringwalk Lock Time (UTC ISO)", value="2026-12-19T22:00:00+00:00")
+                    if st.form_submit_button("Add Custom Fight"):
+                        supabase.table("fights").upsert({
+                            "id": f_id.strip(), "event_name": ev_name.strip(),
+                            "fighter_a": fa.strip(), "fighter_b": fb.strip(),
+                            "lock_time": lock_str.strip(), "status": "OPEN"
+                        }).execute()
+                        st.success("Custom fight added!")
+                        st.rerun()
 
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
