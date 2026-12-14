@@ -4,8 +4,10 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime, timezone
 from supabase import create_client
+from better_profanity import profanity
 
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
+profanity.load_censor_words()
 
 # --- 1. LOAD SECRETS ---
 def get_secret(key, default=""):
@@ -64,6 +66,14 @@ def is_locked(lock_iso):
         return datetime.now(timezone.utc) >= dt
     except Exception:
         return False
+
+def is_clean_name(text):
+    clean_check = text.replace(" ", "").replace("_", "").replace("-", "")
+    if len(text) < 3 or len(text) > 20 or not clean_check.isalnum():
+        return False
+    if profanity.contains_profanity(text):
+        return False
+    return True
 
 # --- 3. DATABASE HELPERS ---
 def get_fights():
@@ -164,7 +174,11 @@ with tab_play:
                     })
 
         if rows_to_save and st.button("Lock In My Fight Card Picks", type="primary", use_container_width=True):
-            if supabase:
+            if not is_clean_name(username):
+                st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
+            elif not is_clean_name(league_code):
+                st.error("⚠️ Mini-League code must be 3–20 clean characters.")
+            elif supabase:
                 supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
                 st.success(f"Picks locked in for **{username}** (League: **{league_code}**)!")
                 st.rerun()
@@ -196,7 +210,6 @@ with tab_board:
         st.dataframe(df, use_container_width=True, hide_index=True)
     else:
         st.info("No scored picks yet—results appear here as soon as fights finish!")
-
 # === TAB 3: HIDDEN ADMIN PANEL ===
 if tab_admin:
     with tab_admin:
@@ -271,6 +284,17 @@ if tab_admin:
                         }).execute()
                         st.success("Custom fight added!")
                         st.rerun()
+
+            with st.expander("4. Moderate Leaderboard (Remove Player)"):
+                all_users = sorted(list({p["username"] for p in all_picks}))
+                if all_users:
+                    bad_user = st.selectbox("Select Nickname to Delete", all_users)
+                    if st.button("🗑️ Delete All Picks for Selected Player"):
+                        supabase.table("picks").delete().eq("username", bad_user).execute()
+                        st.success(f"Removed {bad_user} from the leaderboard!")
+                        st.rerun()
+                else:
+                    st.info("No players on the board yet.")
 
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
