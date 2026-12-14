@@ -19,11 +19,8 @@ SUPABASE_KEY = get_secret("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0")
 ODDS_API_KEY = get_secret("c0eeb40fc69cdfa7da2f3e615e44f99e")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "Kerry2026!Logan2019!")
 
-# Temporary debug line to show what keys Streamlit actually sees
-try:
-    st.caption(f"Debug - Secrets loaded: {list(st.secrets.keys())}")
-except Exception as e:
-    st.caption(f"Debug - Could not read secrets: {e}")
+# Diagnostic check to see exact lengths & start of URL
+st.caption(f"URL len: {len(SUPABASE_URL)} | KEY len: {len(SUPABASE_KEY)} | URL starts: {SUPABASE_URL[:12]}")
 
 supabase = None
 if SUPABASE_URL and SUPABASE_KEY:
