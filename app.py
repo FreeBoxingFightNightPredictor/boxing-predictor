@@ -9,6 +9,15 @@ from better_profanity import profanity
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
 profanity.load_censor_words()
 
+# Hide GitHub icon & Streamlit top toolbar for a clean standalone app look
+st.markdown("""
+    <style>
+        #MainMenu {visibility: hidden;}
+        header {visibility: hidden;}
+        footer {visibility: hidden;}
+    </style>
+""", unsafe_allow_html=True)
+
 # --- 1. LOAD SECRETS ---
 def get_secret(key, default=""):
     try:
@@ -80,7 +89,8 @@ if not supabase:
 fights = get_fights()
 all_picks = get_all_picks()
 
-# Hide Admin tab unless ?admin=true is in the URL
+# Support shareable ?league=CODE links and hidden ?admin=true panel
+url_league = st.query_params.get("league", "GLOBAL").strip().upper() or "GLOBAL"
 is_admin_view = st.query_params.get("admin") == "true"
 
 if is_admin_view:
@@ -92,7 +102,8 @@ else:
 with tab_play:
     c1, c2 = st.columns([2, 1])
     username = c1.text_input("Your Player Nickname", placeholder="e.g. WithamLeftHook").strip()
-    league_code = c2.text_input("Mini-League Code", value="GLOBAL").strip().upper() or "GLOBAL"
+    league_code = c2.text_input("Mini-League Code", value=url_league).strip().upper() or "GLOBAL"
+    st.caption("💡 Want a private league with mates? Invent any code (e.g. `PUB26`), type it above, and tell your friends to use the exact same code!")
 
     if not username:
         st.info("👆 Type your nickname above to load the upcoming fight card.")
@@ -150,7 +161,8 @@ with tab_play:
 # === TAB 2: LEADERBOARD ===
 with tab_board:
     st.subheader("Fight Night & Season Standings")
-    filter_lg = st.text_input("Filter by Mini-League Code (Leave blank for Everyone)", value="").strip().upper()
+    default_filter = "" if url_league == "GLOBAL" else url_league
+    filter_lg = st.text_input("Filter by Mini-League Code (Leave blank for Everyone)", value=default_filter).strip().upper()
     fight_map = {f["id"]: f for f in fights}
     board = {}
 
