@@ -9,7 +9,7 @@ from better_profanity import profanity
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
 profanity.load_censor_words()
 
-# Hide GitHub icon & Streamlit top toolbar for a clean standalone app look
+# Hide GitHub icon & Streamlit top toolbar
 st.markdown("""
     <style>
         #MainMenu {visibility: hidden;}
@@ -56,10 +56,9 @@ def calculate_fight_points(pick, fight):
     if w_pick != w_act:
         return 0, False
 
-    pts = 5  # Base points for correct winner
+    pts = 5
     perfect = False
 
-    # Bonus points if official method/round has been entered
     if m_act in ["KO/TKO", "Decision"] and m_pick == m_act:
         pts += 3
         if m_act == "KO/TKO" and r_pick == r_act:
@@ -116,86 +115,100 @@ if is_admin_view:
 else:
     tab_play, tab_board = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard"])
     tab_admin = None
-    # === TAB 1: PLAYER PICKS ===
+# === TAB 1: PLAYER PICKS (WITH 4-DIGIT PIN PROTECTION) ===
 with tab_play:
-    c1, c2 = st.columns([2, 1])
+    c1, c2, c3 = st.columns([2, 1, 1.2])
     username = c1.text_input("Your Player Nickname", placeholder="e.g. WithamLeftHook").strip()
-    league_code = c2.text_input("Mini-League Code", value=url_league).strip().upper() or "GLOBAL"
-    st.caption("💡 Want a private league with mates? Invent any code (e.g. `PUB26`), type it above, and tell your friends to use the exact same code!")
+    user_pin = c2.text_input("4-Digit PIN", max_chars=4, type="password", placeholder="1234").strip()
+    league_code = c3.text_input("Mini-League Code", value=url_league).strip().upper() or "GLOBAL"
+    st.caption("🔒 Set a 4-digit PIN to lock your nickname so nobody else can change your picks. Want a league with mates? Invent any code (e.g. `PUB26`)!")
 
     if not username:
-        st.info("👆 Type your nickname above to load the upcoming fight card.")
+        st.info("👆 Type your nickname and a 4-digit PIN above to load the upcoming fight card.")
     elif not fights:
         st.info("No upcoming fights listed right now—check back soon for the next Fight Night card!")
     else:
-        user_picks = {p["fight_id"]: p for p in all_picks if p["username"].lower() == username.lower()}
-        rows_to_save = []
+        existing_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
+        saved_pin = existing_rows[0].get("pin") if existing_rows else None
 
-        for f in fights:
-            with st.container(border=True):
-                ko_display = f["lock_time"].replace("T", " ")[:16] + " UTC"
-                st.caption(f"📅 {f['event_name']} • Ringwalk: {ko_display}")
-                st.subheader(f"{f['fighter_a']}  vs  {f['fighter_b']}")
+        # Verify PIN if nickname already exists
+        pin_valid = True
+        if saved_pin and saved_pin != "0000" and user_pin != saved_pin:
+            pin_valid = False
+            st.warning(f"🔒 **{username}** is already registered! Enter the correct **4-digit PIN** above to view or edit your picks.")
 
-                locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
-                existing = user_picks.get(f["id"], {})
+        if pin_valid:
+            user_picks = {p["fight_id"]: p for p in existing_rows}
+            rows_to_save = []
 
-                if locked:
-                    pts = 0
-                    if existing:
-                        pts, _ = calculate_fight_points(existing, f)
-                        m_txt = f" via {existing['pick_method']}" if existing.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
-                        rd_txt = f" (Rd {existing['pick_round']})" if existing.get("pick_method") == "KO/TKO" and existing.get("pick_round") else ""
-                        st.write(f"Your Pick: **{existing['pick_winner']}{m_txt}{rd_txt}**")
+            for f in fights:
+                with st.container(border=True):
+                    ko_display = f["lock_time"].replace("T", " ")[:16] + " UTC"
+                    st.caption(f"📅 {f['event_name']} • Ringwalk: {ko_display}")
+                    st.subheader(f"{f['fighter_a']}  vs  {f['fighter_b']}")
+
+                    locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
+                    existing = user_picks.get(f["id"], {})
+
+                    if locked:
+                        pts = 0
+                        if existing:
+                            pts, _ = calculate_fight_points(existing, f)
+                            m_txt = f" via {existing['pick_method']}" if existing.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
+                            rd_txt = f" (Rd {existing['pick_round']})" if existing.get("pick_method") == "KO/TKO" and existing.get("pick_round") else ""
+                            st.write(f"Your Pick: **{existing['pick_winner']}{m_txt}{rd_txt}**")
+                        else:
+                            st.write("No pick submitted before ringwalk.")
+
+                        if f["status"] == "FINISHED":
+                            act_m = f.get("actual_method", "Official Result")
+                            m_res = f" by {act_m}" if act_m in ["KO/TKO", "Decision"] else ""
+                            r_res = f" Rd {f['actual_round']}" if act_m == "KO/TKO" and f.get("actual_round") else ""
+                            st.success(f"Official Result: **{f['actual_winner']}{m_res}{r_res}** | You scored **+{pts} pts**")
+                        else:
+                            st.warning("🔒 Ringwalk reached — picks locked!")
                     else:
-                        st.write("No pick submitted before ringwalk.")
+                        col_w, col_m, col_r = st.columns([2, 2, 1])
+                        winner_opts = [f["fighter_a"], f["fighter_b"], "Draw"]
+                        def_w = winner_opts.index(existing["pick_winner"]) if existing.get("pick_winner") in winner_opts else 0
+                        pick_w = col_w.selectbox("Who Wins?", winner_opts, index=def_w, key=f"w_{f['id']}")
 
-                    if f["status"] == "FINISHED":
-                        act_m = f.get("actual_method", "Official Result")
-                        m_res = f" by {act_m}" if act_m in ["KO/TKO", "Decision"] else ""
-                        r_res = f" Rd {f['actual_round']}" if act_m == "KO/TKO" and f.get("actual_round") else ""
-                        st.success(f"Official Result: **{f['actual_winner']}{m_res}{r_res}** | You scored **+{pts} pts**")
-                    else:
-                        st.warning("🔒 Ringwalk reached — picks locked!")
-                else:
-                    col_w, col_m, col_r = st.columns([2, 2, 1])
-                    winner_opts = [f["fighter_a"], f["fighter_b"], "Draw"]
-                    def_w = winner_opts.index(existing["pick_winner"]) if existing.get("pick_winner") in winner_opts else 0
-                    pick_w = col_w.selectbox("Who Wins?", winner_opts, index=def_w, key=f"w_{f['id']}")
+                        method_opts = ["KO/TKO", "Decision"]
+                        def_m = method_opts.index(existing["pick_method"]) if existing.get("pick_method") in method_opts else 0
+                        pick_m = col_m.selectbox("Exact Method (+3 pts)", method_opts, index=def_m, key=f"m_{f['id']}", disabled=(pick_w == "Draw"))
 
-                    method_opts = ["KO/TKO", "Decision"]
-                    def_m = method_opts.index(existing["pick_method"]) if existing.get("pick_method") in method_opts else 0
-                    pick_m = col_m.selectbox("Exact Method (+3 pts)", method_opts, index=def_m, key=f"m_{f['id']}", disabled=(pick_w == "Draw"))
+                        if pick_w == "Draw":
+                            pick_m = "Draw"
+                            pick_r = None
+                            col_r.write("—")
+                        elif pick_m == "KO/TKO":
+                            def_r = int(existing["pick_round"]) if existing.get("pick_round") else 6
+                            pick_r = col_r.number_input("Exact Round (+5 pts)", min_value=1, max_value=12, value=def_r, key=f"r_{f['id']}")
+                        else:
+                            pick_r = None
+                            col_r.write("Points")
 
-                    if pick_w == "Draw":
-                        pick_m = "Draw"
-                        pick_r = None
-                        col_r.write("—")
-                    elif pick_m == "KO/TKO":
-                        def_r = int(existing["pick_round"]) if existing.get("pick_round") else 6
-                        pick_r = col_r.number_input("Exact Round (+5 pts)", min_value=1, max_value=12, value=def_r, key=f"r_{f['id']}")
-                    else:
-                        pick_r = None
-                        col_r.write("Points")
+                        rows_to_save.append({
+                            "username": username,
+                            "pin": user_pin,
+                            "league_code": league_code,
+                            "fight_id": f["id"],
+                            "pick_winner": pick_w,
+                            "pick_method": pick_m,
+                            "pick_round": pick_r
+                        })
 
-                    rows_to_save.append({
-                        "username": username,
-                        "league_code": league_code,
-                        "fight_id": f["id"],
-                        "pick_winner": pick_w,
-                        "pick_method": pick_m,
-                        "pick_round": pick_r
-                    })
-
-        if rows_to_save and st.button("Lock In My Fight Card Picks", type="primary", use_container_width=True):
-            if not is_clean_name(username):
-                st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
-            elif not is_clean_name(league_code):
-                st.error("⚠️ Mini-League code must be 3–20 clean characters.")
-            elif supabase:
-                supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
-                st.success(f"Picks locked in for **{username}** (League: **{league_code}**)!")
-                st.rerun()
+            if rows_to_save and st.button("Lock In My Fight Card Picks", type="primary", use_container_width=True):
+                if not is_clean_name(username):
+                    st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
+                elif len(user_pin) != 4 or not user_pin.isdigit():
+                    st.error("⚠️ Please enter a 4-digit number PIN (e.g. `1234`) to protect your nickname.")
+                elif not is_clean_name(league_code):
+                    st.error("⚠️ Mini-League code must be 3–20 clean characters.")
+                elif supabase:
+                    supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
+                    st.success(f"Picks & PIN locked in for **{username}** (League: **{league_code}**)!")
+                    st.rerun()
 
 # === TAB 2: LEADERBOARD ===
 with tab_board:
