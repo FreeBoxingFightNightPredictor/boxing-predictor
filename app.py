@@ -14,7 +14,7 @@ def get_secret(key, default=""):
     except Exception:
         return str(os.environ.get(key, default)).strip()
 
-SUPABASE_URL = get_secret("https://jfcgvmjwdukkwthuvfrm.supabase.co/rest/v1/").rstrip("/")
+SUPABASE_URL = get_secret("https://jfcgvmjwdukkwthuvfrm.supabase.co").rstrip("/")
 SUPABASE_KEY = get_secret("sb_publishable_nJMBw0qRWXw0EVJX6exGjA_fWpSvGV0")
 ODDS_API_KEY = get_secret("c0eeb40fc69cdfa7da2f3e615e44f99e")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "Kerry2026!Logan2019!")
