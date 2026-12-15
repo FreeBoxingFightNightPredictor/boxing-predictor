@@ -15,6 +15,10 @@ st.markdown("""
         #MainMenu {visibility: hidden;}
         header {visibility: hidden;}
         footer {visibility: hidden;}
+        [data-testid="stStatusWidget"] {display: none !important;}
+        .stAppDeployButton {display: none !important;}
+        div[class*="viewerBadge"] {display: none !important;}
+        iframe[title*="streamlit"] {display: none !important;}
     </style>
 """, unsafe_allow_html=True)
 
