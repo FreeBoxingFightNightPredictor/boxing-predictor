@@ -15,10 +15,6 @@ st.markdown("""
         #MainMenu {visibility: hidden;}
         header {visibility: hidden;}
         footer {visibility: hidden;}
-        [data-testid="stStatusWidget"] {display: none !important;}
-        .stAppDeployButton {display: none !important;}
-        div[class*="viewerBadge"] {display: none !important;}
-        iframe[title*="streamlit"] {display: none !important;}
     </style>
 """, unsafe_allow_html=True)
 
@@ -88,7 +84,20 @@ def is_clean_name(text):
         return False
     return True
 
-# --- 3. DATABASE HELPERS ---
+# --- 3. CONFIRMATION POP-UP MODAL ---
+@st.dialog("✅ Fight Card Picks Locked In!")
+def show_confirmation_modal(player, league, picks_list):
+    st.success(f"Your predictions are saved for **{player}** in league **{league}**!")
+    st.write("Here is your official Fight Night slip:")
+    for p in picks_list:
+        method_txt = f" ({p['pick_method']})" if p["pick_method"] != "Draw" else ""
+        round_txt = f" - Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
+        st.markdown(f"🥊 **{p['pick_winner']}**{method_txt}{round_txt}")
+    st.caption("You can view or edit your picks anytime before ringwalk in the 'My Current Picks' tab.")
+    if st.button("Awesome, Got It!", type="primary", use_container_width=True):
+        st.rerun()
+
+# --- 4. DATABASE HELPERS ---
 def get_fights():
     if not supabase:
         return []
@@ -101,7 +110,7 @@ def get_all_picks():
     res = supabase.table("picks").select("*").execute()
     return res.data or []
 
-# --- 4. MAIN WEB APP ---
+# --- 5. MAIN WEB APP ---
 st.title("🥊 Free Boxing Fight Night Predictor")
 st.write("**5 pts** Correct Winner • **+3 pts** Exact Method (KO/TKO or Decision) • **+5 pts** Exact KO Round • **15 pts** Draw!")
 
@@ -115,15 +124,18 @@ url_league = st.query_params.get("league", "GLOBAL").strip().upper() or "GLOBAL"
 is_admin_view = st.query_params.get("admin") == "true"
 
 if is_admin_view:
-    tab_play, tab_board, tab_admin = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard", "⚙️ Promoter Admin"])
+    tab_play, tab_mypicks, tab_board, tab_admin = st.tabs(["🎯 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard", "⚙️ Promoter Admin"])
 else:
-    tab_play, tab_board = st.tabs(["🎯 Make Fight Picks", "🏆 Leaderboard"])
+    tab_play, tab_mypicks, tab_board = st.tabs(["🎯 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"])
     tab_admin = None
-# === TAB 1: PLAYER PICKS (WITH NICKNAME PIN & MINI-LEAGUE PIN) ===
+# === TAB 1: PLAYER PICKS ===
 with tab_play:
     c1, c2, c3, c4 = st.columns([2, 1.1, 1.3, 1.1])
-    username = c1.text_input("Your Player Nickname", placeholder="e.g. KO_Hunter").strip()
-    user_pin = c2.text_input("Your 4-Digit PIN", max_chars=4, type="password", placeholder="1234").strip()
+    default_user = st.session_state.get("active_user", "")
+    default_pin = st.session_state.get("active_pin", "")
+
+    username = c1.text_input("Your Player Nickname", value=default_user, placeholder="e.g. RingKing99").strip()
+    user_pin = c2.text_input("Your 4-Digit PIN", value=default_pin, max_chars=4, type="password", placeholder="1234").strip()
     league_code = c3.text_input("Mini-League Code", value=url_league).strip().upper() or "GLOBAL"
     league_pin = c4.text_input(
         "League PIN (If Private)",
@@ -143,13 +155,11 @@ with tab_play:
         existing_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
         saved_pin = existing_rows[0].get("pin") if existing_rows else None
 
-        # 1. Verify Player Nickname PIN
         pin_valid = True
         if saved_pin and saved_pin != "0000" and user_pin != saved_pin:
             pin_valid = False
             st.warning(f"🔒 **{username}** is already registered! Enter your **4-digit PIN** above to view or edit your picks.")
 
-        # 2. Verify Mini-League PIN (for non-GLOBAL leagues)
         league_valid = True
         if pin_valid and league_code != "GLOBAL":
             league_rows = [p for p in all_picks if p.get("league_code", "GLOBAL").upper() == league_code and p.get("league_pin")]
@@ -231,10 +241,71 @@ with tab_play:
                     st.error("⚠️ Please enter a 4-digit League PIN for your private Mini-League (or use `GLOBAL`).")
                 elif supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
-                    st.success(f"Picks locked in for **{username}** in **{league_code}**!")
+                    st.session_state["active_user"] = username
+                    st.session_state["active_pin"] = user_pin
+                    st.session_state["confirm_popup"] = {
+                        "player": username,
+                        "league": league_code,
+                        "picks": rows_to_save
+                    }
                     st.rerun()
 
-# === TAB 2: LEADERBOARD ===
+        if "confirm_popup" in st.session_state:
+            popup_data = st.session_state.pop("confirm_popup")
+            show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"])
+# === TAB 2: MY CURRENT PICKS (REVIEW & EDIT) ===
+with tab_mypicks:
+    st.subheader("📋 My Current Locked-In Picks")
+    st.write("Review your active fight card slip or edit any open bouts before ringwalk.")
+
+    mc1, mc2 = st.columns([2, 1])
+    check_user = mc1.text_input("Player Nickname", value=st.session_state.get("active_user", ""), key="check_user_box").strip()
+    check_pin = mc2.text_input("Your 4-Digit PIN", value=st.session_state.get("active_pin", ""), max_chars=4, type="password", key="check_pin_box").strip()
+
+    if not check_user:
+        st.info("👆 Enter your nickname and 4-digit PIN above to view your current slip.")
+    else:
+        my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
+        if not my_rows:
+            st.info(f"No picks found yet for **{check_user}**. Head over to **Make Fight Picks** to enter your slip!")
+        else:
+            stored_pin = my_rows[0].get("pin")
+            if stored_pin and stored_pin != "0000" and check_pin != stored_pin:
+                st.warning(f"🔒 Enter the correct **4-digit PIN** for **{check_user}** to view or edit your picks.")
+            else:
+                st.session_state["active_user"] = check_user
+                st.session_state["active_pin"] = check_pin
+                fight_lookup = {f["id"]: f for f in fights}
+                has_editable = False
+
+                st.success(f"Showing active slip for **{check_user}** (League: **{my_rows[0].get('league_code', 'GLOBAL')}**)")
+
+                for p in my_rows:
+                    f = fight_lookup.get(p["fight_id"])
+                    if not f:
+                        continue
+                    with st.container(border=True):
+                        locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
+                        m_txt = f" via **{p['pick_method']}**" if p.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
+                        rd_txt = f" (Round {p['pick_round']})" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
+
+                        col_info, col_status = st.columns([3, 1.5])
+                        col_info.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}**")
+                        col_info.write(f"Your Prediction: **{p['pick_winner']}**{m_txt}{rd_txt}")
+
+                        if f["status"] == "FINISHED":
+                            pts, _ = calculate_fight_points(p, f)
+                            col_status.success(f"Finished (+{pts} pts)")
+                        elif locked:
+                            col_status.warning("🔒 Locked (In Play)")
+                        else:
+                            has_editable = True
+                            col_status.info("🟢 Open to Edit")
+
+                if has_editable:
+                    st.info("✏️ Want to change any of your open picks? Your nickname and PIN are unlocked—just switch to the **🎯 Make Fight Picks** tab at the top, adjust your selections, and click **Lock In My Fight Card Picks**!")
+
+# === TAB 3: LEADERBOARD ===
 with tab_board:
     st.subheader("Fight Night & Season Standings")
     default_filter = "" if url_league == "GLOBAL" else url_league
@@ -262,7 +333,8 @@ with tab_board:
         st.dataframe(df, use_container_width=True, hide_index=True)
     else:
         st.info("No scored picks yet—results appear here automatically as soon as fights finish!")
-# === TAB 3: HIDDEN ADMIN PANEL ===
+
+# === TAB 4: HIDDEN ADMIN PANEL ===
 if tab_admin:
     with tab_admin:
         st.subheader("Bonus Round Grader & Moderation")
