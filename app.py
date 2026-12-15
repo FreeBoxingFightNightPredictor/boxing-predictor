@@ -6,7 +6,7 @@ import hashlib
 import requests
 import streamlit as st
 import pandas as pd
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from supabase import create_client
 from better_profanity import profanity
 
@@ -94,6 +94,13 @@ def is_locked(lock_iso):
         return datetime.now(timezone.utc) >= dt
     except Exception:
         return False
+
+def is_within_last_7_days(lock_iso):
+    try:
+        dt = datetime.fromisoformat(lock_iso.replace("Z", "+00:00"))
+        return dt >= (datetime.now(timezone.utc) - timedelta(days=7))
+    except Exception:
+        return True
 
 def is_clean_name(text):
     clean_check = text.replace(" ", "").replace("_", "").replace("-", "")
@@ -504,13 +511,19 @@ elif selected_page == "📋 My Current Picks":
                             st.rerun()
 
 
-# === PAGE 3: LEADERBOARD ===
+# === PAGE 3: LEADERBOARD (FIGHT NIGHT WINNER & SEASON STANDINGS) ===
 elif selected_page == "🏆 Leaderboard":
     st.subheader("Fight Night & Season Standings")
 
-    board_mode = st.radio(
-        "Which Leaderboard Do You Want to View?",
+    col_m1, col_m2 = st.columns(2)
+    board_mode = col_m1.radio(
+        "Which Predictor?",
         ["🌍 Main Pro Fight Predictor", "🏠 A Local Predictor"],
+        horizontal=True
+    )
+    timeframe = col_m2.radio(
+        "Timeframe:",
+        ["📅 This Weekend's Fight Night (Last 7 Days)", "🏆 All-Time Season Standings"],
         horizontal=True
     )
 
@@ -537,20 +550,23 @@ elif selected_page == "🏆 Leaderboard":
 
         f = fight_map.get(p["fight_id"])
         if f and f["status"] == "FINISHED":
+            if timeframe.startswith("📅") and not is_within_last_7_days(f["lock_time"]):
+                continue
             pts, is_exact = calculate_fight_points(p, f)
             board[user]["Total Points"] += pts
             if is_exact:
                 board[user]["Exact Calls"] += 1
 
     if board:
-        df = pd.DataFrame(list(board.values())).sort_values(by=["Total Points", "Exact Calls"], ascending=False)
-        df.insert(0, "Rank", range(1, len(df) + 1))
+        df = pd.DataFrame(list(board.values())).sort_values(by=["Total Points", "Exact Calls"], ascending=False).reset_index(drop=True)
+        ranks = [f"👑 #1 Winner" if i == 0 and df.loc[i, "Total Points"] > 0 else f"#{i + 1}" for i in range(len(df))]
+        df.insert(0, "Rank", ranks)
         st.dataframe(df, use_container_width=True, hide_index=True)
     else:
         if board_mode.startswith("🏠") and not filter_lg:
             st.info("👆 Type a Local Predictor Name above to see its standings.")
         else:
-            st.info("No scored picks yet—results appear here automatically as soon as fights finish!")
+            st.info("No scored picks yet for this timeframe—results appear automatically as soon as fights finish!")
 
 # === PAGE 4: HIDDEN ADMIN PANEL ===
 elif selected_page == "⚙️ Promoter Admin":
