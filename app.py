@@ -1,5 +1,6 @@
 import os
 import uuid
+import hashlib
 import requests
 import streamlit as st
 import pandas as pd
@@ -38,7 +39,18 @@ if SUPABASE_URL and SUPABASE_KEY:
     except Exception as e:
         st.error(f"Supabase connection error: {e}")
 
-# --- 2. SCORING & VALIDATION HELPERS ---
+# --- 2. SCORING, PASSWORD & VALIDATION HELPERS ---
+def hash_pw(password):
+    if not password:
+        return ""
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+def check_pw(plain_pw, stored_val):
+    if not stored_val or stored_val == "0000":
+        return True
+    # Supports both new SHA-256 hashed passwords and any legacy 4-digit PINs
+    return hash_pw(plain_pw) == stored_val or plain_pw == stored_val
+
 def calculate_fight_points(pick, fight):
     if fight["status"] != "FINISHED" or not fight.get("actual_winner"):
         return 0, False
@@ -154,53 +166,52 @@ if selected_page == "🎯 Make Fight Picks":
     if not st.session_state.get("profile_confirmed"):
         st.subheader("Step 1: Confirm Your Player & League Details")
         with st.form("confirm_player_form"):
-            c1, c2, c3, c4 = st.columns([2, 1.1, 1.3, 1.1])
+            c1, c2, c3, c4 = st.columns([1.8, 1.4, 1.3, 1.4])
             in_user = c1.text_input("Your Player Nickname", value=st.session_state.get("active_user", ""), placeholder="e.g. RingKing99").strip()
-            in_pin = c2.text_input("Your 4-Digit PIN", value=st.session_state.get("active_pin", ""), max_chars=4, type="password", placeholder="1234").strip()
+            in_pw = c2.text_input("Player Password (6+ chars)", value=st.session_state.get("active_pw", ""), type="password", placeholder="Create or enter").strip()
             in_league = c3.text_input("Mini-League Code", value=st.session_state.get("active_league", url_league)).strip().upper() or "GLOBAL"
-            in_lpin = c4.text_input(
-                "League PIN (If Private)",
-                value=st.session_state.get("active_league_pin", ""),
-                max_chars=4,
+            in_lpw = c4.text_input(
+                "League Password (If Private)",
+                value=st.session_state.get("active_league_pw", ""),
                 type="password",
                 placeholder="Blank if GLOBAL"
             ).strip()
 
-            st.caption("🔒 **Your PIN** locks your nickname. Leave League Code as **GLOBAL** (no League PIN needed), or enter a custom **Mini-League Code + 4-digit League PIN** to create/join a private league.")
+            st.caption("🔒 **Player Password** protects your nickname. Leave League Code as **GLOBAL** (no League Password needed), or enter a custom **Mini-League Code + Password (6+ chars)** to create/join a private league.")
             submitted = st.form_submit_button("✅ Confirm Details & Open Fight Card", type="primary", use_container_width=True)
 
         if submitted:
             existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
-            saved_pin = existing_rows[0].get("pin") if existing_rows else None
+            saved_pw = existing_rows[0].get("pin") if existing_rows else None
 
             league_rows = [p for p in all_picks if p.get("league_code", "GLOBAL").upper() == in_league and p.get("league_pin")]
-            saved_league_pin = league_rows[0].get("league_pin") if league_rows else None
+            saved_league_pw = league_rows[0].get("league_pin") if league_rows else None
 
             if not is_clean_name(in_user):
                 st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
-            elif len(in_pin) != 4 or not in_pin.isdigit():
-                st.error("⚠️ Please enter a 4-digit number PIN (e.g. `1234`) to protect your nickname.")
-            elif saved_pin and saved_pin != "0000" and in_pin != saved_pin:
-                st.error(f"🔒 Nickname **{in_user}** is already taken! Enter the matching **4-digit PIN** to unlock your account, or pick a different nickname.")
+            elif len(in_pw) < 6:
+                st.error("⚠️ Player Password must be at least **6 characters** long.")
+            elif saved_pw and not check_pw(in_pw, saved_pw):
+                st.error(f"🔒 Nickname **{in_user}** is already registered! Enter the matching **Player Password** to unlock your account, or pick a different nickname.")
             elif not is_clean_name(in_league):
                 st.error("⚠️ Mini-League code must be 3–20 clean characters.")
-            elif in_league != "GLOBAL" and (len(in_lpin) != 4 or not in_lpin.isdigit()):
-                st.error("⚠️ Private Mini-Leagues require a 4-digit number League PIN (or change League Code back to `GLOBAL`).")
-            elif in_league != "GLOBAL" and saved_league_pin and in_lpin != saved_league_pin:
-                st.error(f"🔒 Mini-League **{in_league}** already exists with a different League PIN! Check the code with your group.")
+            elif in_league != "GLOBAL" and len(in_lpw) < 6:
+                st.error("⚠️ Private Mini-Leagues require a **League Password of at least 6 characters** (or change League Code back to `GLOBAL`).")
+            elif in_league != "GLOBAL" and saved_league_pw and not check_pw(in_lpw, saved_league_pw):
+                st.error(f"🔒 Mini-League **{in_league}** already exists with a different League Password! Check the password with your group.")
             else:
                 st.session_state["active_user"] = in_user
-                st.session_state["active_pin"] = in_pin
+                st.session_state["active_pw"] = in_pw
                 st.session_state["active_league"] = in_league
-                st.session_state["active_league_pin"] = "" if in_league == "GLOBAL" else in_lpin
+                st.session_state["active_league_pw"] = "" if in_league == "GLOBAL" else in_lpw
                 st.session_state["profile_confirmed"] = True
                 st.rerun()
 
     else:
         username = st.session_state["active_user"]
-        user_pin = st.session_state["active_pin"]
+        user_pw_hash = hash_pw(st.session_state["active_pw"])
         league_code = st.session_state["active_league"]
-        league_pin = st.session_state["active_league_pin"]
+        league_pw_hash = "" if league_code == "GLOBAL" else hash_pw(st.session_state["active_league_pw"])
 
         bar_l, bar_r = st.columns([3.5, 1])
         bar_l.success(f"✅ Confirmed Player: **{username}**  |  Mini-League: **{league_code}**")
@@ -211,7 +222,6 @@ if selected_page == "🎯 Make Fight Picks":
         pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
         local_fights = [f for f in all_fights if league_code != "GLOBAL" and (f.get("league_scope") or "").upper() == league_code]
 
-        # Separate Main Pro Card vs. Local League Card toggle
         if league_code != "GLOBAL":
             card_choice = st.radio(
                 "Select Fight Card to View:",
@@ -283,9 +293,9 @@ if selected_page == "🎯 Make Fight Picks":
 
                         rows_to_save.append({
                             "username": username,
-                            "pin": user_pin,
+                            "pin": user_pw_hash,
                             "league_code": league_code,
-                            "league_pin": league_pin,
+                            "league_pin": league_pw_hash,
                             "fight_id": f["id"],
                             "pick_winner": pick_w,
                             "pick_method": pick_m,
@@ -314,18 +324,18 @@ elif selected_page == "📋 My Current Picks":
         popup_data = st.session_state.pop("confirm_popup")
         show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"])
 
-    mc1, mc2 = st.columns([2, 1])
+    mc1, mc2 = st.columns([2, 1.3])
     check_user = mc1.text_input("Player Nickname", value=st.session_state.get("active_user", ""), key="check_user_box").strip()
-    check_pin = mc2.text_input("Your 4-Digit PIN", value=st.session_state.get("active_pin", ""), max_chars=4, type="password", key="check_pin_box").strip()
+    check_pw = mc2.text_input("Player Password", value=st.session_state.get("active_pw", ""), type="password", key="check_pw_box").strip()
 
     if not check_user:
-        st.info("👆 Enter your nickname and 4-digit PIN above to view your slip or manage local mini-league fights.")
+        st.info("👆 Enter your nickname and password above to view your slip or manage local mini-league fights.")
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
-        stored_pin = my_rows[0].get("pin") if my_rows else st.session_state.get("active_pin")
+        stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(st.session_state.get("active_pw", ""))
 
-        if my_rows and stored_pin and stored_pin != "0000" and check_pin != stored_pin:
-            st.warning(f"🔒 Enter the correct **4-digit PIN** for **{check_user}** to view or edit your picks.")
+        if my_rows and not check_pw(check_pw, stored_pw):
+            st.warning(f"🔒 Enter the correct **Player Password** for **{check_user}** to view or edit your picks.")
         elif not my_rows and not st.session_state.get("profile_confirmed"):
             st.info(f"No picks found yet for **{check_user}**.")
             if st.button("🎯 Go Make Your Picks", type="primary"):
@@ -333,12 +343,11 @@ elif selected_page == "📋 My Current Picks":
                 st.rerun()
         else:
             active_lg = my_rows[0].get("league_code", "GLOBAL") if my_rows else st.session_state.get("active_league", "GLOBAL")
-            active_lpin = my_rows[0].get("league_pin", "") if my_rows else st.session_state.get("active_league_pin", "")
+            stored_lpw = my_rows[0].get("league_pin", "") if my_rows else hash_pw(st.session_state.get("active_league_pw", ""))
 
             st.session_state["active_user"] = check_user
-            st.session_state["active_pin"] = check_pin
+            st.session_state["active_pw"] = check_pw
             st.session_state["active_league"] = active_lg
-            st.session_state["active_league_pin"] = active_lpin
             st.session_state["profile_confirmed"] = True
 
             fight_lookup = {f["id"]: f for f in all_fights}
@@ -378,9 +387,9 @@ elif selected_page == "📋 My Current Picks":
                 st.divider()
                 with st.expander(f"🥊 Private League Host ({active_lg}): Add & Grade Local Fights", expanded=False):
                     st.caption("Custom bouts added here only appear for players inside your private Mini-League.")
-                    host_lpin = st.text_input("Confirm 4-Digit League PIN to Unlock Host Tools", max_chars=4, type="password", key="host_lpin_input").strip()
+                    host_lpw = st.text_input("Confirm League Password to Unlock Host Tools", type="password", key="host_lpw_input").strip()
 
-                    if host_lpin and host_lpin == active_lpin and supabase:
+                    if host_lpw and check_pw(host_lpw, stored_lpw) and supabase:
                         st.markdown("##### ➕ Add a Local / Custom Bout")
                         with st.form("private_league_add_fight"):
                             ev_name = st.text_input("Event / Show Name", placeholder="e.g. Essex Amateur Club Show")
@@ -430,8 +439,8 @@ elif selected_page == "📋 My Current Picks":
                                 }).eq("id", t_fight["id"]).execute()
                                 st.success("Local bout graded and leaderboard updated!")
                                 st.rerun()
-                    elif host_lpin:
-                        st.error("Incorrect 4-digit League PIN.")
+                    elif host_lpw:
+                        st.error("Incorrect League Password.")
 # === PAGE 3: LEADERBOARD ===
 elif selected_page == "🏆 Leaderboard":
     st.subheader("Fight Night & Season Standings")
