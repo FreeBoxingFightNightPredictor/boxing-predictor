@@ -127,6 +127,9 @@ nav_options = ["🎯 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboa
 if is_admin_view:
     nav_options.append("⚙️ Promoter Admin")
 
+if "next_page" in st.session_state:
+    st.session_state["current_page"] = st.session_state.pop("next_page")
+
 if "current_page" not in st.session_state or st.session_state["current_page"] not in nav_options:
     st.session_state["current_page"] = "🎯 Make Fight Picks"
 
@@ -271,14 +274,12 @@ if selected_page == "🎯 Make Fight Picks":
                         "league": league_code,
                         "picks": rows_to_save
                     }
-                    # Automatically switch the user straight to their My Current Picks page!
-                    st.session_state["current_page"] = "📋 My Current Picks"
+                    st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
 # === PAGE 2: MY CURRENT PICKS (AUTOMATIC LANDING PAGE + EDIT BUTTON) ===
 elif selected_page == "📋 My Current Picks":
     st.subheader("📋 My Current Locked-In Picks")
 
-    # Show confirmation popup if they just locked in their picks
     if "confirm_popup" in st.session_state:
         popup_data = st.session_state.pop("confirm_popup")
         show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"])
@@ -294,7 +295,7 @@ elif selected_page == "📋 My Current Picks":
         if not my_rows:
             st.info(f"No picks found yet for **{check_user}**.")
             if st.button("🎯 Go Make Your Picks", type="primary"):
-                st.session_state["current_page"] = "🎯 Make Fight Picks"
+                st.session_state["next_page"] = "🎯 Make Fight Picks"
                 st.rerun()
         else:
             stored_pin = my_rows[0].get("pin")
@@ -312,7 +313,7 @@ elif selected_page == "📋 My Current Picks":
                 top_l, top_r = st.columns([3, 1.2])
                 top_l.success(f"Active Slip for **{check_user}** (Mini-League: **{my_rows[0].get('league_code', 'GLOBAL')}**)")
                 if top_r.button("✏️ Edit My Picks", type="primary", use_container_width=True):
-                    st.session_state["current_page"] = "🎯 Make Fight Picks"
+                    st.session_state["next_page"] = "🎯 Make Fight Picks"
                     st.rerun()
 
                 for p in my_rows:
@@ -339,7 +340,7 @@ elif selected_page == "📋 My Current Picks":
 
                 if has_editable:
                     if st.button("✏️ Change Any Open Picks", use_container_width=True):
-                        st.session_state["current_page"] = "🎯 Make Fight Picks"
+                        st.session_state["next_page"] = "🎯 Make Fight Picks"
                         st.rerun()
 
 # === PAGE 3: LEADERBOARD ===
