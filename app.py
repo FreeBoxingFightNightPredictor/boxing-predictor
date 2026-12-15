@@ -507,6 +507,23 @@ elif selected_page == "📋 My Current Picks":
                             st.success("Bout graded and leaderboard updated!")
                             st.rerun()
 
+                local_all = [f for f in all_fights if (f.get("league_scope") or "").upper() == active_lg]
+                if local_all:
+                    with st.expander("🗑️ Delete a Custom Bout", expanded=False):
+                        del_label = st.selectbox(
+                            "Select Bout to Remove",
+                            [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][-8:]})" for f in local_all],
+                            key="del_local_sel"
+                        )
+                        del_suffix = del_label.split("(")[-1].replace(")", "")
+                        del_fight = next(f for f in local_all if f["id"].endswith(del_suffix))
+
+                        if st.button("🗑️ Delete Selected Bout", key="del_local_btn"):
+                            supabase.table("picks").delete().eq("fight_id", del_fight["id"]).execute()
+                            supabase.table("fights").delete().eq("id", del_fight["id"]).execute()
+                            st.success(f"Deleted **{del_fight['fighter_a']} vs {del_fight['fighter_b']}**!")
+                            st.rerun()
+
                 st.divider()
 
             # --- PLAYER'S ACTIVE PICKS SLIP ---
