@@ -208,13 +208,25 @@ if selected_page == "🎯 Make Fight Picks":
             st.session_state["profile_confirmed"] = False
             st.rerun()
 
-        visible_fights = [
-            f for f in all_fights
-            if (f.get("league_scope") or "GLOBAL").upper() in ["GLOBAL", league_code]
-        ]
+        pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
+        local_fights = [f for f in all_fights if league_code != "GLOBAL" and (f.get("league_scope") or "").upper() == league_code]
+
+        # Separate Main Pro Card vs. Local League Card toggle
+        if league_code != "GLOBAL":
+            card_choice = st.radio(
+                "Select Fight Card to View:",
+                [f"🌍 Main Pro Fights ({len(pro_fights)})", f"🏠 {league_code} Local Fights ({len(local_fights)})"],
+                horizontal=True
+            )
+            visible_fights = local_fights if card_choice.startswith("🏠") else pro_fights
+        else:
+            visible_fights = pro_fights
 
         if not visible_fights:
-            st.info("No upcoming fights listed right now—check back soon or add local bouts in 'My Current Picks'!")
+            if league_code != "GLOBAL" and card_choice.startswith("🏠"):
+                st.info(f"No local bouts added yet for **{league_code}**. Go to **📋 My Current Picks** -> **Private League Host** to add local fights!")
+            else:
+                st.info("No upcoming pro fights listed right now—check back soon!")
         else:
             existing_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
             user_picks = {p["fight_id"]: p for p in existing_rows}
