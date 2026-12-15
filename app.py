@@ -47,7 +47,7 @@ def calculate_fight_points(pick, fight):
     r_pick = pick.get("pick_round")
 
     w_act = fight["actual_winner"]
-    m_act = fight["actual_method", "Official Result"] if isinstance(fight, dict) and False else fight.get("actual_method", "Official Result")
+    m_act = fight.get("actual_method", "Official Result")
     r_act = fight.get("actual_round")
 
     if w_pick == "Draw" and w_act == "Draw":
@@ -93,8 +93,8 @@ def show_confirmation_modal(player, league, picks_list):
         method_txt = f" ({p['pick_method']})" if p["pick_method"] != "Draw" else ""
         round_txt = f" - Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
         st.markdown(f"🥊 **{p['pick_winner']}**{method_txt}{round_txt}")
-    st.caption("You can view or edit your picks anytime before ringwalk in the 'My Current Picks' tab.")
-    if st.button("Awesome, Got It!", type="primary", use_container_width=True):
+    st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
+    if st.button("View My Locked-In Slip", type="primary", use_container_width=True):
         st.rerun()
 
 # --- 4. DATABASE HELPERS ---
@@ -110,7 +110,7 @@ def get_all_picks():
     res = supabase.table("picks").select("*").execute()
     return res.data or []
 
-# --- 5. MAIN WEB APP ---
+# --- 5. MAIN WEB APP & PAGE NAVIGATION ---
 st.title("🥊 Free Boxing Fight Night Predictor")
 st.write("**5 pts** Correct Winner • **+3 pts** Exact Method (KO/TKO or Decision) • **+5 pts** Exact KO Round • **15 pts** Draw!")
 
@@ -123,13 +123,23 @@ all_picks = get_all_picks()
 url_league = st.query_params.get("league", "GLOBAL").strip().upper() or "GLOBAL"
 is_admin_view = st.query_params.get("admin") == "true"
 
+nav_options = ["🎯 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"]
 if is_admin_view:
-    tab_play, tab_mypicks, tab_board, tab_admin = st.tabs(["🎯 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard", "⚙️ Promoter Admin"])
-else:
-    tab_play, tab_mypicks, tab_board = st.tabs(["🎯 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"])
-    tab_admin = None
-# === TAB 1: PLAYER PICKS (CONFIRM DETAILS FIRST GATE) ===
-with tab_play:
+    nav_options.append("⚙️ Promoter Admin")
+
+if "current_page" not in st.session_state or st.session_state["current_page"] not in nav_options:
+    st.session_state["current_page"] = "🎯 Make Fight Picks"
+
+selected_page = st.radio(
+    "Navigation",
+    nav_options,
+    key="current_page",
+    horizontal=True,
+    label_visibility="collapsed"
+)
+st.divider()
+# === PAGE 1: MAKE FIGHT PICKS ===
+if selected_page == "🎯 Make Fight Picks":
     if not st.session_state.get("profile_confirmed"):
         st.subheader("Step 1: Confirm Your Player & League Details")
         with st.form("confirm_player_form"):
@@ -261,26 +271,31 @@ with tab_play:
                         "league": league_code,
                         "picks": rows_to_save
                     }
+                    # Automatically switch the user straight to their My Current Picks page!
+                    st.session_state["current_page"] = "📋 My Current Picks"
                     st.rerun()
+# === PAGE 2: MY CURRENT PICKS (AUTOMATIC LANDING PAGE + EDIT BUTTON) ===
+elif selected_page == "📋 My Current Picks":
+    st.subheader("📋 My Current Locked-In Picks")
 
+    # Show confirmation popup if they just locked in their picks
     if "confirm_popup" in st.session_state:
         popup_data = st.session_state.pop("confirm_popup")
         show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"])
-# === TAB 2: MY CURRENT PICKS (REVIEW & EDIT) ===
-with tab_mypicks:
-    st.subheader("📋 My Current Locked-In Picks")
-    st.write("Review your active fight card slip or edit any open bouts before ringwalk.")
 
     mc1, mc2 = st.columns([2, 1])
     check_user = mc1.text_input("Player Nickname", value=st.session_state.get("active_user", ""), key="check_user_box").strip()
     check_pin = mc2.text_input("Your 4-Digit PIN", value=st.session_state.get("active_pin", ""), max_chars=4, type="password", key="check_pin_box").strip()
 
     if not check_user:
-        st.info("👆 Enter your nickname and 4-digit PIN above to view your current slip.")
+        st.info("👆 Enter your nickname and 4-digit PIN above to view or edit your current slip.")
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
         if not my_rows:
-            st.info(f"No picks found yet for **{check_user}**. Head over to **Make Fight Picks** to enter your slip!")
+            st.info(f"No picks found yet for **{check_user}**.")
+            if st.button("🎯 Go Make Your Picks", type="primary"):
+                st.session_state["current_page"] = "🎯 Make Fight Picks"
+                st.rerun()
         else:
             stored_pin = my_rows[0].get("pin")
             if stored_pin and stored_pin != "0000" and check_pin != stored_pin:
@@ -294,7 +309,11 @@ with tab_mypicks:
                 fight_lookup = {f["id"]: f for f in fights}
                 has_editable = False
 
-                st.success(f"Showing active slip for **{check_user}** (League: **{my_rows[0].get('league_code', 'GLOBAL')}**)")
+                top_l, top_r = st.columns([3, 1.2])
+                top_l.success(f"Active Slip for **{check_user}** (Mini-League: **{my_rows[0].get('league_code', 'GLOBAL')}**)")
+                if top_r.button("✏️ Edit My Picks", type="primary", use_container_width=True):
+                    st.session_state["current_page"] = "🎯 Make Fight Picks"
+                    st.rerun()
 
                 for p in my_rows:
                     f = fight_lookup.get(p["fight_id"])
@@ -319,10 +338,12 @@ with tab_mypicks:
                             col_status.info("🟢 Open to Edit")
 
                 if has_editable:
-                    st.info("✏️ Your account is unlocked! Switch to the **🎯 Make Fight Picks** tab at the top to update any open fights.")
+                    if st.button("✏️ Change Any Open Picks", use_container_width=True):
+                        st.session_state["current_page"] = "🎯 Make Fight Picks"
+                        st.rerun()
 
-# === TAB 3: LEADERBOARD ===
-with tab_board:
+# === PAGE 3: LEADERBOARD ===
+elif selected_page == "🏆 Leaderboard":
     st.subheader("Fight Night & Season Standings")
     default_filter = "" if url_league == "GLOBAL" else url_league
     filter_lg = st.text_input("Filter by Mini-League Code (Leave blank for Everyone)", value=default_filter).strip().upper()
@@ -350,46 +371,45 @@ with tab_board:
     else:
         st.info("No scored picks yet—results appear here automatically as soon as fights finish!")
 
-# === TAB 4: HIDDEN ADMIN PANEL ===
-if tab_admin:
-    with tab_admin:
-        st.subheader("Bonus Round Grader & Moderation")
-        pwd = st.text_input("Admin Password", type="password")
+# === PAGE 4: HIDDEN ADMIN PANEL ===
+elif selected_page == "⚙️ Promoter Admin":
+    st.subheader("Bonus Round Grader & Moderation")
+    pwd = st.text_input("Admin Password", type="password")
 
-        if pwd == ADMIN_PASSWORD and supabase:
-            st.markdown("#### 1. Add Exact Method & Round Bonus (Optional)")
-            st.caption("Winners are graded automatically every 6 hours. Use this anytime to award +3 Method and +5 Round bonus points.")
-            if fights:
-                sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in fights])
-                target_id = sel_label.split("(")[-1].replace(")", "")
-                target_f = next(f for f in fights if f["id"].startswith(target_id))
+    if pwd == ADMIN_PASSWORD and supabase:
+        st.markdown("#### 1. Add Exact Method & Round Bonus (Optional)")
+        st.caption("Winners are graded automatically every 6 hours. Use this anytime to award +3 Method and +5 Round bonus points.")
+        if fights:
+            sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in fights])
+            target_id = sel_label.split("(")[-1].replace(")", "")
+            target_f = next(f for f in fights if f["id"].startswith(target_id))
 
-                def_w = [target_f["fighter_a"], target_f["fighter_b"], "Draw"].index(target_f["actual_winner"]) if target_f.get("actual_winner") in [target_f["fighter_a"], target_f["fighter_b"], "Draw"] else 0
-                act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w)
-                act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
-                act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
+            def_w = [target_f["fighter_a"], target_f["fighter_b"], "Draw"].index(target_f["actual_winner"]) if target_f.get("actual_winner") in [target_f["fighter_a"], target_f["fighter_b"], "Draw"] else 0
+            act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w)
+            act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
+            act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
 
-                if st.button("Save Official Result & Bonus Points", type="primary"):
-                    supabase.table("fights").update({
-                        "status": "FINISHED",
-                        "actual_winner": act_w,
-                        "actual_method": act_m,
-                        "actual_round": act_r if act_m == "KO/TKO" else None
-                    }).eq("id", target_f["id"]).execute()
-                    st.success("Bonus points and official result updated!")
+            if st.button("Save Official Result & Bonus Points", type="primary"):
+                supabase.table("fights").update({
+                    "status": "FINISHED",
+                    "actual_winner": act_w,
+                    "actual_method": act_m,
+                    "actual_round": act_r if act_m == "KO/TKO" else None
+                }).eq("id", target_f["id"]).execute()
+                st.success("Bonus points and official result updated!")
+                st.rerun()
+
+        st.divider()
+        with st.expander("2. Moderate Leaderboard (Remove Offensive Player)"):
+            all_users = sorted(list({p["username"] for p in all_picks}))
+            if all_users:
+                bad_user = st.selectbox("Select Nickname to Delete", all_users)
+                if st.button("🗑️ Delete All Picks for Selected Player"):
+                    supabase.table("picks").delete().eq("username", bad_user).execute()
+                    st.success(f"Removed {bad_user} from the leaderboard!")
                     st.rerun()
-
-            st.divider()
-            with st.expander("2. Moderate Leaderboard (Remove Offensive Player)"):
-                all_users = sorted(list({p["username"] for p in all_picks}))
-                if all_users:
-                    bad_user = st.selectbox("Select Nickname to Delete", all_users)
-                    if st.button("🗑️ Delete All Picks for Selected Player"):
-                        supabase.table("picks").delete().eq("username", bad_user).execute()
-                        st.success(f"Removed {bad_user} from the leaderboard!")
-                        st.rerun()
-                else:
-                    st.info("No players on the board yet.")
+            else:
+                st.info("No players on the board yet.")
 
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
