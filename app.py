@@ -118,7 +118,7 @@ else:
 # === TAB 1: PLAYER PICKS (WITH NICKNAME PIN & MINI-LEAGUE PIN) ===
 with tab_play:
     c1, c2, c3, c4 = st.columns([2, 1.1, 1.3, 1.1])
-    username = c1.text_input("Your Player Nickname", placeholder="e.g. WithamLeftHook").strip()
+    username = c1.text_input("Your Player Nickname", placeholder="e.g. KO_Hunter").strip()
     user_pin = c2.text_input("Your 4-Digit PIN", max_chars=4, type="password", placeholder="1234").strip()
     league_code = c3.text_input("Mini-League Code", value=url_league).strip().upper() or "GLOBAL"
     league_pin = c4.text_input(
