@@ -48,7 +48,6 @@ def hash_pw(password):
 def check_pw(plain_pw, stored_val):
     if not stored_val or stored_val == "0000":
         return True
-    # Supports both new SHA-256 hashed passwords and any legacy 4-digit PINs
     return hash_pw(plain_pw) == stored_val or plain_pw == stored_val
 
 def calculate_fight_points(pick, fight):
@@ -173,7 +172,6 @@ if selected_page == "🎯 Make Fight Picks":
             in_lpw = c4.text_input(
                 "League Password (If Private)",
                 value=st.session_state.get("active_league_pw", ""),
-                type="password",
                 placeholder="Blank if GLOBAL"
             ).strip()
 
@@ -326,7 +324,7 @@ elif selected_page == "📋 My Current Picks":
 
     mc1, mc2 = st.columns([2, 1.3])
     check_user = mc1.text_input("Player Nickname", value=st.session_state.get("active_user", ""), key="check_user_box").strip()
-    check_pw = mc2.text_input("Player Password", value=st.session_state.get("active_pw", ""), type="password", key="check_pw_box").strip()
+    check_pw_in = mc2.text_input("Player Password", value=st.session_state.get("active_pw", ""), type="password", key="check_pw_box").strip()
 
     if not check_user:
         st.info("👆 Enter your nickname and password above to view your slip or manage local mini-league fights.")
@@ -334,7 +332,7 @@ elif selected_page == "📋 My Current Picks":
         my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
         stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(st.session_state.get("active_pw", ""))
 
-        if my_rows and not check_pw(check_pw, stored_pw):
+        if my_rows and not check_pw(check_pw_in, stored_pw):
             st.warning(f"🔒 Enter the correct **Player Password** for **{check_user}** to view or edit your picks.")
         elif not my_rows and not st.session_state.get("profile_confirmed"):
             st.info(f"No picks found yet for **{check_user}**.")
@@ -346,7 +344,7 @@ elif selected_page == "📋 My Current Picks":
             stored_lpw = my_rows[0].get("league_pin", "") if my_rows else hash_pw(st.session_state.get("active_league_pw", ""))
 
             st.session_state["active_user"] = check_user
-            st.session_state["active_pw"] = check_pw
+            st.session_state["active_pw"] = check_pw_in
             st.session_state["active_league"] = active_lg
             st.session_state["profile_confirmed"] = True
 
@@ -387,7 +385,7 @@ elif selected_page == "📋 My Current Picks":
                 st.divider()
                 with st.expander(f"🥊 Private League Host ({active_lg}): Add & Grade Local Fights", expanded=False):
                     st.caption("Custom bouts added here only appear for players inside your private Mini-League.")
-                    host_lpw = st.text_input("Confirm League Password to Unlock Host Tools", type="password", key="host_lpw_input").strip()
+                    host_lpw = st.text_input("Confirm League Password to Unlock Host Tools", key="host_lpw_input").strip()
 
                     if host_lpw and check_pw(host_lpw, stored_lpw) and supabase:
                         st.markdown("##### ➕ Add a Local / Custom Bout")
