@@ -1,4 +1,5 @@
 import os
+import uuid
 import requests
 import streamlit as st
 import pandas as pd
@@ -84,6 +85,13 @@ def is_clean_name(text):
         return False
     return True
 
+def is_clean_text(text, max_len=40):
+    if len(text) < 2 or len(text) > max_len:
+        return False
+    if profanity.contains_profanity(text):
+        return False
+    return True
+
 # --- 3. CONFIRMATION POP-UP MODAL ---
 @st.dialog("✅ Fight Card Picks Locked In!")
 def show_confirmation_modal(player, league, picks_list):
@@ -117,7 +125,7 @@ st.write("**5 pts** Correct Winner • **+3 pts** Exact Method (KO/TKO or Decisi
 if not supabase:
     st.error("⚠️ Database not connected. Check `SUPABASE_URL` and `SUPABASE_KEY` in Streamlit Secrets.")
 
-fights = get_fights()
+all_fights = get_fights()
 all_picks = get_all_picks()
 
 url_league = st.query_params.get("league", "GLOBAL").strip().upper() or "GLOBAL"
@@ -200,18 +208,24 @@ if selected_page == "🎯 Make Fight Picks":
             st.session_state["profile_confirmed"] = False
             st.rerun()
 
-        if not fights:
-            st.info("No upcoming fights listed right now—check back soon for the next Fight Night card!")
+        visible_fights = [
+            f for f in all_fights
+            if (f.get("league_scope") or "GLOBAL").upper() in ["GLOBAL", league_code]
+        ]
+
+        if not visible_fights:
+            st.info("No upcoming fights listed right now—check back soon or add local bouts in 'My Current Picks'!")
         else:
             existing_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
             user_picks = {p["fight_id"]: p for p in existing_rows}
             rows_to_save = []
 
             st.subheader("Step 2: Pick Your Winners")
-            for f in fights:
+            for f in visible_fights:
                 with st.container(border=True):
+                    scope_tag = f" • 🏠 {league_code} Local Bout" if (f.get("league_scope") or "GLOBAL").upper() != "GLOBAL" else ""
                     ko_display = f["lock_time"].replace("T", " ")[:16] + " UTC"
-                    st.caption(f"📅 {f['event_name']} • Ringwalk: {ko_display}")
+                    st.caption(f"📅 {f['event_name']} • Ringwalk: {ko_display}{scope_tag}")
                     st.subheader(f"{f['fighter_a']}  vs  {f['fighter_b']}")
 
                     locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
@@ -276,7 +290,11 @@ if selected_page == "🎯 Make Fight Picks":
                     }
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
-# === PAGE 2: MY CURRENT PICKS (AUTOMATIC LANDING PAGE + EDIT BUTTON) ===
+
+    if "confirm_popup" in st.session_state:
+        popup_data = st.session_state.pop("confirm_popup")
+        show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"])
+# === PAGE 2: MY CURRENT PICKS & PRIVATE LEAGUE HOST CONTROLS ===
 elif selected_page == "📋 My Current Picks":
     st.subheader("📋 My Current Locked-In Picks")
 
@@ -289,66 +307,125 @@ elif selected_page == "📋 My Current Picks":
     check_pin = mc2.text_input("Your 4-Digit PIN", value=st.session_state.get("active_pin", ""), max_chars=4, type="password", key="check_pin_box").strip()
 
     if not check_user:
-        st.info("👆 Enter your nickname and 4-digit PIN above to view or edit your current slip.")
+        st.info("👆 Enter your nickname and 4-digit PIN above to view your slip or manage local mini-league fights.")
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
-        if not my_rows:
+        stored_pin = my_rows[0].get("pin") if my_rows else st.session_state.get("active_pin")
+
+        if my_rows and stored_pin and stored_pin != "0000" and check_pin != stored_pin:
+            st.warning(f"🔒 Enter the correct **4-digit PIN** for **{check_user}** to view or edit your picks.")
+        elif not my_rows and not st.session_state.get("profile_confirmed"):
             st.info(f"No picks found yet for **{check_user}**.")
             if st.button("🎯 Go Make Your Picks", type="primary"):
                 st.session_state["next_page"] = "🎯 Make Fight Picks"
                 st.rerun()
         else:
-            stored_pin = my_rows[0].get("pin")
-            if stored_pin and stored_pin != "0000" and check_pin != stored_pin:
-                st.warning(f"🔒 Enter the correct **4-digit PIN** for **{check_user}** to view or edit your picks.")
-            else:
-                st.session_state["active_user"] = check_user
-                st.session_state["active_pin"] = check_pin
-                st.session_state["active_league"] = my_rows[0].get("league_code", "GLOBAL")
-                st.session_state["active_league_pin"] = my_rows[0].get("league_pin", "")
-                st.session_state["profile_confirmed"] = True
-                fight_lookup = {f["id"]: f for f in fights}
-                has_editable = False
+            active_lg = my_rows[0].get("league_code", "GLOBAL") if my_rows else st.session_state.get("active_league", "GLOBAL")
+            active_lpin = my_rows[0].get("league_pin", "") if my_rows else st.session_state.get("active_league_pin", "")
 
-                top_l, top_r = st.columns([3, 1.2])
-                top_l.success(f"Active Slip for **{check_user}** (Mini-League: **{my_rows[0].get('league_code', 'GLOBAL')}**)")
-                if top_r.button("✏️ Edit My Picks", type="primary", use_container_width=True):
-                    st.session_state["next_page"] = "🎯 Make Fight Picks"
-                    st.rerun()
+            st.session_state["active_user"] = check_user
+            st.session_state["active_pin"] = check_pin
+            st.session_state["active_league"] = active_lg
+            st.session_state["active_league_pin"] = active_lpin
+            st.session_state["profile_confirmed"] = True
 
-                for p in my_rows:
-                    f = fight_lookup.get(p["fight_id"])
-                    if not f:
-                        continue
-                    with st.container(border=True):
-                        locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
-                        m_txt = f" via **{p['pick_method']}**" if p.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
-                        rd_txt = f" (Round {p['pick_round']})" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
+            fight_lookup = {f["id"]: f for f in all_fights}
 
-                        col_info, col_status = st.columns([3, 1.5])
-                        col_info.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}**")
-                        col_info.write(f"Your Prediction: **{p['pick_winner']}**{m_txt}{rd_txt}")
+            top_l, top_r = st.columns([3, 1.2])
+            top_l.success(f"Active Slip for **{check_user}** (Mini-League: **{active_lg}**)")
+            if top_r.button("✏️ Edit My Picks", type="primary", use_container_width=True):
+                st.session_state["next_page"] = "🎯 Make Fight Picks"
+                st.rerun()
 
-                        if f["status"] == "FINISHED":
-                            pts, _ = calculate_fight_points(p, f)
-                            col_status.success(f"Finished (+{pts} pts)")
-                        elif locked:
-                            col_status.warning("🔒 Locked (In Play)")
-                        else:
-                            has_editable = True
-                            col_status.info("🟢 Open to Edit")
+            if not my_rows:
+                st.info("You haven't locked in picks yet—click **Edit My Picks** above or add local bouts below first!")
 
-                if has_editable:
-                    if st.button("✏️ Change Any Open Picks", use_container_width=True):
-                        st.session_state["next_page"] = "🎯 Make Fight Picks"
-                        st.rerun()
+            for p in my_rows:
+                f = fight_lookup.get(p["fight_id"])
+                if not f:
+                    continue
+                with st.container(border=True):
+                    locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
+                    m_txt = f" via **{p['pick_method']}**" if p.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
+                    rd_txt = f" (Round {p['pick_round']})" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
 
+                    col_info, col_status = st.columns([3, 1.5])
+                    col_info.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}**")
+                    col_info.write(f"Your Prediction: **{p['pick_winner']}**{m_txt}{rd_txt}")
+
+                    if f["status"] == "FINISHED":
+                        pts, _ = calculate_fight_points(p, f)
+                        col_status.success(f"Finished (+{pts} pts)")
+                    elif locked:
+                        col_status.warning("🔒 Locked (In Play)")
+                    else:
+                        col_status.info("🟢 Open to Edit")
+
+            # --- PRIVATE MINI-LEAGUE CUSTOM FIGHT CREATOR ---
+            if active_lg != "GLOBAL":
+                st.divider()
+                with st.expander(f"🥊 Private League Host ({active_lg}): Add & Grade Local Fights", expanded=False):
+                    st.caption("Custom bouts added here only appear for players inside your private Mini-League.")
+                    host_lpin = st.text_input("Confirm 4-Digit League PIN to Unlock Host Tools", max_chars=4, type="password", key="host_lpin_input").strip()
+
+                    if host_lpin and host_lpin == active_lpin and supabase:
+                        st.markdown("##### ➕ Add a Local / Custom Bout")
+                        with st.form("private_league_add_fight"):
+                            ev_name = st.text_input("Event / Show Name", placeholder="e.g. Essex Amateur Club Show")
+                            fc1, fc2 = st.columns(2)
+                            fa = fc1.text_input("Fighter A (Red Corner)", placeholder="e.g. Billy Smith")
+                            fb = fc2.text_input("Fighter B (Blue Corner)", placeholder="e.g. Tommy Jones")
+                            fd1, fd2 = st.columns(2)
+                            f_date = fd1.date_input("Fight Date")
+                            f_time = fd2.time_input("Ringwalk Lock Time (UTC)")
+
+                            if st.form_submit_button("Add Bout to My Mini-League", type="primary"):
+                                if not (is_clean_text(ev_name) and is_clean_text(fa) and is_clean_text(fb)):
+                                    st.error("⚠️ Please enter clean, valid names (2–40 characters, no profanity).")
+                                else:
+                                    lock_iso = datetime.combine(f_date, f_time).replace(tzinfo=timezone.utc).isoformat()
+                                    custom_id = f"custom-{active_lg.lower()}-{uuid.uuid4().hex[:8]}"
+                                    supabase.table("fights").insert({
+                                        "id": custom_id,
+                                        "event_name": ev_name.strip(),
+                                        "fighter_a": fa.strip(),
+                                        "fighter_b": fb.strip(),
+                                        "lock_time": lock_iso,
+                                        "status": "OPEN",
+                                        "league_scope": active_lg
+                                    }).execute()
+                                    st.success(f"Added **{fa} vs {fb}** to **{active_lg}**! Go to Make Fight Picks to enter your prediction.")
+                                    st.rerun()
+
+                        local_open = [f for f in all_fights if (f.get("league_scope") or "").upper() == active_lg and f["status"] != "FINISHED"]
+                        if local_open:
+                            st.markdown("##### 🏆 Grade Finished Local Bout")
+                            sel_local = st.selectbox("Select Local Bout", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][-8:]})" for f in local_open])
+                            t_suffix = sel_local.split("(")[-1].replace(")", "")
+                            t_fight = next(f for f in local_open if f["id"].endswith(t_suffix))
+
+                            lc1, lc2, lc3 = st.columns([2, 2, 1])
+                            lw = lc1.selectbox("Official Winner", [t_fight["fighter_a"], t_fight["fighter_b"], "Draw"], key="loc_w")
+                            lm = lc2.selectbox("Method", ["KO/TKO", "Decision", "Draw"], key="loc_m")
+                            lr = lc3.number_input("Round", min_value=1, max_value=12, value=3, key="loc_r")
+
+                            if st.button("Publish Local Result", key="pub_local_btn"):
+                                supabase.table("fights").update({
+                                    "status": "FINISHED",
+                                    "actual_winner": lw,
+                                    "actual_method": lm,
+                                    "actual_round": lr if lm == "KO/TKO" else None
+                                }).eq("id", t_fight["id"]).execute()
+                                st.success("Local bout graded and leaderboard updated!")
+                                st.rerun()
+                    elif host_lpin:
+                        st.error("Incorrect 4-digit League PIN.")
 # === PAGE 3: LEADERBOARD ===
 elif selected_page == "🏆 Leaderboard":
     st.subheader("Fight Night & Season Standings")
     default_filter = "" if url_league == "GLOBAL" else url_league
     filter_lg = st.text_input("Filter by Mini-League Code (Leave blank for Everyone)", value=default_filter).strip().upper()
-    fight_map = {f["id"]: f for f in fights}
+    fight_map = {f["id"]: f for f in all_fights}
     board = {}
 
     for p in all_picks:
@@ -380,10 +457,10 @@ elif selected_page == "⚙️ Promoter Admin":
     if pwd == ADMIN_PASSWORD and supabase:
         st.markdown("#### 1. Add Exact Method & Round Bonus (Optional)")
         st.caption("Winners are graded automatically every 6 hours. Use this anytime to award +3 Method and +5 Round bonus points.")
-        if fights:
-            sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in fights])
+        if all_fights:
+            sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in all_fights])
             target_id = sel_label.split("(")[-1].replace(")", "")
-            target_f = next(f for f in fights if f["id"].startswith(target_id))
+            target_f = next(f for f in all_fights if f["id"].startswith(target_id))
 
             def_w = [target_f["fighter_a"], target_f["fighter_b"], "Draw"].index(target_f["actual_winner"]) if target_f.get("actual_winner") in [target_f["fighter_a"], target_f["fighter_b"], "Draw"] else 0
             act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w)
