@@ -135,7 +135,7 @@ def show_confirmation_modal(player, league, picks_list):
 def get_fights():
     if not supabase:
         return []
-    res = supabase.table("fights").select("*").order("lock_time", desc=True).execute()
+    res = supabase.table("fights").select("*").order("lock_time", desc=False).execute()
     return res.data or []
 
 def get_all_picks():
