@@ -7,6 +7,7 @@ import requests
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from supabase import create_client
 from better_profanity import profanity
 
@@ -91,6 +92,16 @@ def is_locked(lock_iso):
         return datetime.now(timezone.utc) >= dt
     except Exception:
         return False
+
+def format_fight_times(lock_iso):
+    try:
+        dt_utc = datetime.fromisoformat(lock_iso.replace("Z", "+00:00"))
+        uk_str = dt_utc.astimezone(ZoneInfo("Europe/London")).strftime("%a %d %b, %H:%M UK")
+        et_str = dt_utc.astimezone(ZoneInfo("America/New_York")).strftime("%H:%M ET")
+        pt_str = dt_utc.astimezone(ZoneInfo("America/Los_Angeles")).strftime("%H:%M PT")
+        return f"{uk_str} | {et_str} | {pt_str}"
+    except Exception:
+        return lock_iso.replace("T", " ")[:16] + " UTC"
 
 def is_within_last_7_days(lock_iso):
     try:
@@ -315,8 +326,8 @@ if selected_page == "🎯 Make Fight Picks":
             st.subheader("Step 2: Pick Your Winners")
             for f in visible_fights:
                 with st.container(border=True):
-                    ko_display = f["lock_time"].replace("T", " ")[:16] + " UTC"
-                    st.caption(f"📅 {f['event_name']} • Ringwalk: {ko_display}")
+                    ko_display = format_fight_times(f["lock_time"])
+                    st.caption(f"📅 {f['event_name']} • Ringwalk: **{ko_display}**")
                     st.subheader(f"{f['fighter_a']}  vs  {f['fighter_b']}")
 
                     locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
@@ -444,7 +455,7 @@ elif selected_page == "📋 My Current Picks":
                             st.write("Tick the Pro Fights you want included in your Local Predictor:")
                             new_selected = []
                             for pf in pro_open:
-                                ko_txt = pf["lock_time"].replace("T", " ")[:16] + " UTC"
+                                ko_txt = format_fight_times(pf["lock_time"])
                                 label = f"**{pf['fighter_a']} vs {pf['fighter_b']}** ({ko_txt})"
                                 if st.checkbox(label, value=(pf["id"] in current_selected), key=f"chk_{pf['id']}"):
                                     new_selected.append(pf["id"])
@@ -463,13 +474,14 @@ elif selected_page == "📋 My Current Picks":
                         fb = fc2.text_input("Fighter B (Blue Corner)", placeholder="e.g. Tommy Jones")
                         fd1, fd2 = st.columns(2)
                         f_date = fd1.date_input("Fight Date")
-                        f_time = fd2.time_input("Ringwalk Lock Time (UTC)")
+                        f_time = fd2.time_input("Ringwalk Lock Time (UK Time)")
 
                         if st.form_submit_button("➕ Add Custom Bout to My Card", type="primary"):
                             if not (is_clean_text(ev_name) and is_clean_text(fa) and is_clean_text(fb)):
                                 st.error("⚠️ Please enter clean, valid names (2–40 characters, no profanity).")
                             else:
-                                lock_iso = datetime.combine(f_date, f_time).replace(tzinfo=timezone.utc).isoformat()
+                                local_dt = datetime.combine(f_date, f_time).replace(tzinfo=ZoneInfo("Europe/London"))
+                                lock_iso = local_dt.astimezone(timezone.utc).isoformat()
                                 custom_id = f"custom-{active_lg.lower()}-{uuid.uuid4().hex[:8]}"
                                 supabase.table("fights").insert({
                                     "id": custom_id,
