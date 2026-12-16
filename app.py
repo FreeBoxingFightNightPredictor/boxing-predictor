@@ -68,7 +68,7 @@ ODDS_API_KEY = get_secret("ODDS_API_KEY")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 
 # Optional UK Affiliate & App URL Config (Set in Streamlit Secrets when ready)
-APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.io").rstrip("/")
+APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://uk-boxing-predictor.streamlit.app").rstrip("/")
 AFFILIATE_TITLE = get_secret("AFFILIATE_TITLE", "")
 AFFILIATE_TEXT = get_secret("AFFILIATE_TEXT", "")
 AFFILIATE_URL = get_secret("AFFILIATE_URL", "")
