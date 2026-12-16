@@ -639,6 +639,14 @@ elif selected_page == "⚙️ Promoter Admin":
 
         st.divider()
 
+                with st.expander("🔄 Reset Leaderboard (Start a New Season)", expanded=False):
+            st.warning("⚠️ This will reset all player points back to 0.")
+            confirm_reset = st.checkbox("Yes, I want to clear the leaderboard and reset all points to 0", key="confirm_lb_reset")
+            if st.button("🔄 Reset Leaderboard Now", type="primary", disabled=not confirm_reset):
+                supabase.table("picks").delete().neq("username", "").execute()
+                st.success("Leaderboard reset! All player points are back to 0.")
+                st.rerun()
+
         # 2. BONUS ROUND GRADER
         with st.expander("🏆 1. Grade Fight / Add Exact Method & Round Bonus", expanded=False):
             st.caption("Pro winners are graded automatically every 6 hours. Use this to award +3 Method and +5 Round bonus points.")
