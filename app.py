@@ -639,15 +639,16 @@ elif selected_page == "⚙️ Promoter Admin":
 
         st.divider()
 
-                with st.expander("🔄 Reset Leaderboard (Start a New Season)", expanded=False):
-            st.warning("⚠️ This will reset all player points back to 0.")
+        # 2. RESET LEADERBOARD (START A NEW SEASON)
+        with st.expander("🔄 Reset Leaderboard (Start a New Season)", expanded=False):
+            st.warning("⚠️ This will clear all player picks and reset everyone's points back to 0.")
             confirm_reset = st.checkbox("Yes, I want to clear the leaderboard and reset all points to 0", key="confirm_lb_reset")
             if st.button("🔄 Reset Leaderboard Now", type="primary", disabled=not confirm_reset):
                 supabase.table("picks").delete().neq("username", "").execute()
                 st.success("Leaderboard reset! All player points are back to 0.")
                 st.rerun()
 
-        # 2. BONUS ROUND GRADER
+        # 3. BONUS ROUND GRADER
         with st.expander("🏆 1. Grade Fight / Add Exact Method & Round Bonus", expanded=False):
             st.caption("Pro winners are graded automatically every 6 hours. Use this to award +3 Method and +5 Round bonus points.")
             if all_fights:
@@ -670,7 +671,7 @@ elif selected_page == "⚙️ Promoter Admin":
                     st.success("Bonus points and official result updated!")
                     st.rerun()
 
-        # 3. VIEW & DELETE ANY FIGHT (PRO OR LOCAL)
+        # 4. VIEW & DELETE ANY FIGHT (PRO OR LOCAL)
         with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=True):
             if all_fights:
                 df_fights = pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "league_scope", "status", "lock_time", "actual_winner", "actual_method", "actual_round"]]
@@ -687,7 +688,7 @@ elif selected_page == "⚙️ Promoter Admin":
             else:
                 st.info("No fights in database yet.")
 
-        # 4. VIEW & DELETE ANY LOCAL PREDICTOR (LEAGUES)
+        # 5. VIEW & DELETE ANY LOCAL PREDICTOR (LEAGUES)
         with st.expander(f"🏠 3. All Local Predictors Created ({len(all_leagues)})", expanded=True):
             if all_leagues:
                 df_leagues = pd.DataFrame(list(all_leagues.values()))
@@ -703,7 +704,7 @@ elif selected_page == "⚙️ Promoter Admin":
             else:
                 st.info("No Local Predictors created yet.")
 
-        # 5. VIEW & DELETE PLAYER PICKS
+        # 6. VIEW & DELETE PLAYER PICKS
         with st.expander(f"📋 4. All Player Picks Submitted ({len(all_picks)})", expanded=False):
             if all_picks:
                 fight_names = {f["id"]: f"{f['fighter_a']} vs {f['fighter_b']}" for f in all_fights}
