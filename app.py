@@ -148,7 +148,7 @@ def fetch_qr_png_bytes(target_url, size=600):
         pass
     return None
 
-def render_local_invite_kit(league_name, invite_code):
+def render_local_invite_kit(league_name, invite_code, key_suffix="default"):
     invite_url = build_local_invite_link(league_name, invite_code)
     qr_url = build_qr_image_url(invite_url, size=240)
     invite_msg = (
@@ -168,7 +168,8 @@ def render_local_invite_kit(league_name, invite_code):
                 data=png_bytes,
                 file_name=f"{league_name.lower()}-boxing-qr.png",
                 mime="image/png",
-                use_container_width=True
+                use_container_width=True,
+                key=f"dl_qr_{league_name}_{key_suffix}"
             )
     with q_col2:
         st.markdown(f"**One-Tap Direct Invite Link** (auto-connects to `{league_name}`):")
@@ -307,7 +308,7 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
     render_affiliate_banner()
 
     st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
-    if st.button("View My Locked-In Slip", type="primary", use_container_width=True):
+    if st.button("View My Locked-In Slip", type="primary", use_container_width=True, key="modal_close_btn"):
         st.rerun()
 
 # ==========================================
@@ -398,7 +399,7 @@ if selected_page == "🥊 Make Fight Picks":
                     st.session_state["profile_confirmed"] = True
                     st.rerun()
 
-            if st.button("← Switch to Main Pro Predictor or Create Your Own League"):
+            if st.button("← Switch to Main Pro Predictor or Create Your Own League", key="bypass_invite_btn"):
                 st.session_state["bypass_invite_landing"] = True
                 st.rerun()
 
@@ -574,13 +575,13 @@ if selected_page == "🥊 Make Fight Picks":
         else:
             bar_l.success(f"🏠 Playing Local Predictor: **{league_code}** (Invite Password: `{invite_code}`) | Player: **{username}**")
 
-        if bar_r.button("🔄 Switch Predictor / Player", use_container_width=True):
+        if bar_r.button("🔄 Switch Predictor / Player", use_container_width=True, key="switch_pred_btn"):
             st.session_state["profile_confirmed"] = False
             st.rerun()
 
         if league_code != "GLOBAL" and invite_code:
             with st.expander(f"📲 Invite Friends to {league_code} (QR Code, PNG Download & Link)", expanded=False):
-                render_local_invite_kit(league_code, invite_code)
+                render_local_invite_kit(league_code, invite_code, key_suffix="picks_page")
 
         if league_code == "GLOBAL":
             pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
@@ -607,7 +608,7 @@ if selected_page == "🥊 Make Fight Picks":
         if not visible_fights:
             if league_code != "GLOBAL":
                 st.info(f"No fights added to **{league_code}** yet! Use **Build Your Fight Card** to select Pro Fights or add your own custom bouts.")
-                if st.button("➕ Build My Fight Card Now", type="primary"):
+                if st.button("➕ Build My Fight Card Now", type="primary", key="build_card_redirect_btn"):
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
             else:
@@ -681,7 +682,7 @@ if selected_page == "🥊 Make Fight Picks":
                             "pick_round": pick_r
                         })
 
-            if rows_to_save and st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True):
+            if rows_to_save and st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True, key="lock_in_picks_btn"):
                 if supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
                     st.session_state["confirm_popup"] = {
@@ -736,7 +737,7 @@ elif selected_page == "📋 My Current Picks":
             st.warning(f"🔒 Enter the correct **Personal Password** for **{check_user}** to view or edit your picks (or reset it on the **Make Fight Picks** tab).")
         elif not my_rows and not st.session_state.get("profile_confirmed"):
             st.info(f"No picks found yet for **{check_user}**.")
-            if st.button("🥊 Go Make Your Picks", type="primary"):
+            if st.button("🥊 Go Make Your Picks", type="primary", key="go_make_picks_btn"):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
         else:
@@ -751,7 +752,7 @@ elif selected_page == "📋 My Current Picks":
 
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
                 st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download the QR code or share this auto-join link:")
-                render_local_invite_kit(active_lg, inv)
+                render_local_invite_kit(active_lg, inv, key_suffix="just_created")
                 st.divider()
 
             if my_rows and supabase:
@@ -775,7 +776,7 @@ elif selected_page == "📋 My Current Picks":
                 st.write(f"Share Name **`{active_lg}`** + Invite Password **`{inv}`** — or use your QR Code & Auto-Join Link below:")
 
                 with st.expander(f"📲 QR Code (.png Download) & Auto-Join Link for {active_lg}", expanded=True):
-                    render_local_invite_kit(active_lg, inv)
+                    render_local_invite_kit(active_lg, inv, key_suffix="host_tools")
 
                 build_choice = st.radio(
                     "How do you want to build your fight card?",
@@ -882,13 +883,13 @@ elif selected_page == "📋 My Current Picks":
             else:
                 top_l.success(f"🏠 Local Predictor: **{active_lg}** | Invite Password: **`{inv}`**")
 
-            if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True):
+            if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True, key="edit_picks_nav_btn"):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
 
             if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
                 with st.expander(f"📲 Share {active_lg} QR Code (.png) & Invite Link", expanded=False):
-                    render_local_invite_kit(active_lg, inv)
+                    render_local_invite_kit(active_lg, inv, key_suffix="member_slip")
 
             if not my_rows:
                 st.info("You haven't locked in picks yet — build your card above (if hosting) and click **Go to Fight Card**!")
@@ -1004,7 +1005,7 @@ elif selected_page == "🔐 Promoter Admin":
         with st.expander("🔄 Reset Leaderboard (Start a New Season)", expanded=False):
             st.warning("⚠️ This will clear all player picks and reset everyone's points back to 0.")
             confirm_reset = st.checkbox("Yes, I want to clear the leaderboard and reset all points to 0", key="confirm_lb_reset")
-            if st.button("Reset Leaderboard Now", type="primary", disabled=not confirm_reset):
+            if st.button("Reset Leaderboard Now", type="primary", disabled=not confirm_reset, key="adm_reset_lb_btn"):
                 supabase.table("picks").delete().neq("username", "").execute()
                 st.success("Leaderboard reset! All player points are back to 0.")
                 st.rerun()
@@ -1021,7 +1022,7 @@ elif selected_page == "🔐 Promoter Admin":
                 act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
                 act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
 
-                if st.button("Save Official Result & Bonus Points", type="primary"):
+                if st.button("Save Official Result & Bonus Points", type="primary", key="adm_save_res_btn"):
                     supabase.table("fights").update({
                         "status": "FINISHED",
                         "actual_winner": act_w,
@@ -1040,7 +1041,7 @@ elif selected_page == "🔐 Promoter Admin":
                 del_f_id = del_f_label.split("(")[-1].replace(")", "")
                 target_del_f = next(f for f in all_fights if f["id"].startswith(del_f_id))
 
-                if st.button("🗑️ Delete Selected Fight & Its Picks"):
+                if st.button("🗑️ Delete Selected Fight & Its Picks", key="adm_del_f_btn"):
                     supabase.table("picks").delete().eq("fight_id", target_del_f["id"]).execute()
                     supabase.table("fights").delete().eq("id", target_del_f["id"]).execute()
                     st.success("Fight deleted!")
@@ -1054,7 +1055,7 @@ elif selected_page == "🔐 Promoter Admin":
                 st.dataframe(df_leagues, use_container_width=True, hide_index=True)
 
                 del_lg_name = st.selectbox("Select Local Predictor to Delete", sorted(list(all_leagues.keys())), key="adm_del_lg")
-                if st.button("🗑️ Delete Local Predictor, Its Fights & Picks"):
+                if st.button("🗑️ Delete Local Predictor, Its Fights & Picks", key="adm_del_lg_btn"):
                     supabase.table("picks").delete().eq("league_code", del_lg_name).execute()
                     supabase.table("fights").delete().eq("league_scope", del_lg_name).execute()
                     supabase.table("leagues").delete().eq("league_name", del_lg_name).execute()
@@ -1086,7 +1087,7 @@ elif selected_page == "🔐 Promoter Admin":
                 col_d1, col_d2 = st.columns(2)
                 with col_d1:
                     sel_single = st.selectbox("Delete One Specific Pick", pick_options, key="del_one_pick")
-                    if st.button("🗑️ Delete This Single Pick"):
+                    if st.button("🗑️ Delete This Single Pick", key="adm_del_one_pick_btn"):
                         pick_idx = int(sel_single.split("|")[0].replace("#", "").strip()) - 1
                         target_p = all_picks[pick_idx]
                         supabase.table("picks").delete().eq("username", target_p["username"]).eq("fight_id", target_p["fight_id"]).execute()
@@ -1096,7 +1097,7 @@ elif selected_page == "🔐 Promoter Admin":
                 with col_d2:
                     all_users = sorted(list({p["username"] for p in all_picks}))
                     bad_user = st.selectbox("Wipe Entire Player (All Picks)", all_users, key="del_whole_user")
-                    if st.button("🗑️ Delete All Picks for Selected Player"):
+                    if st.button("🗑️ Delete All Picks for Selected Player", key="adm_del_whole_user_btn"):
                         supabase.table("picks").delete().eq("username", bad_user).execute()
                         st.success(f"Removed {bad_user} from the leaderboard!")
                         st.rerun()
