@@ -61,7 +61,7 @@ ODDS_API_KEY = get_secret("ODDS_API_KEY")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 
 # Optional UK Affiliate & App URL Config (Set in Streamlit Secrets when ready)
-APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://share.streamlit.io")
+APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.io")
 AFFILIATE_TITLE = get_secret("AFFILIATE_TITLE", "")
 AFFILIATE_TEXT = get_secret("AFFILIATE_TEXT", "")
 AFFILIATE_URL = get_secret("AFFILIATE_URL", "")
@@ -74,17 +74,51 @@ if SUPABASE_URL and SUPABASE_KEY:
         st.error(f"Supabase connection error: {e}")
 
 # ==========================================
-# 3. HELPER & SCORING FUNCTIONS
+# 3. HELPER, RECOVERY & SCORING FUNCTIONS
 # ==========================================
 def hash_pw(password):
     if not password:
         return ""
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
+def normalize_recovery(word):
+    if not word:
+        return ""
+    return word.strip().lower()
+
+def pack_pin_and_recovery(password, recovery_word=""):
+    """Stores 'pw_hash|rec_hash' in existing 'pin' column (zero schema changes needed)."""
+    pw_h = hash_pw(password)
+    rec_norm = normalize_recovery(recovery_word)
+    if rec_norm:
+        return f"{pw_h}|{hash_pw(rec_norm)}"
+    return pw_h
+
+def unpack_pin_and_recovery(stored_val):
+    if not stored_val:
+        return "", ""
+    if "|" in stored_val:
+        parts = stored_val.split("|", 1)
+        return parts[0], parts[1]
+    return stored_val, ""
+
 def check_pw(plain_pw, stored_val):
     if not stored_val or stored_val == "0000":
         return True
-    return hash_pw(plain_pw) == stored_val or plain_pw == stored_val
+    stored_pw_hash, _ = unpack_pin_and_recovery(stored_val)
+    return hash_pw(plain_pw) == stored_pw_hash or plain_pw == stored_pw_hash
+
+def check_recovery_word(plain_word, stored_val):
+    if not plain_word or not stored_val:
+        return False
+    _, stored_rec_hash = unpack_pin_and_recovery(stored_val)
+    if not stored_rec_hash:
+        return False
+    return hash_pw(normalize_recovery(plain_word)) == stored_rec_hash
+
+def has_recovery_set(stored_val):
+    _, stored_rec_hash = unpack_pin_and_recovery(stored_val)
+    return bool(stored_rec_hash)
 
 def generate_invite_code():
     chars = string.ascii_uppercase + string.digits
@@ -183,7 +217,7 @@ def render_affiliate_banner():
         <div class="promo-box">
             <strong>{title}</strong><br/>
             <span>{AFFILIATE_TEXT} — <a href="{AFFILIATE_URL}" target="_blank" rel="noopener noreferrer">Claim Offer &rarr;</a></span><br/>
-            <small style="color:#9ca3af;">18+ | T&Cs Apply | BeGambleAware.org</small>
+            <small style="color:#9ca3af;">18+ | T&Cs Apply | GambleAware.org</small>
         </div>
         """, unsafe_allow_html=True)
 
@@ -282,17 +316,22 @@ if selected_page == "🥊 Make Fight Picks":
 
         with st.form("confirm_player_form"):
             st.markdown("#### Your Player Details")
-            p_col1, p_col2 = st.columns([2, 1.5])
+            p_col1, p_col2, p_col3 = st.columns([1.6, 1.4, 1.5])
             in_user = p_col1.text_input(
                 "Your Player Nickname",
                 value=st.session_state.get("active_user", ""),
                 placeholder="e.g. RingKing99"
             ).strip()
             in_pw = p_col2.text_input(
-                "Your Personal Password (6+ chars)",
+                "Personal Password (6+ chars)",
                 value=st.session_state.get("active_pw", ""),
                 type="password",
                 placeholder="Protects your nickname"
+            ).strip()
+            in_rec = p_col3.text_input(
+                "Recovery Word (Optional)",
+                value=st.session_state.get("active_rec", ""),
+                placeholder="e.g. favourite boxer / pet"
             ).strip()
 
             in_league = "GLOBAL"
@@ -322,13 +361,14 @@ if selected_page == "🥊 Make Fight Picks":
         if submitted:
             existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
             saved_pw = existing_rows[0].get("pin") if existing_rows else None
+            canonical_user = existing_rows[0]["username"] if existing_rows else in_user
 
             if not is_clean_name(in_user):
                 st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
             elif len(in_pw) < 6:
                 st.error("⚠️ Your Personal Password must be at least **6 characters** long.")
             elif saved_pw and not check_pw(in_pw, saved_pw):
-                st.error(f"🔒 Nickname **{in_user}** is already taken! Enter the matching **Personal Password** to unlock it, or choose a different nickname.")
+                st.error(f"🔒 Nickname **{canonical_user}** is already taken! Enter the matching **Personal Password** to unlock it (or use **Forgot Nickname / Password?** below).")
             elif mode.startswith("🏠"):
                 league_info = all_leagues.get(in_league)
                 if not in_league or not league_info:
@@ -336,8 +376,12 @@ if selected_page == "🥊 Make Fight Picks":
                 elif in_invite != league_info["invite_code"].upper():
                     st.error(f"🔒 Incorrect Invite Password for **{in_league}**! Ask the creator for the exact 'BOX-...' code.")
                 else:
-                    st.session_state["active_user"] = in_user
+                    if existing_rows and in_rec and supabase:
+                        new_packed = pack_pin_and_recovery(in_pw, in_rec)
+                        supabase.table("picks").update({"pin": new_packed}).eq("username", canonical_user).execute()
+                    st.session_state["active_user"] = canonical_user
                     st.session_state["active_pw"] = in_pw
+                    st.session_state["active_rec"] = in_rec
                     st.session_state["active_league"] = in_league
                     st.session_state["active_invite"] = league_info["invite_code"]
                     st.session_state["profile_confirmed"] = True
@@ -352,11 +396,15 @@ if selected_page == "🥊 Make Fight Picks":
                     supabase.table("leagues").insert({
                         "league_name": in_league,
                         "invite_code": new_code,
-                        "creator_username": in_user,
+                        "creator_username": canonical_user,
                         "selected_fights": ""
                     }).execute()
-                    st.session_state["active_user"] = in_user
+                    if existing_rows and in_rec:
+                        new_packed = pack_pin_and_recovery(in_pw, in_rec)
+                        supabase.table("picks").update({"pin": new_packed}).eq("username", canonical_user).execute()
+                    st.session_state["active_user"] = canonical_user
                     st.session_state["active_pw"] = in_pw
+                    st.session_state["active_rec"] = in_rec
                     st.session_state["active_league"] = in_league
                     st.session_state["active_invite"] = new_code
                     st.session_state["just_created_league"] = True
@@ -364,16 +412,86 @@ if selected_page == "🥊 Make Fight Picks":
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
             else:
-                st.session_state["active_user"] = in_user
+                if existing_rows and in_rec and supabase:
+                    new_packed = pack_pin_and_recovery(in_pw, in_rec)
+                    supabase.table("picks").update({"pin": new_packed}).eq("username", canonical_user).execute()
+                st.session_state["active_user"] = canonical_user
                 st.session_state["active_pw"] = in_pw
+                st.session_state["active_rec"] = in_rec
                 st.session_state["active_league"] = "GLOBAL"
                 st.session_state["active_invite"] = ""
                 st.session_state["profile_confirmed"] = True
                 st.rerun()
 
+        # SELF-SERVICE FORGOT USERNAME / PASSWORD EXPANDER
+        with st.expander("🔑 Forgot Nickname or Password?", expanded=False):
+            tab_find, tab_reset = st.tabs(["🔍 Find My Nickname", "🔄 Reset My Password"])
+
+            with tab_find:
+                search_q = st.text_input("Type part of your nickname (min 2 letters):", key="find_user_q").strip()
+                if len(search_q) >= 2:
+                    all_names = sorted({p["username"] for p in all_picks})
+                    matches = [n for n in all_names if search_q.lower() in n.lower()]
+                    if matches:
+                        st.success("Matching player nicknames found: " + ", ".join(f"**{m}**" for m in matches[:15]))
+                    else:
+                        st.info("No matching nicknames found yet.")
+
+            with tab_reset:
+                st.caption("Reset your password using either your **Recovery Word** (set at signup) OR your **Local Predictor Invite Code (`BOX-...`)**.")
+                with st.form("self_reset_pw_form"):
+                    r_col1, r_col2 = st.columns(2)
+                    rst_user = r_col1.text_input("Your Exact Nickname").strip()
+                    rst_proof = r_col2.text_input("Recovery Word OR Invite Code (BOX-...)").strip()
+                    r_col3, r_col4 = st.columns(2)
+                    rst_new_pw = r_col3.text_input("New Personal Password (6+ chars)", type="password").strip()
+                    rst_new_rec = r_col4.text_input("New Recovery Word (Optional)", placeholder="Leave blank to keep current").strip()
+                    rst_btn = st.form_submit_button("Reset Password Now", type="primary")
+
+                if rst_btn:
+                    user_rows = [p for p in all_picks if p["username"].lower() == rst_user.lower()]
+                    if not rst_user or not user_rows:
+                        st.error("⚠️ Nickname not found. Check spelling in the 'Find My Nickname' tab.")
+                    elif len(rst_new_pw) < 6:
+                        st.error("⚠️ New Personal Password must be at least **6 characters** long.")
+                    else:
+                        exact_name = user_rows[0]["username"]
+                        stored_pin = user_rows[0].get("pin", "")
+                        user_league_pins = {(p.get("league_pin") or "").upper() for p in user_rows if p.get("league_pin")}
+                        created_codes = {
+                            lg["invite_code"].upper()
+                            for lg in all_leagues.values()
+                            if (lg.get("creator_username") or "").lower() == exact_name.lower()
+                        }
+                        valid_codes = user_league_pins.union(created_codes)
+
+                        verified = check_recovery_word(rst_proof, stored_pin) or (rst_proof.upper() in valid_codes and rst_proof != "")
+
+                        if not verified:
+                            st.error("🔒 Recovery Word or Invite Code did not match this nickname. If you didn't set a Recovery Word, contact the site admin to reset it.")
+                        elif supabase:
+                            if rst_new_rec:
+                                updated_pin = pack_pin_and_recovery(rst_new_pw, rst_new_rec)
+                            else:
+                                _, old_rec_hash = unpack_pin_and_recovery(stored_pin)
+                                updated_pin = f"{hash_pw(rst_new_pw)}|{old_rec_hash}" if old_rec_hash else hash_pw(rst_new_pw)
+
+                            supabase.table("picks").update({"pin": updated_pin}).eq("username", exact_name).execute()
+                            st.success(f"✅ Password updated for **{exact_name}**! You can now log in above with your new password.")
+
     else:
         username = st.session_state["active_user"]
-        user_pw_hash = hash_pw(st.session_state["active_pw"])
+        user_pw_packed = pack_pin_and_recovery(
+            st.session_state["active_pw"],
+            st.session_state.get("active_rec", "")
+        )
+        # Preserve existing recovery word hash if user logged in without re-typing it
+        existing_user_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
+        if existing_user_rows and not st.session_state.get("active_rec"):
+            _, existing_rec_hash = unpack_pin_and_recovery(existing_user_rows[0].get("pin", ""))
+            if existing_rec_hash:
+                user_pw_packed = f"{hash_pw(st.session_state['active_pw'])}|{existing_rec_hash}"
+
         league_code = st.session_state["active_league"]
         invite_code = st.session_state.get("active_invite", "")
         league_info = all_leagues.get(league_code, {})
@@ -419,8 +537,7 @@ if selected_page == "🥊 Make Fight Picks":
             else:
                 st.info("No fights on the current card — the next fight card automatically unlocks here as soon as bouts are scheduled!")
         else:
-            existing_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
-            user_picks = {p["fight_id"]: p for p in existing_rows}
+            user_picks = {p["fight_id"]: p for p in existing_user_rows}
             rows_to_save = []
 
             st.subheader("Step 2: Pick Your Winners")
@@ -479,7 +596,7 @@ if selected_page == "🥊 Make Fight Picks":
 
                         rows_to_save.append({
                             "username": username,
-                            "pin": user_pw_hash,
+                            "pin": user_pw_packed,
                             "league_code": league_code,
                             "league_pin": invite_code,
                             "fight_id": f["id"],
@@ -540,7 +657,7 @@ elif selected_page == "📋 My Current Picks":
         stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(st.session_state.get("active_pw", ""))
 
         if my_rows and not check_pw(check_pw_in, stored_pw):
-            st.warning(f"🔒 Enter the correct **Personal Password** for **{check_user}** to view or edit your picks.")
+            st.warning(f"🔒 Enter the correct **Personal Password** for **{check_user}** to view or edit your picks (or reset it on the **Make Fight Picks** tab).")
         elif not my_rows and not st.session_state.get("profile_confirmed"):
             st.info(f"No picks found yet for **{check_user}**.")
             if st.button("🥊 Go Make Your Picks", type="primary"):
@@ -558,6 +675,26 @@ elif selected_page == "📋 My Current Picks":
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
                 st.success(f"🎉 Your Local Predictor **{active_lg}** is created! Give these details to others so they can join:")
                 st.code(f"Local Predictor Name: {active_lg}\nUnique Invite Password: {league_info.get('invite_code', '')}", language="text")
+
+            # OPTIONAL RECOVERY WORD SETUP / UPDATE BOX
+            if my_rows and supabase:
+                rec_configured = has_recovery_set(stored_pw)
+                exp_label = "🛡️ Security & Recovery Word (Configured ✅)" if rec_configured else "⚠️ Set a Recovery Word (Recommended in case you forget your password)"
+                with st.expander(exp_label, expanded=False):
+                    with st.form("update_rec_word_form"):
+                        new_rec_val = st.text_input(
+                            "Memorable Recovery Word / Clue",
+                            placeholder="e.g. name of your first gym or favourite fighter"
+                        ).strip()
+                        if st.form_submit_button("Save Recovery Word"):
+                            if len(new_rec_val) < 2:
+                                st.error("Please enter at least 2 characters.")
+                            else:
+                                updated = pack_pin_and_recovery(check_pw_in, new_rec_val)
+                                supabase.table("picks").update({"pin": updated}).eq("username", my_rows[0]["username"]).execute()
+                                st.session_state["active_rec"] = new_rec_val
+                                st.success("✅ Recovery Word saved! You can use it anytime to reset your password.")
+                                st.rerun()
 
             # HOST TOOLS FOR LOCAL PREDICTOR CREATORS
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
@@ -888,6 +1025,21 @@ elif selected_page == "🔐 Promoter Admin":
                         st.rerun()
             else:
                 st.info("No picks submitted yet.")
+
+        with st.expander("🔑 5. Reset a Player's Personal Password (Admin Override)", expanded=False):
+            all_users_rst = sorted(list({p["username"] for p in all_picks}))
+            if all_users_rst:
+                adm_rst_user = st.selectbox("Select Player", all_users_rst, key="adm_rst_user")
+                adm_rst_pw = st.text_input("Set Temporary Password (6+ chars)", key="adm_rst_pw").strip()
+                if st.button("Update Player Password", key="adm_rst_btn"):
+                    if len(adm_rst_pw) < 6:
+                        st.error("Password must be at least 6 characters.")
+                    else:
+                        supabase.table("picks").update({"pin": hash_pw(adm_rst_pw)}).eq("username", adm_rst_user).execute()
+                        st.success(f"Password reset for **{adm_rst_user}**!")
+                        st.rerun()
+            else:
+                st.info("No players in database yet.")
 
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
