@@ -147,8 +147,19 @@ def build_qr_image_url(target_url, size=240):
     encoded = urllib.parse.quote(target_url, safe="")
     return f"https://api.qrserver.com/v1/create-qr-code/?size={size}x{size}&margin=10&data={encoded}"
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_qr_png_bytes(target_url, size=600):
+    try:
+        qr_api = build_qr_image_url(target_url, size=size)
+        resp = requests.get(qr_api, timeout=8)
+        if resp.status_code == 200:
+            return resp.content
+    except Exception:
+        pass
+    return None
+
 def render_local_invite_kit(league_name, invite_code):
-    """Displays direct invite link, QR code, WhatsApp share button, and copyable message."""
+    """Displays direct invite link, QR code, PNG download button, and WhatsApp share."""
     invite_url = build_local_invite_link(league_name, invite_code)
     qr_url = build_qr_image_url(invite_url, size=240)
     invite_msg = (
@@ -156,11 +167,20 @@ def render_local_invite_kit(league_name, invite_code):
         f"👉 Tap the link to create your nickname & pick your winners (100% Free):\n"
         f"{invite_url}"
     )
-    wa_url = f"https://api.whatsapp.com/send?text={urllib.parse.quote(invite_msg)}"
+    wa_url = f"https://whatsapp.com{urllib.parse.quote(invite_msg)}"
 
     q_col1, q_col2 = st.columns([1, 2.2])
     with q_col1:
         st.image(qr_url, caption=f"Scan to join {league_name}", width=210)
+        png_bytes = fetch_qr_png_bytes(invite_url, size=600)
+        if png_bytes:
+            st.download_button(
+                label="📥 Download QR (.png)",
+                data=png_bytes,
+                file_name=f"{league_name.lower()}-boxing-qr.png",
+                mime="image/png",
+                use_container_width=True
+            )
     with q_col2:
         st.markdown(f"**One-Tap Direct Invite Link** (auto-connects to `{league_name}`):")
         st.code(invite_url, language="text")
