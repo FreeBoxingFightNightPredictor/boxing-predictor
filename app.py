@@ -623,45 +623,117 @@ elif selected_page == "🏆 Leaderboard":
         else:
             st.info("No scored picks yet for this timeframe—results appear automatically as soon as fights finish!")
 
-# === PAGE 4: HIDDEN ADMIN PANEL ===
+# === PAGE 4: FULL ADMIN OVERVIEW & MODERATION ===
 elif selected_page == "⚙️ Promoter Admin":
-    st.subheader("Bonus Round Grader & Moderation")
+    st.subheader("Master Admin Control & Full Site Overview")
     pwd = st.text_input("Admin Password", type="password")
 
     if pwd == ADMIN_PASSWORD and supabase:
-        st.markdown("#### 1. Add Exact Method & Round Bonus (Optional)")
-        st.caption("Winners are graded automatically every 6 hours. Use this anytime to award +3 Method and +5 Round bonus points.")
-        if all_fights:
-            sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in all_fights])
-            target_id = sel_label.split("(")[-1].replace(")", "")
-            target_f = next(f for f in all_fights if f["id"].startswith(target_id))
-
-            def_w = [target_f["fighter_a"], target_f["fighter_b"], "Draw"].index(target_f["actual_winner"]) if target_f.get("actual_winner") in [target_f["fighter_a"], target_f["fighter_b"], "Draw"] else 0
-            act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w)
-            act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
-            act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
-
-            if st.button("Save Official Result & Bonus Points", type="primary"):
-                supabase.table("fights").update({
-                    "status": "FINISHED",
-                    "actual_winner": act_w,
-                    "actual_method": act_m,
-                    "actual_round": act_r if act_m == "KO/TKO" else None
-                }).eq("id", target_f["id"]).execute()
-                st.success("Bonus points and official result updated!")
-                st.rerun()
+        # 1. LIVE SUMMARY METRICS
+        unique_players = len({p["username"] for p in all_picks})
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Total Fights", len(all_fights))
+        m2.metric("Local Predictors", len(all_leagues))
+        m3.metric("Active Players", unique_players)
+        m4.metric("Total Picks Made", len(all_picks))
 
         st.divider()
-        with st.expander("2. Moderate Leaderboard (Remove Offensive Player)"):
-            all_users = sorted(list({p["username"] for p in all_picks}))
-            if all_users:
-                bad_user = st.selectbox("Select Nickname to Delete", all_users)
-                if st.button("🗑️ Delete All Picks for Selected Player"):
-                    supabase.table("picks").delete().eq("username", bad_user).execute()
-                    st.success(f"Removed {bad_user} from the leaderboard!")
+
+        # 2. BONUS ROUND GRADER
+        with st.expander("🏆 1. Grade Fight / Add Exact Method & Round Bonus", expanded=False):
+            st.caption("Pro winners are graded automatically every 6 hours. Use this to award +3 Method and +5 Round bonus points.")
+            if all_fights:
+                sel_label = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in all_fights])
+                target_id = sel_label.split("(")[-1].replace(")", "")
+                target_f = next(f for f in all_fights if f["id"].startswith(target_id))
+
+                def_w = [target_f["fighter_a"], target_f["fighter_b"], "Draw"].index(target_f["actual_winner"]) if target_f.get("actual_winner") in [target_f["fighter_a"], target_f["fighter_b"], "Draw"] else 0
+                act_w = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w)
+                act_m = st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"])
+                act_r = st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
+
+                if st.button("Save Official Result & Bonus Points", type="primary"):
+                    supabase.table("fights").update({
+                        "status": "FINISHED",
+                        "actual_winner": act_w,
+                        "actual_method": act_m,
+                        "actual_round": act_r if act_m == "KO/TKO" else None
+                    }).eq("id", target_f["id"]).execute()
+                    st.success("Bonus points and official result updated!")
+                    st.rerun()
+
+        # 3. VIEW & DELETE ANY FIGHT (PRO OR LOCAL)
+        with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=True):
+            if all_fights:
+                df_fights = pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "league_scope", "status", "lock_time", "actual_winner", "actual_method", "actual_round"]]
+                st.dataframe(df_fights, use_container_width=True, hide_index=True)
+
+                del_f_label = st.selectbox("Select Any Fight to Delete", [f"{f['fighter_a']} vs {f['fighter_b']} [{f.get('league_scope', 'GLOBAL')}] ({f['id'][:8]})" for f in all_fights], key="adm_del_f")
+                del_f_id = del_f_label.split("(")[-1].replace(")", "")
+                target_del_f = next(f for f in all_fights if f["id"].startswith(del_f_id))
+                if st.button("🗑️ Delete Selected Fight & Its Picks"):
+                    supabase.table("picks").delete().eq("fight_id", target_del_f["id"]).execute()
+                    supabase.table("fights").delete().eq("id", target_del_f["id"]).execute()
+                    st.success("Fight deleted!")
                     st.rerun()
             else:
-                st.info("No players on the board yet.")
+                st.info("No fights in database yet.")
+
+        # 4. VIEW & DELETE ANY LOCAL PREDICTOR (LEAGUES)
+        with st.expander(f"🏠 3. All Local Predictors Created ({len(all_leagues)})", expanded=True):
+            if all_leagues:
+                df_leagues = pd.DataFrame(list(all_leagues.values()))
+                st.dataframe(df_leagues, use_container_width=True, hide_index=True)
+
+                del_lg_name = st.selectbox("Select Local Predictor to Delete", sorted(list(all_leagues.keys())), key="adm_del_lg")
+                if st.button("🗑️ Delete Local Predictor, Its Fights & Picks"):
+                    supabase.table("picks").delete().eq("league_code", del_lg_name).execute()
+                    supabase.table("fights").delete().eq("league_scope", del_lg_name).execute()
+                    supabase.table("leagues").delete().eq("league_name", del_lg_name).execute()
+                    st.success(f"Deleted Local Predictor {del_lg_name}!")
+                    st.rerun()
+            else:
+                st.info("No Local Predictors created yet.")
+
+        # 5. VIEW & DELETE PLAYER PICKS
+        with st.expander(f"📋 4. All Player Picks Submitted ({len(all_picks)})", expanded=False):
+            if all_picks:
+                fight_names = {f["id"]: f"{f['fighter_a']} vs {f['fighter_b']}" for f in all_fights}
+                clean_picks = []
+                pick_options = []
+                for idx, p in enumerate(all_picks):
+                    b_name = fight_names.get(p["fight_id"], p["fight_id"])
+                    clean_picks.append({
+                        "Player": p["username"],
+                        "Predictor": p.get("league_code", "GLOBAL"),
+                        "Bout": b_name,
+                        "Pick": p["pick_winner"],
+                        "Method": p.get("pick_method", ""),
+                        "Round": p.get("pick_round")
+                    })
+                    pick_options.append(f"#{idx + 1} | {p['username']} -> {b_name} ({p['pick_winner']})")
+
+                st.dataframe(pd.DataFrame(clean_picks), use_container_width=True, hide_index=True)
+
+                col_d1, col_d2 = st.columns(2)
+                with col_d1:
+                    sel_single = st.selectbox("Delete One Specific Pick", pick_options, key="del_one_pick")
+                    if st.button("🗑️ Delete This Single Pick"):
+                        pick_idx = int(sel_single.split("|")[0].replace("#", "").strip()) - 1
+                        target_p = all_picks[pick_idx]
+                        supabase.table("picks").delete().eq("username", target_p["username"]).eq("fight_id", target_p["fight_id"]).execute()
+                        st.success("Single pick deleted!")
+                        st.rerun()
+
+                with col_d2:
+                    all_users = sorted(list({p["username"] for p in all_picks}))
+                    bad_user = st.selectbox("Wipe Entire Player (All Picks)", all_users, key="del_whole_user")
+                    if st.button("🗑️ Delete All Picks for Selected Player"):
+                        supabase.table("picks").delete().eq("username", bad_user).execute()
+                        st.success(f"Removed {bad_user} from the leaderboard!")
+                        st.rerun()
+            else:
+                st.info("No picks submitted yet.")
 
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
