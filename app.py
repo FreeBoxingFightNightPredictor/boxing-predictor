@@ -88,8 +88,7 @@ def build_local_invite_link(league_name, invite_code):
 
 def build_whatsapp_url(message):
     params = urllib.parse.urlencode({"text": message})
-    return f"https://whatsapp.com?{params}"
-
+    return "https://whatsapp.com?" + params
 @st.cache_data(ttl=3600, show_spinner=False)
 def generate_qr_png_bytes(target_url, box_size=12):
     qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=box_size, border=2)
@@ -331,7 +330,10 @@ if selected_page == "🥊 Make Fight Picks":
                     search_q = st.text_input("Type part of your nickname (min 2 letters):", key="find_user_q").strip()
                     if len(search_q) >= 2:
                         matches = [n for n in sorted({p["username"] for p in all_picks}) if search_q.lower() in n.lower()]
-                        st.success("Matching player nicknames found: " + ", ".join(f"**{m}**" for m in matches[:15])) if matches else st.info("No matching nicknames found yet.")
+                        if matches:
+                            st.success("Matching player nicknames found: " + ", ".join(f"**{m}**" for m in matches[:15]))
+                        else:
+                            st.info("No matching nicknames found yet.")
                 with tab_reset:
                     st.caption("Reset your password using either your **Recovery Word** (set at signup) OR your **Local Predictor Invite Code (`BOX-...`)**.")
                     with st.form("self_reset_pw_form"):
@@ -448,16 +450,7 @@ if selected_page == "🥊 Make Fight Picks":
                         else:
                             pick_r = None
                             col_r.write("Points")
-                        rows_to_save.append({
-                            "username": username,
-                            "pin": user_pw_packed,
-                            "league_code": league_code,
-                            "league_pin": invite_code,
-                            "fight_id": f["id"],
-                            "pick_winner": pick_w,
-                            "pick_method": pick_m,
-                            "pick_round": pick_r
-                        })
+                        rows_to_save.append({"username": username, "pin": user_pw_packed, "league_code": league_code, "league_pin": invite_code, "fight_id": f["id"], "pick_winner": pick_w, "pick_method": pick_m, "pick_round": pick_r})
             if rows_to_save and st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True, key="lock_in_picks_btn"):
                 if supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
@@ -571,7 +564,10 @@ elif selected_page == "📋 My Current Picks":
                 st.divider()
             st.subheader("📋 My Current Locked-In Picks")
             top_l, top_r = st.columns([3, 1.2])
-            top_l.info(f"🌍 **Main Pro Fight Predictor** — Active Slip for **{check_user}**") if active_lg == "GLOBAL" else top_l.success(f"🏠 Local Predictor: **{active_lg}** — Active Slip for **{check_user}**")
+            if active_lg == "GLOBAL":
+                top_l.info(f"🌍 **Main Pro Fight Predictor** — Active Slip for **{check_user}**")
+            else:
+                top_l.success(f"🏠 Local Predictor: **{active_lg}** — Active Slip for **{check_user}**")
             if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True, key="edit_picks_nav_btn"):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
@@ -635,7 +631,10 @@ elif selected_page == "🏆 Leaderboard":
         df.insert(0, "Rank", ["👑 #1 Winner" if i == 0 and df.loc[i, "Total Points"] > 0 else f"#{i + 1}" for i in range(len(df))])
         st.dataframe(df, use_container_width=True, hide_index=True)
     else:
-        st.info("👆 Type a Local Predictor Name above to see its standings.") if (board_mode.startswith("🏠") and not filter_lg) else st.info("No scored picks yet for this timeframe — results appear automatically as soon as fights finish!")
+        if board_mode.startswith("🏠") and not filter_lg:
+            st.info("👆 Type a Local Predictor Name above to see its standings.")
+        else:
+            st.info("No scored picks yet for this timeframe — results appear automatically as soon as fights finish!")
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
     pwd = st.text_input("Admin Password", type="password")
