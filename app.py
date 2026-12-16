@@ -3,6 +3,7 @@ import uuid
 import random
 import string
 import hashlib
+import urllib.parse
 import requests
 import streamlit as st
 import pandas as pd
@@ -11,17 +12,43 @@ from zoneinfo import ZoneInfo
 from supabase import create_client
 from better_profanity import profanity
 
-st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
+# ==========================================
+# 1. PAGE CONFIG & FIGHT NIGHT STYLING
+# ==========================================
+st.set_page_config(
+    page_title="Free Boxing Fight Night Predictor",
+    page_icon="🥊",
+    layout="wide"
+)
 profanity.load_censor_words()
 
 st.markdown("""
-    <style>
-        #MainMenu {visibility: hidden;}
-        header {visibility: hidden;}
-        footer {visibility: hidden;}
-    </style>
+<style>
+#MainMenu {visibility: hidden;}
+header {visibility: hidden;}
+footer {visibility: hidden;}
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    border-radius: 12px;
+    border-color: rgba(255, 255, 255, 0.15);
+}
+.promo-box {
+    background: linear-gradient(135deg, #1e1e26 0%, #2a1818 100%);
+    border: 1px solid #d97706;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 12px 0;
+}
+.promo-box a {
+    color: #fbbf24;
+    font-weight: 700;
+    text-decoration: none;
+}
+</style>
 """, unsafe_allow_html=True)
 
+# ==========================================
+# 2. SECRETS & SUPABASE CONNECTION
+# ==========================================
 def get_secret(key, default=""):
     try:
         return str(st.secrets[key]).strip()
@@ -33,6 +60,12 @@ SUPABASE_KEY = get_secret("SUPABASE_KEY")
 ODDS_API_KEY = get_secret("ODDS_API_KEY")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 
+# Optional UK Affiliate & App URL Config (Set in Streamlit Secrets when ready)
+APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://share.streamlit.io")
+AFFILIATE_TITLE = get_secret("AFFILIATE_TITLE", "")
+AFFILIATE_TEXT = get_secret("AFFILIATE_TEXT", "")
+AFFILIATE_URL = get_secret("AFFILIATE_URL", "")
+
 supabase = None
 if SUPABASE_URL and SUPABASE_KEY:
     try:
@@ -40,6 +73,9 @@ if SUPABASE_URL and SUPABASE_KEY:
     except Exception as e:
         st.error(f"Supabase connection error: {e}")
 
+# ==========================================
+# 3. HELPER & SCORING FUNCTIONS
+# ==========================================
 def hash_pw(password):
     if not password:
         return ""
@@ -99,7 +135,7 @@ def format_fight_times(lock_iso):
         uk_str = dt_utc.astimezone(ZoneInfo("Europe/London")).strftime("%a %d %b, %H:%M UK")
         et_str = dt_utc.astimezone(ZoneInfo("America/New_York")).strftime("%H:%M ET")
         pt_str = dt_utc.astimezone(ZoneInfo("America/Los_Angeles")).strftime("%H:%M PT")
-        return f"{uk_str} | {et_str} | {pt_str}"
+        return f"🕒 {uk_str} | {et_str} | {pt_str}"
     except Exception:
         return lock_iso.replace("T", " ")[:16] + " UTC"
 
@@ -125,19 +161,35 @@ def is_clean_text(text, max_len=40):
         return False
     return True
 
-@st.dialog("✅ Fight Card Picks Locked In!")
-def show_confirmation_modal(player, league, picks_list):
-    label = "Main Pro Predictor" if league == "GLOBAL" else f"Local Predictor: {league}"
-    st.success(f"Your predictions are saved for **{player}** ({label})!")
-    st.write("Here is your official Fight Night slip:")
+def build_share_slip_text(player, league, picks_list, fight_lookup, invite_code=""):
+    header = f"🥊 {player}'s Fight Night Picks"
+    if league != "GLOBAL":
+        header += f" ({league} | Code: {invite_code})"
+    lines = [header, ""]
     for p in picks_list:
-        method_txt = f" ({p['pick_method']})" if p["pick_method"] != "Draw" else ""
-        round_txt = f" - Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
-        st.markdown(f"🥊 **{p['pick_winner']}**{method_txt}{round_txt}")
-    st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
-    if st.button("View My Locked-In Slip", type="primary", use_container_width=True):
-        st.rerun()
+        f = fight_lookup.get(p["fight_id"], {})
+        bout = f"{f.get('fighter_a', 'Fighter A')} vs {f.get('fighter_b', 'Fighter B')}"
+        m_txt = f" ({p['pick_method']})" if p.get("pick_method") not in [None, "Draw", "Winner", "Winner Only"] else ""
+        rd_txt = f" Rd {p['pick_round']}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
+        lines.append(f"• {bout}: {p['pick_winner']}{m_txt}{rd_txt}")
+    lines.append("")
+    lines.append(f"Play 100% Free 👉 {APP_SHARE_URL}")
+    return "\n".join(lines)
 
+def render_affiliate_banner():
+    if AFFILIATE_URL and AFFILIATE_TEXT:
+        title = AFFILIATE_TITLE or "🔥 Fight Night Free Bet Offer (18+)"
+        st.markdown(f"""
+        <div class="promo-box">
+            <strong>{title}</strong><br/>
+            <span>{AFFILIATE_TEXT} — <a href="{AFFILIATE_URL}" target="_blank" rel="noopener noreferrer">Claim Offer &rarr;</a></span><br/>
+            <small style="color:#9ca3af;">18+ | T&Cs Apply | BeGambleAware.org</small>
+        </div>
+        """, unsafe_allow_html=True)
+
+# ==========================================
+# 4. DATA FETCHERS & CONFIRMATION MODAL
+# ==========================================
 def get_fights():
     if not supabase:
         return []
@@ -156,27 +208,52 @@ def get_leagues():
     res = supabase.table("leagues").select("*").execute()
     return {row["league_name"].upper(): row for row in (res.data or [])}
 
+@st.dialog("🥊 Fight Card Picks Locked In!")
+def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_code=""):
+    label = "Main Pro Predictor" if league == "GLOBAL" else f"Local Predictor: {league}"
+    st.success(f"Your predictions are saved for **{player}** ({label})!")
+    st.write("Here is your official Fight Night slip:")
+
+    for p in picks_list:
+        method_txt = f"({p['pick_method']})" if p["pick_method"] != "Draw" else ""
+        round_txt = f"Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
+        st.markdown(f"🥊 **{p['pick_winner']}** {method_txt} {round_txt}")
+
+    share_msg = build_share_slip_text(player, league, picks_list, fight_lookup, invite_code)
+    wa_url = f"https://api.whatsapp.com/send?text={urllib.parse.quote(share_msg)}"
+    st.link_button("📲 Share Slip on WhatsApp", wa_url, use_container_width=True)
+
+    render_affiliate_banner()
+
+    st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
+    if st.button("View My Locked-In Slip", type="primary", use_container_width=True):
+        st.rerun()
+
+# ==========================================
+# 5. APP HEADER & NAVIGATION
+# ==========================================
 st.title("🥊 Free Boxing Fight Night Predictor")
 st.write("**5 pts** Correct Winner • **+3 pts** Exact Method (KO/TKO or Decision) • **+5 pts** Exact KO Round • **15 pts** Draw!")
 
 if not supabase:
-    st.error("⚠️ Database not connected. Check `SUPABASE_URL` and `SUPABASE_KEY` in Streamlit Secrets.")
+    st.error("⚠️ Database not connected. Check 'SUPABASE_URL' and 'SUPABASE_KEY' in Streamlit Secrets.")
 
 all_fights = get_fights()
 all_picks = get_all_picks()
 all_leagues = get_leagues()
+fight_lookup = {f["id"]: f for f in all_fights}
 
 is_admin_view = st.query_params.get("admin") == "true"
 
-nav_options = ["🎯 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"]
+nav_options = ["🥊 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"]
 if is_admin_view:
-    nav_options.append("⚙️ Promoter Admin")
+    nav_options.append("🔐 Promoter Admin")
 
 if "next_page" in st.session_state:
     st.session_state["current_page"] = st.session_state.pop("next_page")
 
 if "current_page" not in st.session_state or st.session_state["current_page"] not in nav_options:
-    st.session_state["current_page"] = "🎯 Make Fight Picks"
+    st.session_state["current_page"] = "🥊 Make Fight Picks"
 
 selected_page = st.radio(
     "Navigation",
@@ -186,7 +263,11 @@ selected_page = st.radio(
     label_visibility="collapsed"
 )
 st.divider()
-if selected_page == "🎯 Make Fight Picks":
+
+# ==========================================
+# 6. PAGE 1: MAKE FIGHT PICKS
+# ==========================================
+if selected_page == "🥊 Make Fight Picks":
     if not st.session_state.get("profile_confirmed"):
         st.subheader("Step 1: Choose Which Predictor You Want to Play")
 
@@ -202,8 +283,17 @@ if selected_page == "🎯 Make Fight Picks":
         with st.form("confirm_player_form"):
             st.markdown("#### Your Player Details")
             p_col1, p_col2 = st.columns([2, 1.5])
-            in_user = p_col1.text_input("Your Player Nickname", value=st.session_state.get("active_user", ""), placeholder="e.g. RingKing99").strip()
-            in_pw = p_col2.text_input("Your Personal Password (6+ chars)", value=st.session_state.get("active_pw", ""), type="password", placeholder="Protects your nickname").strip()
+            in_user = p_col1.text_input(
+                "Your Player Nickname",
+                value=st.session_state.get("active_user", ""),
+                placeholder="e.g. RingKing99"
+            ).strip()
+            in_pw = p_col2.text_input(
+                "Your Personal Password (6+ chars)",
+                value=st.session_state.get("active_pw", ""),
+                type="password",
+                placeholder="Protects your nickname"
+            ).strip()
 
             in_league = "GLOBAL"
             in_invite = ""
@@ -211,12 +301,21 @@ if selected_page == "🎯 Make Fight Picks":
             if mode.startswith("🏠"):
                 st.markdown("#### Local Predictor Details")
                 l_col1, l_col2 = st.columns(2)
-                in_league = l_col1.text_input("Local Predictor Name", placeholder="e.g. ESSEXBOXING").strip().upper()
-                in_invite = l_col2.text_input("Unique Invite Password (Given by Creator)", placeholder="e.g. BOX-A1B2C3").strip().upper()
+                in_league = l_col1.text_input(
+                    "Local Predictor Name",
+                    placeholder="e.g. ESSEXBOXING"
+                ).strip().upper()
+                in_invite = l_col2.text_input(
+                    "Unique Invite Password (Given by Creator)",
+                    placeholder="e.g. BOX-A1B2C3"
+                ).strip().upper()
             elif mode.startswith("➕"):
                 st.markdown("#### Name Your New Local Predictor")
-                in_league = st.text_input("Choose a Unique Name for Your Local Predictor", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
-                st.caption("✨ Next, you'll get a unique Invite Password to share AND be able to choose Pro Fights or add your own custom bouts!")
+                in_league = st.text_input(
+                    "Choose a Unique Name for Your Local Predictor",
+                    placeholder="e.g. REDLIONPUB or YORKHALL"
+                ).strip().upper()
+                st.caption("💡 Next, you'll get a unique Invite Password to share AND be able to choose Pro Fights or add your own custom bouts!")
 
             submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
 
@@ -235,7 +334,7 @@ if selected_page == "🎯 Make Fight Picks":
                 if not in_league or not league_info:
                     st.error(f"⚠️ Local Predictor **{in_league}** was not found. Check the spelling with the person who created it!")
                 elif in_invite != league_info["invite_code"].upper():
-                    st.error(f"🔒 Incorrect Invite Password for **{in_league}**! Ask the creator for the exact `BOX-...` code.")
+                    st.error(f"🔒 Incorrect Invite Password for **{in_league}**! Ask the creator for the exact 'BOX-...' code.")
                 else:
                     st.session_state["active_user"] = in_user
                     st.session_state["active_pw"] = in_pw
@@ -245,7 +344,7 @@ if selected_page == "🎯 Make Fight Picks":
                     st.rerun()
             elif mode.startswith("➕"):
                 if not is_clean_name(in_league) or in_league == "GLOBAL":
-                    st.error("⚠️ Local Predictor Name must be 3–20 clean characters (and cannot be `GLOBAL`).")
+                    st.error("⚠️ Local Predictor Name must be 3–20 clean characters (and cannot be 'GLOBAL').")
                 elif in_league in all_leagues:
                     st.error(f"⚠️ The name **{in_league}** is already taken! Choose another name, or select **Join a Local Predictor** above.")
                 elif supabase:
@@ -271,6 +370,7 @@ if selected_page == "🎯 Make Fight Picks":
                 st.session_state["active_invite"] = ""
                 st.session_state["profile_confirmed"] = True
                 st.rerun()
+
     else:
         username = st.session_state["active_user"]
         user_pw_hash = hash_pw(st.session_state["active_pw"])
@@ -280,9 +380,9 @@ if selected_page == "🎯 Make Fight Picks":
 
         bar_l, bar_r = st.columns([3.5, 1])
         if league_code == "GLOBAL":
-            bar_l.info(f"🌍 Playing: **Main Pro Fight Predictor**  |  Player: **{username}**")
+            bar_l.info(f"🌍 Playing: **Main Pro Fight Predictor** | Player: **{username}**")
         else:
-            bar_l.success(f"🏠 Playing Local Predictor: **{league_code}** (Invite Password: `{invite_code}`)  |  Player: **{username}**")
+            bar_l.success(f"🏠 Playing Local Predictor: **{league_code}** (Invite Password: `{invite_code}`) | Player: **{username}**")
 
         if bar_r.button("🔄 Switch Predictor / Player", use_container_width=True):
             st.session_state["profile_confirmed"] = False
@@ -317,7 +417,7 @@ if selected_page == "🎯 Make Fight Picks":
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
             else:
-                st.info("No fights on the current card—the next fight card automatically unlocks here as soon as bouts are scheduled!")
+                st.info("No fights on the current card — the next fight card automatically unlocks here as soon as bouts are scheduled!")
         else:
             existing_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
             user_picks = {p["fight_id"]: p for p in existing_rows}
@@ -327,8 +427,8 @@ if selected_page == "🎯 Make Fight Picks":
             for f in visible_fights:
                 with st.container(border=True):
                     ko_display = format_fight_times(f["lock_time"])
-                    st.caption(f"📅 {f['event_name']} • Ringwalk: **{ko_display}**")
-                    st.subheader(f"{f['fighter_a']}  vs  {f['fighter_b']}")
+                    st.caption(f"🏟️ {f['event_name']} • Ringwalk: **{ko_display}**")
+                    st.subheader(f"🔴 {f['fighter_a']}  vs  🔵 {f['fighter_b']}")
 
                     locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
                     existing = user_picks.get(f["id"], {})
@@ -345,9 +445,9 @@ if selected_page == "🎯 Make Fight Picks":
 
                         if f["status"] == "FINISHED":
                             act_m = f.get("actual_method", "Official Result")
-                            m_res = f" by {act_m}" if act_m in ["KO/TKO", "Decision"] else ""
-                            r_res = f" Rd {f['actual_round']}" if act_m == "KO/TKO" and f.get("actual_round") else ""
-                            st.success(f"Official Result: **{f['actual_winner']}{m_res}{r_res}** | You scored **+{pts} pts**")
+                            m_res = f"by {act_m}" if act_m in ["KO/TKO", "Decision"] else ""
+                            r_res = f"Rd {f['actual_round']}" if act_m == "KO/TKO" and f.get("actual_round") else ""
+                            st.success(f"Official Result: **{f['actual_winner']} {m_res} {r_res}** | You scored **+{pts} pts**")
                         else:
                             st.warning("🔒 Ringwalk reached — picks locked!")
                     else:
@@ -358,7 +458,13 @@ if selected_page == "🎯 Make Fight Picks":
 
                         method_opts = ["KO/TKO", "Decision"]
                         def_m = method_opts.index(existing["pick_method"]) if existing.get("pick_method") in method_opts else 0
-                        pick_m = col_m.selectbox("Exact Method (+3 pts)", method_opts, index=def_m, key=f"m_{f['id']}", disabled=(pick_w == "Draw"))
+                        pick_m = col_m.selectbox(
+                            "Exact Method (+3 pts)",
+                            method_opts,
+                            index=def_m,
+                            key=f"m_{f['id']}",
+                            disabled=(pick_w == "Draw")
+                        )
 
                         if pick_w == "Draw":
                             pick_m = "Draw"
@@ -382,27 +488,46 @@ if selected_page == "🎯 Make Fight Picks":
                             "pick_round": pick_r
                         })
 
-            if rows_to_save and st.button("Lock In My Fight Card Picks", type="primary", use_container_width=True):
+            if rows_to_save and st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True):
                 if supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
                     st.session_state["confirm_popup"] = {
                         "player": username,
                         "league": league_code,
+                        "invite": invite_code,
                         "picks": rows_to_save
                     }
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
 
+            render_affiliate_banner()
+
             if league_code == "GLOBAL":
-                st.info("📅 **Next Fight Cards:** Only the upcoming fight card is shown above—the next fight card automatically unlocks here as soon as this one finishes!")
+                st.info("ℹ️ **Next Fight Cards:** Only the upcoming fight card is shown above — the next fight card automatically unlocks here as soon as this one finishes!")
 
     if "confirm_popup" in st.session_state:
         popup_data = st.session_state.pop("confirm_popup")
-        show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"])
+        show_confirmation_modal(
+            popup_data["player"],
+            popup_data["league"],
+            popup_data["picks"],
+            fight_lookup,
+            popup_data.get("invite", "")
+        )
+
+# ==========================================
+# 7. PAGE 2: MY CURRENT PICKS & HOST TOOLS
+# ==========================================
 elif selected_page == "📋 My Current Picks":
     if "confirm_popup" in st.session_state:
         popup_data = st.session_state.pop("confirm_popup")
-        show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"])
+        show_confirmation_modal(
+            popup_data["player"],
+            popup_data["league"],
+            popup_data["picks"],
+            fight_lookup,
+            popup_data.get("invite", "")
+        )
 
     mc1, mc2 = st.columns([2, 1.3])
     check_user = mc1.text_input("Player Nickname", value=st.session_state.get("active_user", ""), key="check_user_box").strip()
@@ -418,8 +543,8 @@ elif selected_page == "📋 My Current Picks":
             st.warning(f"🔒 Enter the correct **Personal Password** for **{check_user}** to view or edit your picks.")
         elif not my_rows and not st.session_state.get("profile_confirmed"):
             st.info(f"No picks found yet for **{check_user}**.")
-            if st.button("🎯 Go Make Your Picks", type="primary"):
-                st.session_state["next_page"] = "🎯 Make Fight Picks"
+            if st.button("🥊 Go Make Your Picks", type="primary"):
+                st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
         else:
             active_lg = st.session_state.get("active_league") or (my_rows[0].get("league_code", "GLOBAL") if my_rows else "GLOBAL")
@@ -434,18 +559,19 @@ elif selected_page == "📋 My Current Picks":
                 st.success(f"🎉 Your Local Predictor **{active_lg}** is created! Give these details to others so they can join:")
                 st.code(f"Local Predictor Name: {active_lg}\nUnique Invite Password: {league_info.get('invite_code', '')}", language="text")
 
+            # HOST TOOLS FOR LOCAL PREDICTOR CREATORS
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
-                st.subheader(f"🥊 Build & Manage Your Local Predictor ({active_lg})")
+                st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
                 st.write(f"Share Name **`{active_lg}`** + Invite Password **`{league_info.get('invite_code')}`** with your group.")
 
                 build_choice = st.radio(
                     "How do you want to build your fight card?",
-                    ["🌍 Choose from Upcoming Pro Fights (Auto-Graded)", "➕ Create Your Own Custom / Local Bouts"],
+                    ["🌍 Choose from Upcoming Pro Fights (Auto-Graded)", "✍️ Create Your Own Custom / Local Bouts"],
                     horizontal=True
                 )
 
                 if build_choice.startswith("🌍"):
-                    pro_open = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
+                    pro_open = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] == "OPEN"]
                     current_selected = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
 
                     if not pro_open:
@@ -460,7 +586,7 @@ elif selected_page == "📋 My Current Picks":
                                 if st.checkbox(label, value=(pf["id"] in current_selected), key=f"chk_{pf['id']}"):
                                     new_selected.append(pf["id"])
 
-                            if st.form_submit_button("💾 Save Selected Pro Fights to My Card", type="primary"):
+                            if st.form_submit_button("✅ Save Selected Pro Fights to My Card", type="primary"):
                                 supabase.table("leagues").update({
                                     "selected_fights": ",".join(new_selected)
                                 }).eq("league_name", active_lg).execute()
@@ -528,7 +654,7 @@ elif selected_page == "📋 My Current Picks":
                         del_suffix = del_label.split("(")[-1].replace(")", "")
                         del_fight = next(f for f in local_all if f["id"].endswith(del_suffix))
 
-                        if st.button("🗑️ Delete Selected Bout", key="del_local_btn"):
+                        if st.button("Delete Selected Bout", key="del_local_btn"):
                             supabase.table("picks").delete().eq("fight_id", del_fight["id"]).execute()
                             supabase.table("fights").delete().eq("id", del_fight["id"]).execute()
                             st.success(f"Deleted **{del_fight['fighter_a']} vs {del_fight['fighter_b']}**!")
@@ -536,47 +662,57 @@ elif selected_page == "📋 My Current Picks":
 
                 st.divider()
 
+            # LOCKED-IN PICKS DISPLAY
             st.subheader("📋 My Current Locked-In Picks")
-            fight_lookup = {f["id"]: f for f in all_fights}
-
             top_l, top_r = st.columns([3, 1.2])
+            inv = league_info.get("invite_code", "")
+
             if active_lg == "GLOBAL":
                 top_l.info(f"🌍 **Main Pro Fight Predictor** — Active Slip for **{check_user}**")
             else:
-                inv = league_info.get("invite_code", "")
                 top_l.success(f"🏠 Local Predictor: **{active_lg}** | Invite Password: **`{inv}`**")
 
             if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True):
-                st.session_state["next_page"] = "🎯 Make Fight Picks"
+                st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
 
             if not my_rows:
-                st.info("You haven't locked in picks yet—build your card above (if hosting) and click **Go to Fight Card**!")
+                st.info("You haven't locked in picks yet — build your card above (if hosting) and click **Go to Fight Card**!")
+            else:
+                with st.expander("📲 Share My Fight Night Picks (WhatsApp / Copy Text)", expanded=False):
+                    share_txt = build_share_slip_text(check_user, active_lg, my_rows, fight_lookup, inv)
+                    st.code(share_txt, language="text")
+                    wa_link = f"https://api.whatsapp.com/send?text={urllib.parse.quote(share_txt)}"
+                    st.link_button("📲 Send via WhatsApp", wa_link)
 
-            for p in my_rows:
-                f = fight_lookup.get(p["fight_id"])
-                if not f:
-                    continue
-                with st.container(border=True):
-                    locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
-                    m_txt = f" via **{p['pick_method']}**" if p.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
-                    rd_txt = f" (Round {p['pick_round']})" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
+                for p in my_rows:
+                    f = fight_lookup.get(p["fight_id"])
+                    if not f:
+                        continue
+                    with st.container(border=True):
+                        locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
+                        m_txt = f" via **{p['pick_method']}**" if p.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
+                        rd_txt = f" (Round {p['pick_round']})" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
 
-                    col_info, col_status = st.columns([3, 1.5])
-                    col_info.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}**")
-                    col_info.write(f"Your Prediction: **{p['pick_winner']}**{m_txt}{rd_txt}")
+                        col_info, col_status = st.columns([3, 1.5])
+                        col_info.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}**")
+                        col_info.write(f"Your Prediction: **{p['pick_winner']}**{m_txt}{rd_txt}")
 
-                    if f["status"] == "FINISHED":
-                        pts, _ = calculate_fight_points(p, f)
-                        col_status.success(f"Finished (+{pts} pts)")
-                    elif locked:
-                        col_status.warning("🔒 Locked (In Play)")
-                    else:
-                        col_status.info("🟢 Open to Edit")
+                        if f["status"] == "FINISHED":
+                            pts, _ = calculate_fight_points(p, f)
+                            col_status.success(f"Finished (+{pts} pts)")
+                        elif locked:
+                            col_status.warning("🔒 Locked (In Play)")
+                        else:
+                            col_status.info("🟢 Open to Edit")
+
+# ==========================================
+# 8. PAGE 3: LEADERBOARD
+# ==========================================
 elif selected_page == "🏆 Leaderboard":
     st.subheader("Fight Night & Season Standings")
-
     col_m1, col_m2 = st.columns(2)
+
     board_mode = col_m1.radio(
         "Which Predictor?",
         ["🌍 Main Pro Fight Predictor", "🏠 A Local Predictor"],
@@ -593,11 +729,13 @@ elif selected_page == "🏆 Leaderboard":
         default_lg = st.session_state.get("active_league", "")
         if default_lg == "GLOBAL":
             default_lg = ""
-        filter_lg = st.text_input("Enter Local Predictor Name:", value=default_lg, placeholder="e.g. REDLIONPUB").strip().upper()
+        filter_lg = st.text_input(
+            "Enter Local Predictor Name:",
+            value=default_lg,
+            placeholder="e.g. REDLIONPUB"
+        ).strip().upper()
 
-    fight_map = {f["id"]: f for f in all_fights}
     board = {}
-
     for p in all_picks:
         p_lg = p.get("league_code", "GLOBAL").upper()
         if board_mode.startswith("🌍") and p_lg != "GLOBAL":
@@ -609,7 +747,7 @@ elif selected_page == "🏆 Leaderboard":
         if user not in board:
             board[user] = {"Player": user, "Exact Calls": 0, "Total Points": 0}
 
-        f = fight_map.get(p["fight_id"])
+        f = fight_lookup.get(p["fight_id"])
         if f and f["status"] == "FINISHED":
             if timeframe.startswith("📅") and not is_within_last_7_days(f["lock_time"]):
                 continue
@@ -619,17 +757,23 @@ elif selected_page == "🏆 Leaderboard":
                 board[user]["Exact Calls"] += 1
 
     if board:
-        df = pd.DataFrame(list(board.values())).sort_values(by=["Total Points", "Exact Calls"], ascending=False).reset_index(drop=True)
-        ranks = [f"👑 #1 Winner" if i == 0 and df.loc[i, "Total Points"] > 0 else f"#{i + 1}" for i in range(len(df))]
+        df = pd.DataFrame(list(board.values())).sort_values(
+            by=["Total Points", "Exact Calls"],
+            ascending=False
+        ).reset_index(drop=True)
+        ranks = ["👑 #1 Winner" if i == 0 and df.loc[i, "Total Points"] > 0 else f"#{i + 1}" for i in range(len(df))]
         df.insert(0, "Rank", ranks)
         st.dataframe(df, use_container_width=True, hide_index=True)
     else:
         if board_mode.startswith("🏠") and not filter_lg:
             st.info("👆 Type a Local Predictor Name above to see its standings.")
         else:
-            st.info("No scored picks yet for this timeframe—results appear automatically as soon as fights finish!")
+            st.info("No scored picks yet for this timeframe — results appear automatically as soon as fights finish!")
 
-elif selected_page == "⚙️ Promoter Admin":
+# ==========================================
+# 9. PAGE 4: HIDDEN PROMOTER ADMIN PANEL
+# ==========================================
+elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
     pwd = st.text_input("Admin Password", type="password")
 
@@ -646,7 +790,7 @@ elif selected_page == "⚙️ Promoter Admin":
         with st.expander("🔄 Reset Leaderboard (Start a New Season)", expanded=False):
             st.warning("⚠️ This will clear all player picks and reset everyone's points back to 0.")
             confirm_reset = st.checkbox("Yes, I want to clear the leaderboard and reset all points to 0", key="confirm_lb_reset")
-            if st.button("🔄 Reset Leaderboard Now", type="primary", disabled=not confirm_reset):
+            if st.button("Reset Leaderboard Now", type="primary", disabled=not confirm_reset):
                 supabase.table("picks").delete().neq("username", "").execute()
                 st.success("Leaderboard reset! All player points are back to 0.")
                 st.rerun()
@@ -681,6 +825,7 @@ elif selected_page == "⚙️ Promoter Admin":
                 del_f_label = st.selectbox("Select Any Fight to Delete", [f"{f['fighter_a']} vs {f['fighter_b']} [{f.get('league_scope', 'GLOBAL')}] ({f['id'][:8]})" for f in all_fights], key="adm_del_f")
                 del_f_id = del_f_label.split("(")[-1].replace(")", "")
                 target_del_f = next(f for f in all_fights if f["id"].startswith(del_f_id))
+
                 if st.button("🗑️ Delete Selected Fight & Its Picks"):
                     supabase.table("picks").delete().eq("fight_id", target_del_f["id"]).execute()
                     supabase.table("fights").delete().eq("id", target_del_f["id"]).execute()
@@ -709,6 +854,7 @@ elif selected_page == "⚙️ Promoter Admin":
                 fight_names = {f["id"]: f"{f['fighter_a']} vs {f['fighter_b']}" for f in all_fights}
                 clean_picks = []
                 pick_options = []
+
                 for idx, p in enumerate(all_picks):
                     b_name = fight_names.get(p["fight_id"], p["fight_id"])
                     clean_picks.append({
