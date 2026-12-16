@@ -43,6 +43,13 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     font-weight: 700;
     text-decoration: none;
 }
+.invite-hero {
+    background: linear-gradient(135deg, #14261c 0%, #1e293b 100%);
+    border: 2px solid #22c55e;
+    border-radius: 12px;
+    padding: 18px 22px;
+    margin-bottom: 16px;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -126,7 +133,7 @@ def generate_invite_code():
     return f"BOX-{code}"
 
 def build_local_invite_link(league_name, invite_code):
-    """Builds a direct deep-link URL that pre-fills Join a Local Predictor."""
+    """Builds a direct deep-link URL that opens the one-step VIP invite screen."""
     base = APP_SHARE_URL.split("?")[0].rstrip("/")
     params = urllib.parse.urlencode({
         "embed": "true",
@@ -145,9 +152,9 @@ def render_local_invite_kit(league_name, invite_code):
     invite_url = build_local_invite_link(league_name, invite_code)
     qr_url = build_qr_image_url(invite_url, size=240)
     invite_msg = (
-        f"🥊 Join my Boxing Fight Night Predictor: {league_name}!\n"
-        f"🔑 Invite Code: {invite_code}\n"
-        f"👉 Tap to play 100% free: {invite_url}"
+        f"🥊 You're invited to my Boxing Fight Night Predictor: {league_name}!\n"
+        f"👉 Tap the link to create your nickname & pick your winners (100% Free):\n"
+        f"{invite_url}"
     )
     wa_url = f"https://api.whatsapp.com/send?text={urllib.parse.quote(invite_msg)}"
 
@@ -155,7 +162,7 @@ def render_local_invite_kit(league_name, invite_code):
     with q_col1:
         st.image(qr_url, caption=f"Scan to join {league_name}", width=210)
     with q_col2:
-        st.markdown(f"**Direct Auto-Fill Invite Link** (pre-fills `{league_name}` & `{invite_code}`):")
+        st.markdown(f"**One-Tap Direct Invite Link** (auto-connects to `{league_name}`):")
         st.code(invite_url, language="text")
         st.markdown("**Ready-to-Send Group Invite Message:**")
         st.code(invite_msg, language="text")
@@ -234,7 +241,7 @@ def is_clean_text(text, max_len=40):
 def build_share_slip_text(player, league, picks_list, fight_lookup, invite_code=""):
     header = f"🥊 {player}'s Fight Night Picks"
     if league != "GLOBAL":
-        header += f" ({league} | Code: {invite_code})"
+        header += f" ({league})"
     lines = [header, ""]
     for p in picks_list:
         f = fight_lookup.get(p["fight_id"], {})
@@ -322,6 +329,12 @@ is_admin_view = st.query_params.get("admin") == "true"
 qp_league = str(st.query_params.get("league", "")).strip().upper()
 qp_code = str(st.query_params.get("code", "")).strip().upper()
 
+# Check if the invite link matches a real Local Predictor in Supabase
+invited_league_obj = None
+if qp_league and qp_league != "GLOBAL" and qp_league in all_leagues:
+    if qp_code and qp_code == all_leagues[qp_league]["invite_code"].upper():
+        invited_league_obj = all_leagues[qp_league]
+
 nav_options = ["🥊 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"]
 if is_admin_view:
     nav_options.append("🔐 Promoter Admin")
@@ -346,87 +359,56 @@ st.divider()
 # ==========================================
 if selected_page == "🥊 Make Fight Picks":
     if not st.session_state.get("profile_confirmed"):
-        st.subheader("Step 1: Choose Which Predictor You Want to Play")
 
-        mode_options = [
-            "🌍 Main Pro Fight Predictor (Open to Everyone)",
-            "🏠 Join a Local Predictor (Have a Name & Password)",
-            "➕ Create Your Own Local Predictor (Pick Pro Fights or Make Your Own Card)"
-        ]
-        default_mode_idx = 1 if (qp_league and qp_league != "GLOBAL") else 0
+        # ---------------------------------------------------------
+        # PATH A: DIRECT INVITE LINK / QR CODE LANDING (ZERO FRICTION)
+        # ---------------------------------------------------------
+        if invited_league_obj and not st.session_state.get("bypass_invite_landing"):
+            host_name = invited_league_obj.get("creator_username", "the Host")
+            st.markdown(f"""
+            <div class="invite-hero">
+                <h3 style="margin:0 0 6px 0; color:#4ade80;">🎟️ You've Been Invited to: {qp_league}</h3>
+                <p style="margin:0; color:#e2e8f0;">Hosted by <strong>{host_name}</strong> • Verified Invite Code <code>{qp_code}</code> already applied!</p>
+            </div>
+            """, unsafe_allow_html=True)
 
-        if qp_league and qp_league != "GLOBAL":
-            st.info(f"🎟️ Invite link detected for **{qp_league}** — enter your Player Nickname and Personal Password below to jump straight in!")
+            st.subheader("Create Your Player Account to Unlock the Fight Card")
+            with st.form("direct_invite_signup_form"):
+                d_col1, d_col2, d_col3 = st.columns([1.6, 1.4, 1.5])
+                in_user = d_col1.text_input(
+                    "Choose Your Nickname",
+                    value=st.session_state.get("active_user", ""),
+                    placeholder="e.g. RingKing99"
+                ).strip()
+                in_pw = d_col2.text_input(
+                    "Create Personal Password (6+ chars)",
+                    value=st.session_state.get("active_pw", ""),
+                    type="password",
+                    placeholder="Protects your picks"
+                ).strip()
+                in_rec = d_col3.text_input(
+                    "Recovery Word (Optional)",
+                    value=st.session_state.get("active_rec", ""),
+                    placeholder="e.g. favourite boxer"
+                ).strip()
 
-        mode = st.radio(
-            "Select Mode:",
-            mode_options,
-            index=default_mode_idx
-        )
+                direct_submitted = st.form_submit_button(
+                    f"🥊 Enter {qp_league} & Make My Picks",
+                    type="primary",
+                    use_container_width=True
+                )
 
-        with st.form("confirm_player_form"):
-            st.markdown("#### Your Player Details")
-            p_col1, p_col2, p_col3 = st.columns([1.6, 1.4, 1.5])
-            in_user = p_col1.text_input(
-                "Your Player Nickname",
-                value=st.session_state.get("active_user", ""),
-                placeholder="e.g. RingKing99"
-            ).strip()
-            in_pw = p_col2.text_input(
-                "Personal Password (6+ chars)",
-                value=st.session_state.get("active_pw", ""),
-                type="password",
-                placeholder="Protects your nickname"
-            ).strip()
-            in_rec = p_col3.text_input(
-                "Recovery Word (Optional)",
-                value=st.session_state.get("active_rec", ""),
-                placeholder="e.g. favourite boxer / pet"
-            ).strip()
+            if direct_submitted:
+                existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
+                saved_pw = existing_rows[0].get("pin") if existing_rows else None
+                canonical_user = existing_rows[0]["username"] if existing_rows else in_user
 
-            in_league = "GLOBAL"
-            in_invite = ""
-
-            if mode.startswith("🏠"):
-                st.markdown("#### Local Predictor Details")
-                l_col1, l_col2 = st.columns(2)
-                in_league = l_col1.text_input(
-                    "Local Predictor Name",
-                    value=qp_league if qp_league != "GLOBAL" else "",
-                    placeholder="e.g. ESSEXBOXING"
-                ).strip().upper()
-                in_invite = l_col2.text_input(
-                    "Unique Invite Password (Given by Creator)",
-                    value=qp_code,
-                    placeholder="e.g. BOX-A1B2C3"
-                ).strip().upper()
-            elif mode.startswith("➕"):
-                st.markdown("#### Name Your New Local Predictor")
-                in_league = st.text_input(
-                    "Choose a Unique Name for Your Local Predictor",
-                    placeholder="e.g. REDLIONPUB or YORKHALL"
-                ).strip().upper()
-                st.caption("💡 Next, you'll get a QR Code + Direct Invite Link to share AND be able to choose Pro Fights or add your own custom bouts!")
-
-            submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
-
-        if submitted:
-            existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
-            saved_pw = existing_rows[0].get("pin") if existing_rows else None
-            canonical_user = existing_rows[0]["username"] if existing_rows else in_user
-
-            if not is_clean_name(in_user):
-                st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
-            elif len(in_pw) < 6:
-                st.error("⚠️ Your Personal Password must be at least **6 characters** long.")
-            elif saved_pw and not check_pw(in_pw, saved_pw):
-                st.error(f"🔒 Nickname **{canonical_user}** is already taken! Enter the matching **Personal Password** to unlock it (or use **Forgot Nickname / Password?** below).")
-            elif mode.startswith("🏠"):
-                league_info = all_leagues.get(in_league)
-                if not in_league or not league_info:
-                    st.error(f"⚠️ Local Predictor **{in_league}** was not found. Check the spelling with the person who created it!")
-                elif in_invite != league_info["invite_code"].upper():
-                    st.error(f"🔒 Incorrect Invite Password for **{in_league}**! Ask the creator for the exact 'BOX-...' code.")
+                if not is_clean_name(in_user):
+                    st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
+                elif len(in_pw) < 6:
+                    st.error("⚠️ Your Personal Password must be at least **6 characters** long.")
+                elif saved_pw and not check_pw(in_pw, saved_pw):
+                    st.error(f"🔒 Nickname **{canonical_user}** is already taken! Enter your matching **Personal Password** to sign in, or pick a different nickname.")
                 else:
                     if existing_rows and in_rec and supabase:
                         new_packed = pack_pin_and_recovery(in_pw, in_rec)
@@ -434,48 +416,149 @@ if selected_page == "🥊 Make Fight Picks":
                     st.session_state["active_user"] = canonical_user
                     st.session_state["active_pw"] = in_pw
                     st.session_state["active_rec"] = in_rec
-                    st.session_state["active_league"] = in_league
-                    st.session_state["active_invite"] = league_info["invite_code"]
+                    st.session_state["active_league"] = qp_league
+                    st.session_state["active_invite"] = invited_league_obj["invite_code"]
                     st.session_state["profile_confirmed"] = True
                     st.rerun()
-            elif mode.startswith("➕"):
-                if not is_clean_name(in_league) or in_league == "GLOBAL":
-                    st.error("⚠️ Local Predictor Name must be 3–20 clean characters (and cannot be 'GLOBAL').")
-                elif in_league in all_leagues:
-                    st.error(f"⚠️ The name **{in_league}** is already taken! Choose another name, or select **Join a Local Predictor** above.")
-                elif supabase:
-                    new_code = generate_invite_code()
-                    supabase.table("leagues").insert({
-                        "league_name": in_league,
-                        "invite_code": new_code,
-                        "creator_username": canonical_user,
-                        "selected_fights": ""
-                    }).execute()
-                    if existing_rows and in_rec:
+
+            if st.button("← Switch to Main Pro Predictor or Create Your Own League"):
+                st.session_state["bypass_invite_landing"] = True
+                st.rerun()
+
+        # ---------------------------------------------------------
+        # PATH B: STANDARD 3-MODE ENTRY GATE
+        # ---------------------------------------------------------
+        else:
+            st.subheader("Step 1: Choose Which Predictor You Want to Play")
+
+            mode_options = [
+                "🌍 Main Pro Fight Predictor (Open to Everyone)",
+                "🏠 Join a Local Predictor (Have a Name & Password)",
+                "➕ Create Your Own Local Predictor (Pick Pro Fights or Make Your Own Card)"
+            ]
+            default_mode_idx = 1 if (qp_league and qp_league != "GLOBAL") else 0
+
+            if qp_league and qp_league != "GLOBAL" and not invited_league_obj:
+                st.warning(f"⚠️ The invite link for **{qp_league}** was invalid or expired. Double-check the name and `BOX-...` code below.")
+
+            mode = st.radio(
+                "Select Mode:",
+                mode_options,
+                index=default_mode_idx
+            )
+
+            with st.form("confirm_player_form"):
+                st.markdown("#### Your Player Details")
+                p_col1, p_col2, p_col3 = st.columns([1.6, 1.4, 1.5])
+                in_user = p_col1.text_input(
+                    "Your Player Nickname",
+                    value=st.session_state.get("active_user", ""),
+                    placeholder="e.g. RingKing99"
+                ).strip()
+                in_pw = p_col2.text_input(
+                    "Personal Password (6+ chars)",
+                    value=st.session_state.get("active_pw", ""),
+                    type="password",
+                    placeholder="Protects your nickname"
+                ).strip()
+                in_rec = p_col3.text_input(
+                    "Recovery Word (Optional)",
+                    value=st.session_state.get("active_rec", ""),
+                    placeholder="e.g. favourite boxer / pet"
+                ).strip()
+
+                in_league = "GLOBAL"
+                in_invite = ""
+
+                if mode.startswith("🏠"):
+                    st.markdown("#### Local Predictor Details")
+                    l_col1, l_col2 = st.columns(2)
+                    in_league = l_col1.text_input(
+                        "Local Predictor Name",
+                        value=qp_league if qp_league != "GLOBAL" else "",
+                        placeholder="e.g. ESSEXBOXING"
+                    ).strip().upper()
+                    in_invite = l_col2.text_input(
+                        "Unique Invite Password (Given by Creator)",
+                        value=qp_code,
+                        placeholder="e.g. BOX-A1B2C3"
+                    ).strip().upper()
+                elif mode.startswith("➕"):
+                    st.markdown("#### Name Your New Local Predictor")
+                    in_league = st.text_input(
+                        "Choose a Unique Name for Your Local Predictor",
+                        placeholder="e.g. REDLIONPUB or YORKHALL"
+                    ).strip().upper()
+                    st.caption("💡 Next, you'll get a QR Code + Direct Invite Link to share AND be able to choose Pro Fights or add your own custom bouts!")
+
+                submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
+
+            if submitted:
+                existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
+                saved_pw = existing_rows[0].get("pin") if existing_rows else None
+                canonical_user = existing_rows[0]["username"] if existing_rows else in_user
+
+                if not is_clean_name(in_user):
+                    st.error("⚠️ Nickname must be 3–20 clean characters (letters, numbers, spaces, or underscores only).")
+                elif len(in_pw) < 6:
+                    st.error("⚠️ Your Personal Password must be at least **6 characters** long.")
+                elif saved_pw and not check_pw(in_pw, saved_pw):
+                    st.error(f"🔒 Nickname **{canonical_user}** is already taken! Enter the matching **Personal Password** to unlock it (or use **Forgot Nickname / Password?** below).")
+                elif mode.startswith("🏠"):
+                    league_info = all_leagues.get(in_league)
+                    if not in_league or not league_info:
+                        st.error(f"⚠️ Local Predictor **{in_league}** was not found. Check the spelling with the person who created it!")
+                    elif in_invite != league_info["invite_code"].upper():
+                        st.error(f"🔒 Incorrect Invite Password for **{in_league}**! Ask the creator for the exact 'BOX-...' code.")
+                    else:
+                        if existing_rows and in_rec and supabase:
+                            new_packed = pack_pin_and_recovery(in_pw, in_rec)
+                            supabase.table("picks").update({"pin": new_packed}).eq("username", canonical_user).execute()
+                        st.session_state["active_user"] = canonical_user
+                        st.session_state["active_pw"] = in_pw
+                        st.session_state["active_rec"] = in_rec
+                        st.session_state["active_league"] = in_league
+                        st.session_state["active_invite"] = league_info["invite_code"]
+                        st.session_state["profile_confirmed"] = True
+                        st.rerun()
+                elif mode.startswith("➕"):
+                    if not is_clean_name(in_league) or in_league == "GLOBAL":
+                        st.error("⚠️ Local Predictor Name must be 3–20 clean characters (and cannot be 'GLOBAL').")
+                    elif in_league in all_leagues:
+                        st.error(f"⚠️ The name **{in_league}** is already taken! Choose another name, or select **Join a Local Predictor** above.")
+                    elif supabase:
+                        new_code = generate_invite_code()
+                        supabase.table("leagues").insert({
+                            "league_name": in_league,
+                            "invite_code": new_code,
+                            "creator_username": canonical_user,
+                            "selected_fights": ""
+                        }).execute()
+                        if existing_rows and in_rec:
+                            new_packed = pack_pin_and_recovery(in_pw, in_rec)
+                            supabase.table("picks").update({"pin": new_packed}).eq("username", canonical_user).execute()
+                        st.session_state["active_user"] = canonical_user
+                        st.session_state["active_pw"] = in_pw
+                        st.session_state["active_rec"] = in_rec
+                        st.session_state["active_league"] = in_league
+                        st.session_state["active_invite"] = new_code
+                        st.session_state["just_created_league"] = True
+                        st.session_state["profile_confirmed"] = True
+                        st.session_state["next_page"] = "📋 My Current Picks"
+                        st.rerun()
+                else:
+                    if existing_rows and in_rec and supabase:
                         new_packed = pack_pin_and_recovery(in_pw, in_rec)
                         supabase.table("picks").update({"pin": new_packed}).eq("username", canonical_user).execute()
                     st.session_state["active_user"] = canonical_user
                     st.session_state["active_pw"] = in_pw
                     st.session_state["active_rec"] = in_rec
-                    st.session_state["active_league"] = in_league
-                    st.session_state["active_invite"] = new_code
-                    st.session_state["just_created_league"] = True
+                    st.session_state["active_league"] = "GLOBAL"
+                    st.session_state["active_invite"] = ""
                     st.session_state["profile_confirmed"] = True
-                    st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
-            else:
-                if existing_rows and in_rec and supabase:
-                    new_packed = pack_pin_and_recovery(in_pw, in_rec)
-                    supabase.table("picks").update({"pin": new_packed}).eq("username", canonical_user).execute()
-                st.session_state["active_user"] = canonical_user
-                st.session_state["active_pw"] = in_pw
-                st.session_state["active_rec"] = in_rec
-                st.session_state["active_league"] = "GLOBAL"
-                st.session_state["active_invite"] = ""
-                st.session_state["profile_confirmed"] = True
-                st.rerun()
 
-        # SELF-SERVICE FORGOT USERNAME / PASSWORD EXPANDER
+        # SELF-SERVICE FORGOT USERNAME / PASSWORD EXPANDER (Available on both paths)
         with st.expander("🔑 Forgot Nickname or Password?", expanded=False):
             tab_find, tab_reset = st.tabs(["🔍 Find My Nickname", "🔄 Reset My Password"])
 
@@ -730,7 +813,7 @@ elif selected_page == "📋 My Current Picks":
 
             # NEW LEAGUE CREATED CELEBRATION + QR CODE & DIRECT SHARE LINK
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
-                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Share this QR code or auto-join link so friends can join in one tap:")
+                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Share this QR code or auto-join link so friends only need to create their nickname & password:")
                 render_local_invite_kit(active_lg, inv)
                 st.divider()
 
