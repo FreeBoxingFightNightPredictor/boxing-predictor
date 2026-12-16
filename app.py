@@ -87,7 +87,7 @@ def build_local_invite_link(league_name, invite_code):
     return f"{base}/?{params}"
 
 def build_whatsapp_url(message):
-    return "https://" + "https://whatsapp.com" + urllib.parse.quote(message)
+    return "https://"https://whatsapp.com" + urllib.parse.quote(message)
 @st.cache_data(ttl=3600, show_spinner=False)
 def generate_qr_png_bytes(target_url, box_size=12):
     qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=box_size, border=2)
