@@ -61,7 +61,7 @@ ODDS_API_KEY = get_secret("ODDS_API_KEY")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 
 # Optional UK Affiliate & App URL Config (Set in Streamlit Secrets when ready)
-APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.io")
+APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.io").rstrip("/")
 AFFILIATE_TITLE = get_secret("AFFILIATE_TITLE", "")
 AFFILIATE_TEXT = get_secret("AFFILIATE_TEXT", "")
 AFFILIATE_URL = get_secret("AFFILIATE_URL", "")
@@ -124,6 +124,42 @@ def generate_invite_code():
     chars = string.ascii_uppercase + string.digits
     code = "".join(random.choices(chars, k=6))
     return f"BOX-{code}"
+
+def build_local_invite_link(league_name, invite_code):
+    """Builds a direct deep-link URL that pre-fills Join a Local Predictor."""
+    base = APP_SHARE_URL.split("?")[0].rstrip("/")
+    params = urllib.parse.urlencode({
+        "embed": "true",
+        "league": league_name.strip().upper(),
+        "code": invite_code.strip().upper()
+    })
+    return f"{base}/?{params}"
+
+def build_qr_image_url(target_url, size=240):
+    """Generates a crisp QR code image URL with zero extra pip dependencies."""
+    encoded = urllib.parse.quote(target_url, safe="")
+    return f"https://api.qrserver.com/v1/create-qr-code/?size={size}x{size}&margin=10&data={encoded}"
+
+def render_local_invite_kit(league_name, invite_code):
+    """Displays direct invite link, QR code, WhatsApp share button, and copyable message."""
+    invite_url = build_local_invite_link(league_name, invite_code)
+    qr_url = build_qr_image_url(invite_url, size=240)
+    invite_msg = (
+        f"🥊 Join my Boxing Fight Night Predictor: {league_name}!\n"
+        f"🔑 Invite Code: {invite_code}\n"
+        f"👉 Tap to play 100% free: {invite_url}"
+    )
+    wa_url = f"https://api.whatsapp.com/send?text={urllib.parse.quote(invite_msg)}"
+
+    q_col1, q_col2 = st.columns([1, 2.2])
+    with q_col1:
+        st.image(qr_url, caption=f"Scan to join {league_name}", width=210)
+    with q_col2:
+        st.markdown(f"**Direct Auto-Fill Invite Link** (pre-fills `{league_name}` & `{invite_code}`):")
+        st.code(invite_url, language="text")
+        st.markdown("**Ready-to-Send Group Invite Message:**")
+        st.code(invite_msg, language="text")
+        st.link_button("📲 Share Invite Link on WhatsApp", wa_url, type="primary", use_container_width=True)
 
 def calculate_fight_points(pick, fight):
     if fight["status"] != "FINISHED" or not fight.get("actual_winner"):
@@ -207,7 +243,10 @@ def build_share_slip_text(player, league, picks_list, fight_lookup, invite_code=
         rd_txt = f" Rd {p['pick_round']}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
         lines.append(f"• {bout}: {p['pick_winner']}{m_txt}{rd_txt}")
     lines.append("")
-    lines.append(f"Play 100% Free 👉 {APP_SHARE_URL}")
+    if league != "GLOBAL" and invite_code:
+        lines.append(f"Join & Play 100% Free 👉 {build_local_invite_link(league, invite_code)}")
+    else:
+        lines.append(f"Play 100% Free 👉 {APP_SHARE_URL}")
     return "\n".join(lines)
 
 def render_affiliate_banner():
@@ -279,6 +318,10 @@ fight_lookup = {f["id"]: f for f in all_fights}
 
 is_admin_view = st.query_params.get("admin") == "true"
 
+# Check for deep-linked Local Predictor invite (?league=NAME&code=BOX-XXXXXX)
+qp_league = str(st.query_params.get("league", "")).strip().upper()
+qp_code = str(st.query_params.get("code", "")).strip().upper()
+
 nav_options = ["🥊 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"]
 if is_admin_view:
     nav_options.append("🔐 Promoter Admin")
@@ -305,13 +348,20 @@ if selected_page == "🥊 Make Fight Picks":
     if not st.session_state.get("profile_confirmed"):
         st.subheader("Step 1: Choose Which Predictor You Want to Play")
 
+        mode_options = [
+            "🌍 Main Pro Fight Predictor (Open to Everyone)",
+            "🏠 Join a Local Predictor (Have a Name & Password)",
+            "➕ Create Your Own Local Predictor (Pick Pro Fights or Make Your Own Card)"
+        ]
+        default_mode_idx = 1 if (qp_league and qp_league != "GLOBAL") else 0
+
+        if qp_league and qp_league != "GLOBAL":
+            st.info(f"🎟️ Invite link detected for **{qp_league}** — enter your Player Nickname and Personal Password below to jump straight in!")
+
         mode = st.radio(
             "Select Mode:",
-            [
-                "🌍 Main Pro Fight Predictor (Open to Everyone)",
-                "🏠 Join a Local Predictor (Have a Name & Password)",
-                "➕ Create Your Own Local Predictor (Pick Pro Fights or Make Your Own Card)"
-            ]
+            mode_options,
+            index=default_mode_idx
         )
 
         with st.form("confirm_player_form"):
@@ -342,10 +392,12 @@ if selected_page == "🥊 Make Fight Picks":
                 l_col1, l_col2 = st.columns(2)
                 in_league = l_col1.text_input(
                     "Local Predictor Name",
+                    value=qp_league if qp_league != "GLOBAL" else "",
                     placeholder="e.g. ESSEXBOXING"
                 ).strip().upper()
                 in_invite = l_col2.text_input(
                     "Unique Invite Password (Given by Creator)",
+                    value=qp_code,
                     placeholder="e.g. BOX-A1B2C3"
                 ).strip().upper()
             elif mode.startswith("➕"):
@@ -354,7 +406,7 @@ if selected_page == "🥊 Make Fight Picks":
                     "Choose a Unique Name for Your Local Predictor",
                     placeholder="e.g. REDLIONPUB or YORKHALL"
                 ).strip().upper()
-                st.caption("💡 Next, you'll get a unique Invite Password to share AND be able to choose Pro Fights or add your own custom bouts!")
+                st.caption("💡 Next, you'll get a QR Code + Direct Invite Link to share AND be able to choose Pro Fights or add your own custom bouts!")
 
             submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
 
@@ -485,7 +537,6 @@ if selected_page == "🥊 Make Fight Picks":
             st.session_state["active_pw"],
             st.session_state.get("active_rec", "")
         )
-        # Preserve existing recovery word hash if user logged in without re-typing it
         existing_user_rows = [p for p in all_picks if p["username"].lower() == username.lower()]
         if existing_user_rows and not st.session_state.get("active_rec"):
             _, existing_rec_hash = unpack_pin_and_recovery(existing_user_rows[0].get("pin", ""))
@@ -505,6 +556,10 @@ if selected_page == "🥊 Make Fight Picks":
         if bar_r.button("🔄 Switch Predictor / Player", use_container_width=True):
             st.session_state["profile_confirmed"] = False
             st.rerun()
+
+        if league_code != "GLOBAL" and invite_code:
+            with st.expander(f"📲 Invite Friends to {league_code} (QR Code & Auto-Join Link)", expanded=False):
+                render_local_invite_kit(league_code, invite_code)
 
         if league_code == "GLOBAL":
             pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
@@ -666,15 +721,18 @@ elif selected_page == "📋 My Current Picks":
         else:
             active_lg = st.session_state.get("active_league") or (my_rows[0].get("league_code", "GLOBAL") if my_rows else "GLOBAL")
             league_info = all_leagues.get(active_lg, {})
+            inv = league_info.get("invite_code", "")
 
             st.session_state["active_user"] = check_user
             st.session_state["active_pw"] = check_pw_in
             st.session_state["active_league"] = active_lg
             st.session_state["profile_confirmed"] = True
 
+            # NEW LEAGUE CREATED CELEBRATION + QR CODE & DIRECT SHARE LINK
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
-                st.success(f"🎉 Your Local Predictor **{active_lg}** is created! Give these details to others so they can join:")
-                st.code(f"Local Predictor Name: {active_lg}\nUnique Invite Password: {league_info.get('invite_code', '')}", language="text")
+                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Share this QR code or auto-join link so friends can join in one tap:")
+                render_local_invite_kit(active_lg, inv)
+                st.divider()
 
             # OPTIONAL RECOVERY WORD SETUP / UPDATE BOX
             if my_rows and supabase:
@@ -699,7 +757,10 @@ elif selected_page == "📋 My Current Picks":
             # HOST TOOLS FOR LOCAL PREDICTOR CREATORS
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
                 st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
-                st.write(f"Share Name **`{active_lg}`** + Invite Password **`{league_info.get('invite_code')}`** with your group.")
+                st.write(f"Share Name **`{active_lg}`** + Invite Password **`{inv}`** — or use your QR Code & Auto-Join Link below:")
+
+                with st.expander(f"📲 QR Code & Auto-Join Invite Link for {active_lg}", expanded=True):
+                    render_local_invite_kit(active_lg, inv)
 
                 build_choice = st.radio(
                     "How do you want to build your fight card?",
@@ -802,7 +863,6 @@ elif selected_page == "📋 My Current Picks":
             # LOCKED-IN PICKS DISPLAY
             st.subheader("📋 My Current Locked-In Picks")
             top_l, top_r = st.columns([3, 1.2])
-            inv = league_info.get("invite_code", "")
 
             if active_lg == "GLOBAL":
                 top_l.info(f"🌍 **Main Pro Fight Predictor** — Active Slip for **{check_user}**")
@@ -812,6 +872,10 @@ elif selected_page == "📋 My Current Picks":
             if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
+
+            if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
+                with st.expander(f"📲 Share {active_lg} QR Code & Invite Link", expanded=False):
+                    render_local_invite_kit(active_lg, inv)
 
             if not my_rows:
                 st.info("You haven't locked in picks yet — build your card above (if hosting) and click **Go to Fight Card**!")
@@ -865,7 +929,7 @@ elif selected_page == "🏆 Leaderboard":
     if board_mode.startswith("🏠"):
         default_lg = st.session_state.get("active_league", "")
         if default_lg == "GLOBAL":
-            default_lg = ""
+            default_lg = qp_league if qp_league != "GLOBAL" else ""
         filter_lg = st.text_input(
             "Enter Local Predictor Name:",
             value=default_lg,
