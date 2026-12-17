@@ -522,11 +522,19 @@ elif selected_page == "📋 My Current Picks":
     if "confirm_popup" in st.session_state:
         popup_data = st.session_state.pop("confirm_popup")
         show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"], fight_lookup, popup_data.get("invite", ""))
-    mc1, mc2 = st.columns([2, 1.3])
-    check_user = mc1.text_input("Player Nickname", value=st.session_state.get("active_user", ""), key="check_user_box").strip()
-    check_pw_in = mc2.text_input("Your Personal Password", value=st.session_state.get("active_pw", ""), type="password", key="check_pw_box").strip()
+    with st.form("my_picks_login_form"):
+        mc1, mc2, mc3 = st.columns([2, 1.5, 1.1])
+        in_check_user = mc1.text_input("Player Nickname", value=st.session_state.get("active_user", ""), placeholder="e.g. RingKing99").strip()
+        in_check_pw = mc2.text_input("Your Personal Password", value=st.session_state.get("active_pw", ""), type="password", placeholder="Enter password").strip()
+        mc3.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        login_clicked = mc3.form_submit_button("🔓 Unlock", type="primary", use_container_width=True)
+    if login_clicked:
+        st.session_state["active_user"] = in_check_user
+        st.session_state["active_pw"] = in_check_pw
+    check_user = st.session_state.get("active_user", "").strip()
+    check_pw_in = st.session_state.get("active_pw", "").strip()
     if not check_user:
-        st.info("👆 Enter your nickname and personal password above to view your slip or manage your local predictor.")
+        st.info("👆 Enter your nickname and personal password above (then press Enter or click **Unlock**) to view your slip or manage your local predictor.")
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
         stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(st.session_state.get("active_pw", ""))
