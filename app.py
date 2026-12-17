@@ -186,14 +186,11 @@ def get_countdown_badge(lock_iso, status):
         hrs, rem_m = divmod(mins, 60)
         days, rem_h = divmod(hrs, 24)
         if days > 0:
-            txt = f"🟢 Locks in {days}d {rem_h}h"
-            bg, fg = "#14532d", "#86efac"
+            txt, bg, fg = f"🟢 Locks in {days}d {rem_h}h", "#14532d", "#86efac"
         elif hrs > 0:
-            txt = f"🟢 Locks in {hrs}h {rem_m}m"
-            bg, fg = "#14532d", "#86efac"
+            txt, bg, fg = f"🟢 Locks in {hrs}h {rem_m}m", "#14532d", "#86efac"
         else:
-            txt = f"🟠 Closing Soon: {rem_m}m left!"
-            bg, fg = "#78350f", "#fde68a"
+            txt, bg, fg = f"🟠 Closing Soon: {rem_m}m left!", "#78350f", "#fde68a"
         return f"<span class='badge-pill' style='background:{bg}; color:{fg};'>{txt}</span>"
     except Exception:
         return ""
@@ -207,8 +204,7 @@ def render_crowd_sentiment(fight, all_picks):
     cnt_a = sum(1 for p in f_picks if p["pick_winner"] == fight["fighter_a"])
     cnt_b = sum(1 for p in f_picks if p["pick_winner"] == fight["fighter_b"])
     cnt_d = sum(1 for p in f_picks if p["pick_winner"] == "Draw")
-    pct_a = round((cnt_a / total) * 100)
-    pct_b = round((cnt_b / total) * 100)
+    pct_a, pct_b = round((cnt_a / total) * 100), round((cnt_b / total) * 100)
     pct_d = max(0, 100 - pct_a - pct_b) if cnt_d > 0 else 0
     if pct_d == 0 and (pct_a + pct_b) != 100:
         pct_b = 100 - pct_a
@@ -270,6 +266,12 @@ def is_clean_name(text):
 def is_clean_text(text, max_len=40):
     return 2 <= len(text) <= max_len and not profanity.contains_profanity(text)
 
+def get_user_local_leagues(username, all_picks, all_leagues):
+    u_low = username.strip().lower()
+    created = [lg for lg, info in all_leagues.items() if (info.get("creator_username") or "").lower() == u_low]
+    joined = [p.get("league_code", "").upper() for p in all_picks if p["username"].lower() == u_low and (p.get("league_code") or "GLOBAL").upper() != "GLOBAL"]
+    return sorted(list(set(created + joined)))
+
 def build_share_slip_text(player, league, picks_list, fight_lookup, invite_code=""):
     header = f"🥊 {player}'s Fight Night Picks" + (f" ({league})" if league != "GLOBAL" else "")
     lines = [header, ""]
@@ -282,11 +284,11 @@ def build_share_slip_text(player, league, picks_list, fight_lookup, invite_code=
     link = build_local_invite_link(league, invite_code) if (league != "GLOBAL" and invite_code) else APP_SHARE_URL
     lines.extend(["", f"Join & Play 100% Free 👉 {link}"])
     return "\n".join(lines)
-
 def render_affiliate_banner():
     if AFFILIATE_URL and AFFILIATE_TEXT:
         title = AFFILIATE_TITLE or "🔥 Fight Night Free Bet Offer (18+)"
         st.markdown(f"<div class='promo-box'><strong>{title}</strong><br/><span>{AFFILIATE_TEXT} — <a href='{AFFILIATE_URL}' target='_blank' rel='noopener noreferrer'>Claim Offer &rarr;</a></span><br/><small style='color:#9ca3af;'>18+ | T&Cs Apply | GambleAware.org</small></div>", unsafe_allow_html=True)
+
 def get_fights():
     return (supabase.table("fights").select("*").order("lock_time", desc=False).execute().data or []) if supabase else []
 
@@ -432,8 +434,11 @@ if selected_page == "🥊 Make Fight Picks":
                 else:
                     if existing_rows and in_rec and supabase:
                         supabase.table("picks").update({"pin": pack_pin_and_recovery(in_pw, in_rec)}).eq("username", canonical_user).execute()
+                    user_lgs = get_user_local_leagues(canonical_user, all_picks, all_leagues)
+                    auto_lg = user_lgs[-1] if user_lgs else "GLOBAL"
+                    auto_inv = all_leagues.get(auto_lg, {}).get("invite_code", "") if auto_lg != "GLOBAL" else ""
                     st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_rec"] = canonical_user, in_pw, in_rec
-                    st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = "GLOBAL", "", True
+                    st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = auto_lg, auto_inv, True
                     st.rerun()
             with st.expander("🔑 Forgot Nickname or Password?", expanded=False):
                 tab_find, tab_reset = st.tabs(["🔍 Find My Nickname", "🔄 Reset My Password"])
@@ -484,14 +489,26 @@ if selected_page == "🥊 Make Fight Picks":
             _, existing_rec_hash = unpack_pin_and_recovery(existing_user_rows[0].get("pin", ""))
             if existing_rec_hash:
                 user_pw_packed = f"{hash_pw(st.session_state['active_pw'])}|{existing_rec_hash}"
-        league_code, invite_code = st.session_state["active_league"], st.session_state.get("active_invite", "")
+        user_lgs = get_user_local_leagues(username, all_picks, all_leagues)
+        league_code = st.session_state.get("active_league", "GLOBAL")
+        if user_lgs:
+            switcher_opts = ["GLOBAL"] + user_lgs
+            if league_code not in switcher_opts:
+                switcher_opts.append(league_code)
+            picked_view = st.selectbox("🎯 Switch Active Predictor (Your Saved Leagues):", switcher_opts, index=switcher_opts.index(league_code), key="picks_top_lg_switcher")
+            if picked_view != league_code:
+                league_code = picked_view
+                st.session_state["active_league"] = league_code
+                st.session_state["active_invite"] = all_leagues.get(league_code, {}).get("invite_code", "") if league_code != "GLOBAL" else ""
+                st.rerun()
+        invite_code = all_leagues.get(league_code, {}).get("invite_code", "") if league_code != "GLOBAL" else ""
         league_info = all_leagues.get(league_code, {})
         bar_l, bar_r = st.columns([3.5, 1])
         if league_code == "GLOBAL":
             bar_l.info(f"🌍 Playing: **Main Pro Fight Predictor** | Player: **{username}**")
         else:
             bar_l.success(f"🏠 Playing Local Predictor: **{league_code}** | Player: **{username}**")
-        if bar_r.button("🔄 Switch Predictor / Player", use_container_width=True, key="switch_pred_btn"):
+        if bar_r.button("🔄 Switch Player / Join New", use_container_width=True, key="switch_pred_btn"):
             st.session_state["profile_confirmed"] = False
             st.rerun()
         if league_code != "GLOBAL" and invite_code:
@@ -525,10 +542,8 @@ if selected_page == "🥊 Make Fight Picks":
             if h_col2.button("🎲 Randomise Open Picks", use_container_width=True, key="rnd_all_btn"):
                 for vf in visible_fights:
                     if vf["status"] == "OPEN" and not is_locked(vf["lock_time"]):
-                        rw = random.choice([vf["fighter_a"], vf["fighter_b"]])
-                        rm = random.choice(["KO/TKO", "Decision"])
-                        st.session_state[f"w_{vf['id']}"] = rw
-                        st.session_state[f"m_{vf['id']}"] = rm
+                        st.session_state[f"w_{vf['id']}"] = random.choice([vf["fighter_a"], vf["fighter_b"]])
+                        st.session_state[f"m_{vf['id']}"] = random.choice(["KO/TKO", "Decision"])
                         st.session_state[f"r_{vf['id']}"] = random.randint(1, 12)
                 st.rerun()
             for f in visible_fights:
@@ -612,25 +627,30 @@ elif selected_page == "📋 My Current Picks":
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
         stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(st.session_state.get("active_pw", ""))
-        created_leagues = [lg_name for lg_name, info in all_leagues.items() if (info.get("creator_username") or "").lower() == check_user.lower()]
+        user_local_leagues = get_user_local_leagues(check_user, all_picks, all_leagues)
         if my_rows and not check_pw(check_pw_in, stored_pw):
             st.warning(f"🔒 Enter the correct **Personal Password** for **{check_user}** to view or edit your picks (or reset it on the **Make Fight Picks** tab).")
-        elif not my_rows and not created_leagues and not st.session_state.get("profile_confirmed"):
+        elif not my_rows and not user_local_leagues and not st.session_state.get("profile_confirmed"):
             st.info(f"No picks or local predictors found yet for **{check_user}**.")
             if st.button("🥊 Go Make Your Picks", type="primary", key="go_make_picks_btn"):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
         else:
-            default_created = created_leagues[-1] if created_leagues else "GLOBAL"
-            active_lg = st.session_state.get("active_league") or (my_rows[0].get("league_code", default_created) if my_rows else default_created)
-            if active_lg == "GLOBAL" and created_leagues and not my_rows:
-                active_lg = default_created
-            if len(created_leagues) > 1:
-                options_lg = sorted(list(set(created_leagues + ([active_lg] if active_lg != "GLOBAL" else []))))
-                chosen_lg = st.selectbox("🏠 Switch Between Your Created Local Predictors:", options_lg, index=options_lg.index(active_lg) if active_lg in options_lg else 0, key="host_multi_lg_sel")
-                if chosen_lg != active_lg:
-                    active_lg = chosen_lg
-                    st.session_state["active_league"] = active_lg
+            default_lg = user_local_leagues[-1] if user_local_leagues else "GLOBAL"
+            active_lg = st.session_state.get("active_league") or default_lg
+            if active_lg == "GLOBAL" and user_local_leagues and not st.session_state.get("explicit_global"):
+                active_lg = default_lg
+            if user_local_leagues:
+                has_global = any((p.get("league_code") or "GLOBAL").upper() == "GLOBAL" for p in my_rows)
+                options_lg = (["GLOBAL"] if has_global else []) + user_local_leagues
+                if active_lg not in options_lg:
+                    options_lg.append(active_lg)
+                if len(options_lg) > 1:
+                    chosen_lg = st.selectbox("🏠 Switch Between Your Predictors:", options_lg, index=options_lg.index(active_lg), key="user_multi_lg_sel")
+                    if chosen_lg != active_lg:
+                        active_lg = chosen_lg
+                        st.session_state["active_league"] = active_lg
+                        st.session_state["explicit_global"] = (chosen_lg == "GLOBAL")
             league_info = all_leagues.get(active_lg, {})
             inv = league_info.get("invite_code", "")
             st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = check_user, check_pw_in, active_lg, inv, True
@@ -721,14 +741,15 @@ elif selected_page == "📋 My Current Picks":
             if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
                 with st.expander(f"📲 Share {active_lg} QR Code (.png), A4 Poster & Link", expanded=False):
                     render_local_invite_kit(active_lg, inv, key_suffix="member_slip")
-            if not my_rows:
-                st.info("You haven't locked in picks yet — build your card above (if hosting) and click **Go to Fight Card**!")
+            display_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").upper() == active_lg]
+            if not display_rows:
+                st.info("You haven't locked in picks for this predictor yet — build your card above (if hosting) and click **Go to Fight Card**!")
             else:
                 with st.expander("📲 Share My Fight Night Picks (WhatsApp / Copy Text)", expanded=False):
-                    share_txt = build_share_slip_text(check_user, active_lg, my_rows, fight_lookup, inv)
+                    share_txt = build_share_slip_text(check_user, active_lg, display_rows, fight_lookup, inv)
                     st.code(share_txt, language="text")
                     st.link_button("📲 Send via WhatsApp", build_whatsapp_url(share_txt))
-                for p in my_rows:
+                for p in display_rows:
                     f = fight_lookup.get(p["fight_id"])
                     if not f:
                         continue
