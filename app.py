@@ -304,11 +304,40 @@ def is_clean_name(text):
 def is_clean_text(text, max_len=40):
     return 2 <= len(text) <= max_len and not profanity.contains_profanity(text)
 
+def get_league_roster(league_name, all_leagues, all_picks):
+    lg_key = league_name.strip().upper()
+    info = all_leagues.get(lg_key, {})
+    names = {}
+    if info.get("creator_username"):
+        names[info["creator_username"].lower()] = info["creator_username"]
+    for raw_m in (info.get("members") or "").split(","):
+        m_clean = raw_m.strip()
+        if m_clean:
+            names[m_clean.lower()] = m_clean
+    for p in all_picks:
+        if (p.get("league_code") or "").upper() == lg_key:
+            names[p["username"].lower()] = p["username"]
+    return sorted(names.values(), key=lambda x: x.lower())
+
+def record_league_member(league_name, username, all_leagues):
+    if not supabase or not league_name or league_name == "GLOBAL":
+        return
+    lg_key = league_name.strip().upper()
+    info = all_leagues.get(lg_key, {})
+    existing = [x.strip() for x in (info.get("members") or "").split(",") if x.strip()]
+    if username.lower() not in [x.lower() for x in existing]:
+        existing.append(username)
+        try:
+            supabase.table("leagues").update({"members": ",".join(existing)}).eq("league_name", lg_key).execute()
+        except Exception:
+            pass
+
 def get_user_local_leagues(username, all_picks, all_leagues):
     u_low = username.strip().lower()
     created = [lg for lg, info in all_leagues.items() if (info.get("creator_username") or "").lower() == u_low]
+    member_of = [lg for lg, info in all_leagues.items() if u_low in [x.strip().lower() for x in (info.get("members") or "").split(",") if x.strip()]]
     joined = [p.get("league_code", "").upper() for p in all_picks if p["username"].lower() == u_low and (p.get("league_code") or "GLOBAL").upper() != "GLOBAL"]
-    return sorted(list(set(created + joined)))
+    return sorted(list(set(created + member_of + joined)))
 
 def build_share_slip_text(player, league, picks_list, fight_lookup, invite_code=""):
     header = f"🥊 {player}'s Fight Night Picks" + (f" ({league})" if league != "GLOBAL" else "")
@@ -407,6 +436,7 @@ if selected_page == "🥊 Make Fight Picks":
                 else:
                     if existing_rows and in_rec and supabase:
                         supabase.table("picks").update({"pin": pack_pin_and_recovery(in_pw, in_rec)}).eq("username", canonical_user).execute()
+                    record_league_member(qp_league, canonical_user, all_leagues)
                     st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_rec"] = canonical_user, in_pw, in_rec
                     st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = qp_league, invited_league_obj["invite_code"], True
                     st.rerun()
@@ -462,6 +492,7 @@ if selected_page == "🥊 Make Fight Picks":
                     else:
                         if existing_rows and in_rec and supabase:
                             supabase.table("picks").update({"pin": pack_pin_and_recovery(in_pw, in_rec)}).eq("username", canonical_user).execute()
+                        record_league_member(in_league, canonical_user, all_leagues)
                         st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_rec"] = canonical_user, in_pw, in_rec
                         st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = in_league, league_info["invite_code"], True
                         st.rerun()
@@ -473,7 +504,7 @@ if selected_page == "🥊 Make Fight Picks":
                     elif supabase:
                         new_code = generate_invite_code()
                         clean_prize = in_prize[:80] if (in_prize and is_clean_text(in_prize, max_len=80)) else ""
-                        supabase.table("leagues").insert({"league_name": in_league, "invite_code": new_code, "creator_username": canonical_user, "selected_fights": "", "prize_note": clean_prize}).execute()
+                        supabase.table("leagues").insert({"league_name": in_league, "invite_code": new_code, "creator_username": canonical_user, "selected_fights": "", "prize_note": clean_prize, "members": canonical_user}).execute()
                         if existing_rows and in_rec:
                             supabase.table("picks").update({"pin": pack_pin_and_recovery(in_pw, in_rec)}).eq("username", canonical_user).execute()
                         st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_rec"] = canonical_user, in_pw, in_rec
@@ -555,12 +586,20 @@ if selected_page == "🥊 Make Fight Picks":
         if league_code == "GLOBAL":
             bar_l.info(f"🌍 Playing: **Main Pro Fight Predictor** | Player: **{username}**")
         else:
-            bar_l.success(f"🏠 Playing Local Predictor: **{league_code}** | Player: **{username}**")
+            roster = get_league_roster(league_code, all_leagues, all_picks)
+            bar_l.success(f"🏠 Playing Local Predictor: **{league_code}** ({len(roster)} players joined) | Player: **{username}**")
         if bar_r.button("🔄 Switch Player / Join New", use_container_width=True, key="switch_pred_btn"):
             st.session_state["profile_confirmed"] = False
             st.rerun()
-        if league_code != "GLOBAL" and league_info.get("prize_note"):
-            st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
+        if league_code != "GLOBAL":
+            if league_info.get("prize_note"):
+                st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
+            roster = get_league_roster(league_code, all_leagues, all_picks)
+            picked_users = {p["username"].lower() for p in all_picks if (p.get("league_code") or "").upper() == league_code}
+            with st.expander(f"👥 League Roster — Who's In {league_code} ({len(roster)} Players)", expanded=False):
+                roster_badges = [f"**{m}** {'✅' if m.lower() in picked_users else '⏳'}" for m in roster]
+                st.markdown(" &nbsp;•&nbsp; ".join(roster_badges))
+                st.caption("✅ = Picks Locked In  |  ⏳ = Joined (Picks Pending)")
         if league_code != "GLOBAL" and invite_code:
             with st.expander(f"📲 Invite Friends to {league_code} (QR Card, A4 Poster, WhatsApp & Social)", expanded=False):
                 render_local_invite_kit(league_code, invite_code, key_suffix="picks_page", prize_note=league_info.get("prize_note", ""))
@@ -655,6 +694,7 @@ if selected_page == "🥊 Make Fight Picks":
             if rows_to_save and st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True, key="lock_in_picks_btn"):
                 if supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
+                    record_league_member(league_code, username, all_leagues)
                     st.session_state["confirm_popup"] = {"player": username, "league": league_code, "invite": invite_code, "picks": rows_to_save}
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
@@ -731,11 +771,10 @@ elif selected_page == "📋 My Current Picks":
                                 st.rerun()
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
                 st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
-                lg_players = sorted({p["username"] for p in all_picks if (p.get("league_code") or "").upper() == active_lg})
-                if lg_players:
-                    st.success(f"👥 **Players in {active_lg} ({len(lg_players)}):** " + ", ".join(f"**{u}**" for u in lg_players))
-                else:
-                    st.info(f"👥 **Players in {active_lg} (0):** Share your QR Card or WhatsApp link below to bring your first players in!")
+                roster = get_league_roster(active_lg, all_leagues, all_picks)
+                picked_u = {p["username"].lower() for p in all_picks if (p.get("league_code") or "").upper() == active_lg}
+                roster_line = " &nbsp;•&nbsp; ".join([f"**{m}** {'✅' if m.lower() in picked_u else '⏳'}" for m in roster])
+                st.success(f"👥 **Joined Players ({len(roster)}):** {roster_line}  \n*(✅ Picks Locked In • ⏳ Picks Pending)*")
                 st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster, QR Card & Social Links below:")
                 with st.form("edit_prize_note_form"):
                     pr_c1, pr_c2 = st.columns([3, 1.2])
@@ -857,48 +896,58 @@ elif selected_page == "🏆 Leaderboard":
         if default_lg == "GLOBAL":
             default_lg = qp_league if qp_league != "GLOBAL" else ""
         filter_lg = st.text_input("Enter Local Predictor Name:", value=default_lg, placeholder="e.g. REDLIONPUB").strip().upper()
-    if board_mode.startswith("🏠") and filter_lg and filter_lg in all_leagues and all_leagues[filter_lg].get("prize_note"):
-        st.info(f"🏆 **{filter_lg} Prize / Bragging Rights:** {all_leagues[filter_lg]['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
+    if board_mode.startswith("🏠") and filter_lg and filter_lg in all_leagues:
+        if all_leagues[filter_lg].get("prize_note"):
+            st.info(f"🏆 **{filter_lg} Prize / Bragging Rights:** {all_leagues[filter_lg]['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
     fight_crowd_winner_pct = {}
     for fid in fight_lookup:
         fp = [p for p in all_picks if p["fight_id"] == fid]
         if fp:
             fight_crowd_winner_pct[fid] = {w: sum(1 for x in fp if x["pick_winner"] == w) / len(fp) for w in {x["pick_winner"] for x in fp}}
     board, scoped_picks = {}, []
+    if board_mode.startswith("🏠") and filter_lg and filter_lg in all_leagues:
+        for member_name in get_league_roster(filter_lg, all_leagues, all_picks):
+            board[member_name] = {"Player": member_name, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best_streak": 0, "_upsets": 0, "_has_picks": False}
     for p in all_picks:
         p_lg = p.get("league_code", "GLOBAL").upper()
         if (board_mode.startswith("🌍") and p_lg != "GLOBAL") or (board_mode.startswith("🏠") and (not filter_lg or p_lg != filter_lg)):
             continue
         scoped_picks.append(p)
         user = p["username"]
-        if user not in board:
-            board[user] = {"Player": user, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best_streak": 0, "_upsets": 0}
+        existing_key = next((k for k in board if k.lower() == user.lower()), None)
+        if not existing_key:
+            board[user] = {"Player": user, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best_streak": 0, "_upsets": 0, "_has_picks": True}
+            existing_key = user
+        else:
+            board[existing_key]["_has_picks"] = True
         f = fight_lookup.get(p["fight_id"])
         if f and f["status"] == "FINISHED":
             if timeframe.startswith("📅") and not is_within_last_7_days(f["lock_time"]):
                 continue
             pts, is_exact = calculate_fight_points(p, f)
-            board[user]["Total Points"] += pts
+            board[existing_key]["Total Points"] += pts
             if pts > 0:
-                board[user]["_streak"] += 1
-                board[user]["_best_streak"] = max(board[user]["_best_streak"], board[user]["_streak"])
+                board[existing_key]["_streak"] += 1
+                board[existing_key]["_best_streak"] = max(board[existing_key]["_best_streak"], board[existing_key]["_streak"])
                 if fight_crowd_winner_pct.get(f["id"], {}).get(p["pick_winner"], 1.0) < 0.25:
-                    board[user]["_upsets"] += 1
+                    board[existing_key]["_upsets"] += 1
             else:
-                board[user]["_streak"] = 0
+                board[existing_key]["_streak"] = 0
             if is_exact:
-                board[user]["Exact Calls"] += 1
+                board[existing_key]["Exact Calls"] += 1
     if board:
         rows_out = []
         for u_data in board.values():
             badges = []
+            if not u_data["_has_picks"]:
+                badges.append("⏳ Picks Pending")
             if u_data["_best_streak"] >= 3:
                 badges.append(f"🔥 {u_data['_best_streak']}x Streak")
             if u_data["Exact Calls"] >= 2:
                 badges.append("🎯 Sniper")
             if u_data["_upsets"] >= 1:
                 badges.append("💎 Underdog Hunter")
-            rows_out.append({"Player": u_data["Player"], "Badges": " • ".join(badges) if badges else "—", "Exact Calls": u_data["Exact Calls"], "Total Points": u_data["Total Points"]})
+            rows_out.append({"Player": u_data["Player"], "Status / Badges": " • ".join(badges) if badges else "✅ Picks In", "Exact Calls": u_data["Exact Calls"], "Total Points": u_data["Total Points"]})
         df = pd.DataFrame(rows_out).sort_values(by=["Total Points", "Exact Calls"], ascending=False).reset_index(drop=True)
         df.insert(0, "Rank", ["👑 #1 Winner" if i == 0 and df.loc[i, "Total Points"] > 0 else f"#{i + 1}" for i in range(len(df))])
         st.dataframe(df, use_container_width=True, hide_index=True)
@@ -910,8 +959,8 @@ elif selected_page == "🏆 Leaderboard":
                 p_one = h2h1.selectbox("Corner A Player", player_names, index=0, key="h2h_p1")
                 p_two = h2h2.selectbox("Corner B Player", player_names, index=1, key="h2h_p2")
                 if p_one != p_two:
-                    p1_map = {x["fight_id"]: x for x in scoped_picks if x["username"] == p_one}
-                    p2_map = {x["fight_id"]: x for x in scoped_picks if x["username"] == p_two}
+                    p1_map = {x["fight_id"]: x for x in scoped_picks if x["username"].lower() == p_one.lower()}
+                    p2_map = {x["fight_id"]: x for x in scoped_picks if x["username"].lower() == p_two.lower()}
                     shared_ids = [fid for fid in fight_lookup if fid in p1_map and fid in p2_map]
                     if not shared_ids:
                         st.info("These two players haven't picked on the same fights yet.")
@@ -996,6 +1045,6 @@ if TIP_JAR_URL:
     st.divider()
     t_col1, t_col2 = st.columns([3, 1.2])
     t_col1.markdown("🥊 **Enjoying the Free Boxing Predictor?** Help keep the servers & live odds running every fight night!")
-    t_col2.link_button("🩹 Tip the Cutman (Keep It Free)", TIP_JAR_URL, use_container_width=True)
+    t_col2.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
