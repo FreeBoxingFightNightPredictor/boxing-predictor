@@ -8,47 +8,37 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (contact@ukboxingpredictor.co.uk)"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 ODDS_HOST = "https://" + ".".join(["api", "the-odds-api", "com"])
+TAPO_HOST = "https://" + ".".join(["www", "tapology", "com"])
 WIKI_HOST = "https://" + ".".join(["en", "wikipedia", "org"])
 
 def fetch_fighter_record(fighter_name):
     try:
-        q = urllib.parse.quote(f"{fighter_name} boxer")
-        s_url = f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=3"
-        hits = [h for h in requests.get(s_url, headers=HEADERS, timeout=8).json().get("query", {}).get("search", []) if " vs" not in h["title"].lower() and "list of" not in h["title"].lower()]
-        parts = [p.lower() for p in fighter_name.split() if len(p) > 2]
-        matched_hit = next((h for h in hits if all(p in h["title"].lower() for p in parts)), None)
-        if not matched_hit and len(parts) >= 2:
-            matched_hit = next((h for h in hits if parts[-1] in h["title"].lower() and h["title"].lower().split()[0][:2] == parts[0][:2]), None)
-        if not matched_hit:
-            print(f"[Record] No matching bio page for: {fighter_name}")
-            return "Record TBC"
-        page_title = urllib.parse.quote(matched_hit["title"])
-        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=text&format=json"
-        html = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("text", {}).get("*", "")
-        plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-        rec_m = re.search(r"Total fights\s+\d+\s+Wins\s+(\d+)\s+By knockout\s+(\d+).*?Losses\s+(\d+)(?:\s+By knockout\s+\d+)?(?:\s+Draws\s+(\d+))?", plain, re.IGNORECASE)
-        if not rec_m:
-            w_m = re.search(r"\bWins\s+(\d+)\b", plain, re.IGNORECASE)
-            l_m = re.search(r"\bLosses\s+(\d+)\b", plain, re.IGNORECASE)
-            d_m = re.search(r"\bDraws\s+(\d+)\b", plain, re.IGNORECASE)
-            ko_m = re.search(r"\bBy knockout\s+(\d+)\b", plain, re.IGNORECASE)
-            if w_m and l_m:
-                draws = d_m.group(1) if d_m else "0"
-                ko_txt = f" ({ko_m.group(1)} KOs)" if ko_m else ""
-                res = f"{w_m.group(1)}-{l_m.group(1)}-{draws}{ko_txt}"
-                print(f"[Record] {fighter_name} -> {res}")
-                return res
-        else:
-            wins, kos, losses = rec_m.group(1), rec_m.group(2), rec_m.group(3)
-            draws = rec_m.group(4) if rec_m.group(4) else "0"
-            res = f"{wins}-{losses}-{draws} ({kos} KOs)"
-            print(f"[Record] {fighter_name} -> {res}")
-            return res
-        print(f"[Record] Checked '{matched_hit['title']}', no pro record numbers.")
+        q = urllib.parse.quote(fighter_name)
+        t_url = f"{TAPO_HOST}/search?term={q}&search=Search&mainSearchFilter=fighters"
+        t_resp = requests.get(t_url, headers=HEADERS, timeout=10)
+        if t_resp.status_code == 200:
+            plain_t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t_resp.text))
+            m = re.search(rf"{re.escape(fighter_name)}.*?(\d{{1,2}}-\d{{1,2}}-\d{{1,2}})", plain_t, re.IGNORECASE)
+            if m:
+                rec = m.group(1)
+                print(f"[Record-Tapology] {fighter_name} -> {rec}")
+                return rec
     except Exception as e:
-        print(f"[Record] Error for {fighter_name}: {e}")
+        print(f"[Record-Tapology] Error for {fighter_name}: {e}")
+    try:
+        slug = urllib.parse.quote(fighter_name.replace(" ", "_"))
+        w_resp = requests.get(f"{WIKI_HOST}/api/rest_v1/page/summary/{slug}", headers=HEADERS, timeout=8)
+        if w_resp.status_code == 200:
+            wm = re.search(r"\b(\d{1,2}[–\-]\d{1,2}[–\-]\d{1,2})\b", w_resp.json().get("extract", ""))
+            if wm:
+                rec = wm.group(1).replace("–", "-")
+                print(f"[Record-Wiki] {fighter_name} -> {rec}")
+                return rec
+    except Exception:
+        pass
+    print(f"[Record] Not found for: {fighter_name}")
     return "Record TBC"
 def extract_best_uk_odds(event_obj, fighter_a, fighter_b):
     prices_a, prices_b = [], []
