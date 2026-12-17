@@ -92,7 +92,7 @@ def build_local_invite_link(league_name, invite_code):
 
 def build_whatsapp_url(message):
     params = urllib.parse.urlencode({"text": message})
-    return "https://whatsapp.com?" + params
+    return "https://" + "https://whatsapp.com?" + params
 @st.cache_data(ttl=3600, show_spinner=False)
 def generate_qr_png_bytes(target_url, box_size=12):
     qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=box_size, border=2)
@@ -553,11 +553,13 @@ if selected_page == "🥊 Make Fight Picks":
                     top_b2.markdown(f"<div style='text-align:right;'>{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
                     st.subheader(f"🔴 {f['fighter_a']}  vs  🔵 {f['fighter_b']}")
                     crowd_stats = render_crowd_sentiment(f, all_picks)
-                    with st.expander("📊 Tale of the Tape & Crowd Breakdown", expanded=False):
+                    with st.expander("📊 Tale of the Tape, Fighter Records & Bookie Odds", expanded=False):
+                        rec_a, rec_b = f.get("record_a") or "Record TBC", f.get("record_b") or "Record TBC"
+                        odd_a, odd_b = f.get("odds_a") or "Odds TBC", f.get("odds_b") or "Odds TBC"
                         t1, t2, t3 = st.columns(3)
-                        t1.metric(f"🔴 {f['fighter_a']}", f"{crowd_stats['a_pct']}% Backing")
-                        t2.metric(f"🔵 {f['fighter_b']}", f"{crowd_stats['b_pct']}% Backing")
-                        t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec")
+                        t1.metric(f"🔴 {f['fighter_a']}", rec_a, f"Odds: {odd_a} • Crowd: {crowd_stats['a_pct']}%")
+                        t2.metric(f"🔵 {f['fighter_b']}", rec_b, f"Odds: {odd_b} • Crowd: {crowd_stats['b_pct']}%")
+                        t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec", f"{crowd_stats['total']} total slips")
                         st.caption("💡 Tip: Picking an underdog (<25% crowd backing) who wins earns you the **💎 Underdog Hunter** badge on the Leaderboard!")
                     locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
                     existing = user_picks.get(f["id"], {})
