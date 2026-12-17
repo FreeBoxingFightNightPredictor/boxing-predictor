@@ -8,27 +8,30 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (https://streamlit.app)"}
+HEADERS = {"User-Agent": "UKBoxingPredictor/1.0"}
 ODDS_HOST = "https://" + ".".join(["api", "the-odds-api", "com"])
 WIKI_HOST = "https://" + ".".join(["en", "wikipedia", "org"])
 
 def fetch_fighter_record(fighter_name):
     try:
         q = urllib.parse.quote(f"{fighter_name} boxer")
-        s_url = f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=1"
-        s_res = requests.get(s_url, headers=HEADERS, timeout=6).json()
+        s_url = f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=2"
+        s_res = requests.get(s_url, headers=HEADERS, timeout=8).json()
         hits = s_res.get("query", {}).get("search", [])
         if not hits:
             return "Record TBC"
-        title = urllib.parse.quote(hits[0]["title"].replace(" ", "_"))
-        sum_url = f"{WIKI_HOST}/api/rest_v1/page/summary/{title}"
-        extract = requests.get(sum_url, headers=HEADERS, timeout=6).json().get("extract", "")
-        rec_match = re.search(r"\b(\d{1,2}\s*[–\-]\s*\d{1,2}(?:\s*[–\-]\s*\d{1,2})?)\b", extract)
-        ko_match = re.search(r"\b(\d{1,2})\s*(?:wins\s*)?(?:by\s*)?KO", extract, re.IGNORECASE)
-        if rec_match:
-            clean_rec = re.sub(r"\s*", "", rec_match.group(1)).replace("–", "-")
-            ko_txt = f" ({ko_match.group(1)} KOs)" if ko_match else ""
-            return f"{clean_rec}{ko_txt}"
+        page_title = urllib.parse.quote(hits[0]["title"])
+        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=wikitext&section=0&format=json"
+        wikitext = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("wikitext", {}).get("*", "")
+        w_m = re.search(r"\|\s*wins\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+        l_m = re.search(r"\|\s*losses\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+        d_m = re.search(r"\|\s*draws\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+        ko_m = re.search(r"\|\s*KO\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+        if w_m and l_m:
+            wins, losses = w_m.group(1), l_m.group(1)
+            draws = d_m.group(1) if d_m else "0"
+            ko_txt = f" ({ko_m.group(1)} KOs)" if ko_m else ""
+            return f"{wins}-{losses}-{draws}{ko_txt}"
     except Exception:
         pass
     return "Record TBC"
