@@ -9,8 +9,8 @@ SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (https://streamlit.app)"}
-ODDS_HOST = "https://the-odds-api.com"
-WIKI_HOST = "https://wikipedia.org"
+ODDS_HOST = "https://" + "https://the-odds-api.com"
+WIKI_HOST = "https://" + "en.wikipedia.org"
 
 def fetch_fighter_record(fighter_name):
     try:
