@@ -4,3 +4,4 @@ supabase
 requests
 better-profanity
 qrcode[pil]
+reportlab
