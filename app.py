@@ -475,18 +475,28 @@ elif selected_page == "📋 My Current Picks":
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
         stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(st.session_state.get("active_pw", ""))
+        created_leagues = [lg_name for lg_name, info in all_leagues.items() if (info.get("creator_username") or "").lower() == check_user.lower()]
         if my_rows and not check_pw(check_pw_in, stored_pw):
             st.warning(f"🔒 Enter the correct **Personal Password** for **{check_user}** to view or edit your picks (or reset it on the **Make Fight Picks** tab).")
-        elif not my_rows and not st.session_state.get("profile_confirmed"):
-            st.info(f"No picks found yet for **{check_user}**.")
+        elif not my_rows and not created_leagues and not st.session_state.get("profile_confirmed"):
+            st.info(f"No picks or local predictors found yet for **{check_user}**.")
             if st.button("🥊 Go Make Your Picks", type="primary", key="go_make_picks_btn"):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
         else:
-            active_lg = st.session_state.get("active_league") or (my_rows[0].get("league_code", "GLOBAL") if my_rows else "GLOBAL")
+            default_created = created_leagues[-1] if created_leagues else "GLOBAL"
+            active_lg = st.session_state.get("active_league") or (my_rows[0].get("league_code", default_created) if my_rows else default_created)
+            if active_lg == "GLOBAL" and created_leagues and not my_rows:
+                active_lg = default_created
+            if len(created_leagues) > 1:
+                options_lg = sorted(list(set(created_leagues + ([active_lg] if active_lg != "GLOBAL" else []))))
+                chosen_lg = st.selectbox("🏠 Switch Between Your Created Local Predictors:", options_lg, index=options_lg.index(active_lg) if active_lg in options_lg else 0, key="host_multi_lg_sel")
+                if chosen_lg != active_lg:
+                    active_lg = chosen_lg
+                    st.session_state["active_league"] = active_lg
             league_info = all_leagues.get(active_lg, {})
             inv = league_info.get("invite_code", "")
-            st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["profile_confirmed"] = check_user, check_pw_in, active_lg, True
+            st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = check_user, check_pw_in, active_lg, inv, True
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
                 st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download the QR code or share this auto-join link:")
                 render_local_invite_kit(active_lg, inv, key_suffix="just_created")
