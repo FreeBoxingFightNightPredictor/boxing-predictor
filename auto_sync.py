@@ -8,32 +8,36 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (contact@ukboxingpredictor.co.uk)"}
 ODDS_HOST = "https://" + ".".join(["api", "the-odds-api", "com"])
-TAPO_HOST = "https://" + ".".join(["www", "tapology", "com"])
+TSDB_HOST = "https://" + ".".join(["www", "thesportsdb", "com"])
 WIKI_HOST = "https://" + ".".join(["en", "wikipedia", "org"])
 
 def fetch_fighter_record(fighter_name):
     try:
         q = urllib.parse.quote(fighter_name)
-        t_url = f"{TAPO_HOST}/search?term={q}&search=Search&mainSearchFilter=fighters"
-        t_resp = requests.get(t_url, headers=HEADERS, timeout=10)
-        if t_resp.status_code == 200:
-            plain_t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t_resp.text))
-            m = re.search(rf"{re.escape(fighter_name)}.*?(\d{{1,2}}-\d{{1,2}}-\d{{1,2}})", plain_t, re.IGNORECASE)
+        players = requests.get(f"{TSDB_HOST}/api/v1/json/3/searchplayers.php?p={q}", timeout=8).json().get("player") or []
+        for pl in players:
+            if (pl.get("strSport") or "").lower() not in ["fighting", "boxing"]:
+                continue
+            m = re.search(r"\b(\d{1,2}\s*[–\-]\s*\d{1,2}(?:\s*[–\-]\s*\d{1,2})?)\b", pl.get("strDescriptionEN") or "")
             if m:
-                rec = m.group(1)
-                print(f"[Record-Tapology] {fighter_name} -> {rec}")
+                rec = re.sub(r"\s*", "", m.group(1)).replace("–", "-")
+                print(f"[Record-TSDB] {fighter_name} -> {rec}")
                 return rec
     except Exception as e:
-        print(f"[Record-Tapology] Error for {fighter_name}: {e}")
+        print(f"[Record-TSDB] Error for {fighter_name}: {e}")
     try:
-        slug = urllib.parse.quote(fighter_name.replace(" ", "_"))
-        w_resp = requests.get(f"{WIKI_HOST}/api/rest_v1/page/summary/{slug}", headers=HEADERS, timeout=8)
-        if w_resp.status_code == 200:
-            wm = re.search(r"\b(\d{1,2}[–\-]\d{1,2}[–\-]\d{1,2})\b", w_resp.json().get("extract", ""))
+        q_w = urllib.parse.quote(f"{fighter_name} boxer")
+        hits = [h for h in requests.get(f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q_w}&format=json&srlimit=2", headers=HEADERS, timeout=8).json().get("query", {}).get("search", []) if " vs" not in h["title"].lower()]
+        if hits:
+            p_title = urllib.parse.quote(hits[0]["title"])
+            html = requests.get(f"{WIKI_HOST}/w/api.php?action=parse&page={p_title}&prop=text&format=json", headers=HEADERS, timeout=8).json().get("parse", {}).get("text", {}).get("*", "")
+            plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+            wm = re.search(r"\bWins\s+(\d+)\b.*?\bLosses\s+(\d+)\b", plain, re.IGNORECASE)
             if wm:
-                rec = wm.group(1).replace("–", "-")
+                dm = re.search(r"\bDraws\s+(\d+)\b", plain, re.IGNORECASE)
+                rec = f"{wm.group(1)}-{wm.group(2)}-{dm.group(1) if dm else '0'}"
                 print(f"[Record-Wiki] {fighter_name} -> {rec}")
                 return rec
     except Exception:
