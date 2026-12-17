@@ -2,7 +2,6 @@ import os
 import re
 import urllib.parse
 import requests
-from datetime import datetime, timezone
 from supabase import create_client
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
@@ -10,17 +9,19 @@ SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (https://streamlit.app)"}
+ODDS_HOST = "https://the-odds-api.com"
+WIKI_HOST = "https://wikipedia.org"
 
 def fetch_fighter_record(fighter_name):
     try:
         q = urllib.parse.quote(f"{fighter_name} boxer")
-        s_url = f"https://wikipedia.org{q}&format=json&srlimit=1"
+        s_url = f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=1"
         s_res = requests.get(s_url, headers=HEADERS, timeout=6).json()
         hits = s_res.get("query", {}).get("search", [])
         if not hits:
             return "Record TBC"
         title = urllib.parse.quote(hits[0]["title"].replace(" ", "_"))
-        sum_url = f"https://wikipedia.org{title}"
+        sum_url = f"{WIKI_HOST}/api/rest_v1/page/summary/{title}"
         extract = requests.get(sum_url, headers=HEADERS, timeout=6).json().get("extract", "")
         rec_match = re.search(r"\b(\d{1,2}\s*[–\-]\s*\d{1,2}(?:\s*[–\-]\s*\d{1,2})?)\b", extract)
         ko_match = re.search(r"\b(\d{1,2})\s*(?:wins\s*)?(?:by\s*)?KO", extract, re.IGNORECASE)
@@ -55,12 +56,14 @@ def extract_best_uk_odds(event_obj, fighter_a, fighter_b):
 def sync_upcoming_fights():
     existing_res = supabase.table("fights").select("id,record_a,record_b").execute().data or []
     existing_map = {row["id"]: row for row in existing_res}
-    url = f"https://the-odds-api.com{ODDS_API_KEY}&regions=uk&markets=h2h&oddsFormat=decimal"
+    url = f"{ODDS_HOST}/v4/sports/boxing_boxing/odds/?apiKey={ODDS_API_KEY}&regions=uk,us&markets=h2h&oddsFormat=decimal"
     resp = requests.get(url, timeout=15)
     if resp.status_code != 200:
         print(f"Odds fetch status {resp.status_code}: {resp.text}")
         return
-    for ev in resp.json():
+    events = resp.json()
+    print(f"Fetched {len(events)} boxing events from The Odds API.")
+    for ev in events:
         fid = ev.get("id")
         fa, fb = ev.get("home_team", "").strip(), ev.get("away_team", "").strip()
         if not (fid and fa and fb):
@@ -76,7 +79,7 @@ def sync_upcoming_fights():
             supabase.table("fights").insert(payload).execute()
 
 def sync_completed_results():
-    url = f"https://the-odds-api.com{ODDS_API_KEY}&daysFrom=3"
+    url = f"{ODDS_HOST}/v4/sports/boxing_boxing/scores/?apiKey={ODDS_API_KEY}&daysFrom=3"
     resp = requests.get(url, timeout=15)
     if resp.status_code != 200:
         return
