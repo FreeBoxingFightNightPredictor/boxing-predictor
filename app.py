@@ -468,7 +468,7 @@ if selected_page == "🥊 Make Fight Picks":
                     st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_rec"] = canonical_user, in_pw, in_rec
                     st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = auto_lg, auto_inv, True
                     st.rerun()
-            with st.expander("🔑 Forgot Nickname or Password?", expanded=False):
+                       with st.expander("🔑 Forgot Nickname or Password?", expanded=False):
                 tab_find, tab_reset = st.tabs(["🔍 Find My Nickname", "🔄 Reset My Password"])
                 with tab_find:
                     search_q = st.text_input("Type part of your nickname (min 2 letters):", key="find_user_q").strip()
@@ -479,11 +479,11 @@ if selected_page == "🥊 Make Fight Picks":
                         else:
                             st.info("No matching nicknames found yet.")
                 with tab_reset:
-                    st.caption("Reset your password using either your **Recovery Word** (set at signup) OR your **Local Predictor Invite Code (`BOX-...`)**.")
+                    st.caption("Enter your exact nickname and the **Personal Recovery Word** you set when signing up.")
                     with st.form("self_reset_pw_form"):
                         r_col1, r_col2 = st.columns(2)
                         rst_user = r_col1.text_input("Your Exact Nickname").strip()
-                        rst_proof = r_col2.text_input("Recovery Word OR Invite Code (BOX-...)").strip()
+                        rst_proof = r_col2.text_input("Your Personal Recovery Word", type="password").strip()
                         r_col3, r_col4 = st.columns(2)
                         rst_new_pw = r_col3.text_input("New Personal Password (6+ chars)", type="password").strip()
                         rst_new_rec = r_col4.text_input("New Recovery Word (Optional)", placeholder="Leave blank to keep current").strip()
@@ -496,11 +496,10 @@ if selected_page == "🥊 Make Fight Picks":
                             st.error("⚠️ New Personal Password must be at least **6 characters** long.")
                         else:
                             exact_name, stored_pin = user_rows[0]["username"], user_rows[0].get("pin", "")
-                            user_league_pins = {(p.get("league_pin") or "").upper() for p in user_rows if p.get("league_pin")}
-                            created_codes = {lg["invite_code"].upper() for lg in all_leagues.values() if (lg.get("creator_username") or "").lower() == exact_name.lower()}
-                            verified = check_recovery_word(rst_proof, stored_pin) or (rst_proof.upper() in user_league_pins.union(created_codes) and rst_proof != "")
-                            if not verified:
-                                st.error("🔒 Recovery Word or Invite Code did not match this nickname. If you didn't set a Recovery Word, contact the site admin to reset it.")
+                            if not has_recovery_set(stored_pin):
+                                st.error("🔒 No Recovery Word was set on this account. Ask the site admin to reset your password, then set a Recovery Word inside **My Current Picks**.")
+                            elif not check_recovery_word(rst_proof, stored_pin):
+                                st.error("🔒 Incorrect Personal Recovery Word for this nickname.")
                             elif supabase:
                                 if rst_new_rec:
                                     updated_pin = pack_pin_and_recovery(rst_new_pw, rst_new_rec)
@@ -509,6 +508,7 @@ if selected_page == "🥊 Make Fight Picks":
                                     updated_pin = f"{hash_pw(rst_new_pw)}|{old_rec_hash}" if old_rec_hash else hash_pw(rst_new_pw)
                                 supabase.table("picks").update({"pin": updated_pin}).eq("username", exact_name).execute()
                                 st.success(f"✅ Password updated for **{exact_name}**! You can now log in above with your new password.")
+
     else:
         username = st.session_state["active_user"]
         user_pw_packed = pack_pin_and_recovery(st.session_state["active_pw"], st.session_state.get("active_rec", ""))
