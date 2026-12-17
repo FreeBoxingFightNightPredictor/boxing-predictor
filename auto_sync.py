@@ -1,56 +1,97 @@
 import os
+import re
+import urllib.parse
 import requests
+from datetime import datetime, timezone
 from supabase import create_client
 
-SUPABASE_URL = os.environ["SUPABASE_URL"].strip().rstrip("/")
-SUPABASE_KEY = os.environ["SUPABASE_KEY"].strip()
-ODDS_API_KEY = os.environ["ODDS_API_KEY"].strip()
-
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
+ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (https://streamlit.app)"}
 
-# 1. AUTO-IMPORT UPCOMING PRO FIGHTS
-events_url = "https://api." + "the-odds-api.com" + "/v4/sports/boxing_boxing/events"
-res_events = requests.get(events_url, params={"apiKey": ODDS_API_KEY}, timeout=15)
+def fetch_fighter_record(fighter_name):
+    try:
+        q = urllib.parse.quote(f"{fighter_name} boxer")
+        s_url = f"https://wikipedia.org{q}&format=json&srlimit=1"
+        s_res = requests.get(s_url, headers=HEADERS, timeout=6).json()
+        hits = s_res.get("query", {}).get("search", [])
+        if not hits:
+            return "Record TBC"
+        title = urllib.parse.quote(hits[0]["title"].replace(" ", "_"))
+        sum_url = f"https://wikipedia.org{title}"
+        extract = requests.get(sum_url, headers=HEADERS, timeout=6).json().get("extract", "")
+        rec_match = re.search(r"\b(\d{1,2}\s*[–\-]\s*\d{1,2}(?:\s*[–\-]\s*\d{1,2})?)\b", extract)
+        ko_match = re.search(r"\b(\d{1,2})\s*(?:wins\s*)?(?:by\s*)?KO", extract, re.IGNORECASE)
+        if rec_match:
+            clean_rec = re.sub(r"\s*", "", rec_match.group(1)).replace("–", "-")
+            ko_txt = f" ({ko_match.group(1)} KOs)" if ko_match else ""
+            return f"{clean_rec}{ko_txt}"
+    except Exception:
+        pass
+    return "Record TBC"
+def extract_best_uk_odds(event_obj, fighter_a, fighter_b):
+    prices_a, prices_b = [], []
+    for bm in event_obj.get("bookmakers", []):
+        for mkt in bm.get("markets", []):
+            if mkt.get("key") != "h2h":
+                continue
+            for out in mkt.get("outcomes", []):
+                name, price = out.get("name", ""), float(out.get("price", 0) or 0)
+                if price <= 1.0:
+                    continue
+                if name.lower() == fighter_a.lower():
+                    prices_a.append(price)
+                elif name.lower() == fighter_b.lower():
+                    prices_b.append(price)
+    def fmt_odds(p_list):
+        if not p_list:
+            return "Odds TBC"
+        avg_dec = sum(p_list) / len(p_list)
+        imp_pct = round((1.0 / avg_dec) * 100)
+        return f"{avg_dec:.2f} ({imp_pct}%)"
+    return fmt_odds(prices_a), fmt_odds(prices_b)
+def sync_upcoming_fights():
+    existing_res = supabase.table("fights").select("id,record_a,record_b").execute().data or []
+    existing_map = {row["id"]: row for row in existing_res}
+    url = f"https://the-odds-api.com{ODDS_API_KEY}&regions=uk&markets=h2h&oddsFormat=decimal"
+    resp = requests.get(url, timeout=15)
+    if resp.status_code != 200:
+        print(f"Odds fetch status {resp.status_code}: {resp.text}")
+        return
+    for ev in resp.json():
+        fid = ev.get("id")
+        fa, fb = ev.get("home_team", "").strip(), ev.get("away_team", "").strip()
+        if not (fid and fa and fb):
+            continue
+        odds_a, odds_b = extract_best_uk_odds(ev, fa, fb)
+        prev = existing_map.get(fid, {})
+        rec_a = prev.get("record_a") if prev.get("record_a") and prev.get("record_a") != "Record TBC" else fetch_fighter_record(fa)
+        rec_b = prev.get("record_b") if prev.get("record_b") and prev.get("record_b") != "Record TBC" else fetch_fighter_record(fb)
+        payload = {"id": fid, "event_name": ev.get("sport_title", "Pro Boxing"), "fighter_a": fa, "fighter_b": fb, "lock_time": ev.get("commence_time"), "status": "OPEN", "league_scope": "GLOBAL", "record_a": rec_a, "record_b": rec_b, "odds_a": odds_a, "odds_b": odds_b}
+        if fid in existing_map:
+            supabase.table("fights").update({"lock_time": payload["lock_time"], "record_a": rec_a, "record_b": rec_b, "odds_a": odds_a, "odds_b": odds_b}).eq("id", fid).execute()
+        else:
+            supabase.table("fights").insert(payload).execute()
 
-if res_events.status_code == 200:
-    existing = supabase.table("fights").select("id").execute().data or []
-    existing_ids = {f["id"] for f in existing}
-    added = 0
-    for ev in res_events.json():
-        if ev["id"] not in existing_ids:
-            supabase.table("fights").insert({
-                "id": ev["id"],
-                "event_name": "Pro Boxing Fight Night",
-                "fighter_a": ev["home_team"],
-                "fighter_b": ev["away_team"],
-                "lock_time": ev["commence_time"],
-                "status": "OPEN"
-            }).execute()
-            added += 1
-    print(f"Auto-imported {added} new fights.")
+def sync_completed_results():
+    url = f"https://the-odds-api.com{ODDS_API_KEY}&daysFrom=3"
+    resp = requests.get(url, timeout=15)
+    if resp.status_code != 200:
+        return
+    for ev in resp.json():
+        if not ev.get("completed"):
+            continue
+        fid = ev.get("id")
+        scores = ev.get("scores") or []
+        if len(scores) < 2:
+            continue
+        s0, s1 = int(scores[0].get("score", 0)), int(scores[1].get("score", 0))
+        winner = "Draw" if s0 == s1 else (scores[0]["name"] if s0 > s1 else scores[1]["name"])
+        supabase.table("fights").update({"status": "FINISHED", "actual_winner": winner, "actual_method": "Official Result"}).eq("id", fid).eq("status", "OPEN").execute()
 
-# 2. AUTO-GRADE FINISHED FIGHTS
-scores_url = "https://api." + "the-odds-api.com" + "/v4/sports/boxing_boxing/scores"
-res_scores = requests.get(scores_url, params={"apiKey": ODDS_API_KEY, "daysFrom": 3}, timeout=15)
-
-if res_scores.status_code == 200:
-    graded = 0
-    for ev in res_scores.json():
-        if ev.get("completed") and ev.get("scores"):
-            s1, s2 = ev["scores"][0], ev["scores"][1]
-            score1, score2 = int(s1["score"]), int(s2["score"])
-            if score1 > score2:
-                winner = s1["name"]
-            elif score2 > score1:
-                winner = s2["name"]
-            else:
-                winner = "Draw"
-
-            supabase.table("fights").update({
-                "status": "FINISHED",
-                "actual_winner": winner,
-                "actual_method": "Official Result",
-                "actual_round": None
-            }).eq("id", ev["id"]).eq("status", "OPEN").execute()
-            graded += 1
-    print(f"Auto-graded {graded} completed fights.")
+if __name__ == "__main__":
+    sync_upcoming_fights()
+    sync_completed_results()
+    print("Boxing sync complete.")
