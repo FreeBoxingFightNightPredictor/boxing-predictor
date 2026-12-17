@@ -8,32 +8,36 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-HEADERS = {"User-Agent": "UKBoxingPredictor/1.0"}
+HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (https://github.com; contact@ukboxingpredictor.co.uk)"}
 ODDS_HOST = "https://" + ".".join(["api", "the-odds-api", "com"])
 WIKI_HOST = "https://" + ".".join(["en", "wikipedia", "org"])
 
 def fetch_fighter_record(fighter_name):
     try:
         q = urllib.parse.quote(f"{fighter_name} boxer")
-        s_url = f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=2"
+        s_url = f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=3"
         s_res = requests.get(s_url, headers=HEADERS, timeout=8).json()
-        hits = s_res.get("query", {}).get("search", [])
+        hits = [h for h in s_res.get("query", {}).get("search", []) if " vs" not in h["title"].lower()]
         if not hits:
+            print(f"[Record] No bio page found for: {fighter_name}")
             return "Record TBC"
         page_title = urllib.parse.quote(hits[0]["title"])
-        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=wikitext&section=0&format=json"
-        wikitext = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("wikitext", {}).get("*", "")
-        w_m = re.search(r"\|\s*wins\s*=\s*(\d+)", wikitext, re.IGNORECASE)
-        l_m = re.search(r"\|\s*losses\s*=\s*(\d+)", wikitext, re.IGNORECASE)
-        d_m = re.search(r"\|\s*draws\s*=\s*(\d+)", wikitext, re.IGNORECASE)
-        ko_m = re.search(r"\|\s*KO\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=text&section=0&format=json"
+        html = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("text", {}).get("*", "")
+        w_m = re.search(r">Wins</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
+        l_m = re.search(r">Losses</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
+        d_m = re.search(r">Draws</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
+        ko_m = re.search(r">By knockout</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
         if w_m and l_m:
             wins, losses = w_m.group(1), l_m.group(1)
             draws = d_m.group(1) if d_m else "0"
             ko_txt = f" ({ko_m.group(1)} KOs)" if ko_m else ""
-            return f"{wins}-{losses}-{draws}{ko_txt}"
-    except Exception:
-        pass
+            res = f"{wins}-{losses}-{draws}{ko_txt}"
+            print(f"[Record] {fighter_name} -> {res}")
+            return res
+        print(f"[Record] Parsed {hits[0]['title']} for {fighter_name}, no boxing table matched.")
+    except Exception as e:
+        print(f"[Record] Error for {fighter_name}: {e}")
     return "Record TBC"
 def extract_best_uk_odds(event_obj, fighter_a, fighter_b):
     prices_a, prices_b = [], []
