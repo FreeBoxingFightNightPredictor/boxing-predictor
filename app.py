@@ -27,6 +27,8 @@ css_styles = (
     ".promo-box {background: linear-gradient(135deg, #1e1e26 0%, #2a1818 100%); border: 1px solid #d97706; border-radius: 10px; padding: 14px 18px; margin: 12px 0;}"
     ".promo-box a {color: #fbbf24; font-weight: 700; text-decoration: none;}"
     ".invite-hero {background: linear-gradient(135deg, #14261c 0%, #1e293b 100%); border: 2px solid #22c55e; border-radius: 12px; padding: 18px 22px; margin-bottom: 16px;}"
+    ".crowd-bar {display: flex; height: 10px; border-radius: 6px; overflow: hidden; margin: 6px 0 10px 0; background: #334155;}"
+    ".badge-pill {display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-bottom: 6px;}"
     "</style>"
 )
 st.markdown(css_styles, unsafe_allow_html=True)
@@ -41,9 +43,9 @@ SUPABASE_URL = get_secret("SUPABASE_URL").rstrip("/")
 SUPABASE_KEY = get_secret("SUPABASE_KEY")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.app").rstrip("/")
+TIP_JAR_URL = get_secret("TIP_JAR_URL", "")
 AFFILIATE_TITLE, AFFILIATE_TEXT, AFFILIATE_URL = get_secret("AFFILIATE_TITLE", ""), get_secret("AFFILIATE_TEXT", ""), get_secret("AFFILIATE_URL", "")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
-TIP_JAR_URL = get_secret("TIP_JAR_URL", "")
 def hash_pw(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest() if password else ""
 
@@ -171,6 +173,56 @@ def render_local_invite_kit(league_name, invite_code, key_suffix="default"):
         st.code(invite_msg, language="text")
         st.link_button("📲 Share Invite Link on WhatsApp", wa_url, type="primary", use_container_width=True)
 
+def get_countdown_badge(lock_iso, status):
+    if status == "FINISHED":
+        return "<span class='badge-pill' style='background:#1e3a8a; color:#93c5fd;'>🏁 Official Result In</span>"
+    try:
+        dt = datetime.fromisoformat(lock_iso.replace("Z", "+00:00"))
+        diff = dt - datetime.now(timezone.utc)
+        secs = int(diff.total_seconds())
+        if secs <= 0 or status != "OPEN":
+            return "<span class='badge-pill' style='background:#7f1d1d; color:#fca5a5;'>🔒 Locked • In Ring</span>"
+        mins = secs // 60
+        hrs, rem_m = divmod(mins, 60)
+        days, rem_h = divmod(hrs, 24)
+        if days > 0:
+            txt = f"🟢 Locks in {days}d {rem_h}h"
+            bg, fg = "#14532d", "#86efac"
+        elif hrs > 0:
+            txt = f"🟢 Locks in {hrs}h {rem_m}m"
+            bg, fg = "#14532d", "#86efac"
+        else:
+            txt = f"🟠 Closing Soon: {rem_m}m left!"
+            bg, fg = "#78350f", "#fde68a"
+        return f"<span class='badge-pill' style='background:{bg}; color:{fg};'>{txt}</span>"
+    except Exception:
+        return ""
+
+def render_crowd_sentiment(fight, all_picks):
+    f_picks = [p for p in all_picks if p["fight_id"] == fight["id"]]
+    total = len(f_picks)
+    if total == 0:
+        st.caption("📊 **Crowd Sentiment:** Be the first to lock in a pick on this bout!")
+        return {"a_pct": 50, "b_pct": 50, "d_pct": 0, "ko_pct": 50, "dec_pct": 50, "total": 0}
+    cnt_a = sum(1 for p in f_picks if p["pick_winner"] == fight["fighter_a"])
+    cnt_b = sum(1 for p in f_picks if p["pick_winner"] == fight["fighter_b"])
+    cnt_d = sum(1 for p in f_picks if p["pick_winner"] == "Draw")
+    pct_a = round((cnt_a / total) * 100)
+    pct_b = round((cnt_b / total) * 100)
+    pct_d = max(0, 100 - pct_a - pct_b) if cnt_d > 0 else 0
+    if pct_d == 0 and (pct_a + pct_b) != 100:
+        pct_b = 100 - pct_a
+    ko_cnt = sum(1 for p in f_picks if p.get("pick_method") == "KO/TKO")
+    dec_cnt = sum(1 for p in f_picks if p.get("pick_method") == "Decision")
+    m_tot = max(1, ko_cnt + dec_cnt)
+    ko_pct, dec_pct = round((ko_cnt / m_tot) * 100), round((dec_cnt / m_tot) * 100)
+    draw_lbl = f" • 🤝 {pct_d}% Draw" if pct_d > 0 else ""
+    st.markdown(
+        f"<small>📊 <strong>Crowd Picks ({total} slips):</strong> 🔴 {pct_a}% {fight['fighter_a']} &nbsp;|&nbsp; 🔵 {pct_b}% {fight['fighter_b']}{draw_lbl}</small>"
+        f"<div class='crowd-bar'><div style='width:{pct_a}%; background:#ef4444;'></div><div style='width:{pct_d}%; background:#94a3b8;'></div><div style='width:{pct_b}%; background:#3b82f6;'></div></div>",
+        unsafe_allow_html=True
+    )
+    return {"a_pct": pct_a, "b_pct": pct_b, "d_pct": pct_d, "ko_pct": ko_pct, "dec_pct": dec_pct, "total": total}
 def calculate_fight_points(pick, fight):
     if fight["status"] != "FINISHED" or not fight.get("actual_winner"):
         return 0, False
@@ -188,6 +240,7 @@ def calculate_fight_points(pick, fight):
         elif m_act == "Decision":
             perfect = True
     return pts, perfect
+
 def is_locked(lock_iso):
     try:
         return datetime.now(timezone.utc) >= datetime.fromisoformat(lock_iso.replace("Z", "+00:00"))
@@ -256,6 +309,8 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
         round_txt = f"Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
         st.markdown(f"🥊 **{p['pick_winner']}** {method_txt} {round_txt}")
     st.link_button("📲 Share Slip on WhatsApp", build_whatsapp_url(build_share_slip_text(player, league, picks_list, fight_lookup, invite_code)), use_container_width=True)
+    if TIP_JAR_URL:
+        st.link_button("☕ Tip the Creator (Keep It 100% Free)", TIP_JAR_URL, use_container_width=True)
     render_affiliate_banner()
     st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
     if st.button("View My Locked-In Slip", type="primary", use_container_width=True, key="modal_close_btn"):
@@ -465,12 +520,30 @@ if selected_page == "🥊 Make Fight Picks":
         else:
             user_picks = {p["fight_id"]: p for p in existing_user_rows}
             rows_to_save = []
-            st.subheader("Step 2: Pick Your Winners")
+            h_col1, h_col2 = st.columns([3, 1.3])
+            h_col1.subheader("Step 2: Pick Your Winners")
+            if h_col2.button("🎲 Randomise Open Picks", use_container_width=True, key="rnd_all_btn"):
+                for vf in visible_fights:
+                    if vf["status"] == "OPEN" and not is_locked(vf["lock_time"]):
+                        rw = random.choice([vf["fighter_a"], vf["fighter_b"]])
+                        rm = random.choice(["KO/TKO", "Decision"])
+                        st.session_state[f"w_{vf['id']}"] = rw
+                        st.session_state[f"m_{vf['id']}"] = rm
+                        st.session_state[f"r_{vf['id']}"] = random.randint(1, 12)
+                st.rerun()
             for f in visible_fights:
                 with st.container(border=True):
-                    ko_display = format_fight_times(f["lock_time"])
-                    st.caption(f"🏟️ {f['event_name']} • Ringwalk: **{ko_display}**")
+                    top_b1, top_b2 = st.columns([3, 1.2])
+                    top_b1.caption(f"🏟️ {f['event_name']} • Ringwalk: **{format_fight_times(f['lock_time'])}**")
+                    top_b2.markdown(f"<div style='text-align:right;'>{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
                     st.subheader(f"🔴 {f['fighter_a']}  vs  🔵 {f['fighter_b']}")
+                    crowd_stats = render_crowd_sentiment(f, all_picks)
+                    with st.expander("📊 Tale of the Tape & Crowd Breakdown", expanded=False):
+                        t1, t2, t3 = st.columns(3)
+                        t1.metric(f"🔴 {f['fighter_a']}", f"{crowd_stats['a_pct']}% Backing")
+                        t2.metric(f"🔵 {f['fighter_b']}", f"{crowd_stats['b_pct']}% Backing")
+                        t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec")
+                        st.caption("💡 Tip: Picking an underdog (<25% crowd backing) who wins earns you the **💎 Underdog Hunter** badge on the Leaderboard!")
                     locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
                     existing = user_picks.get(f["id"], {})
                     if locked:
@@ -684,26 +757,71 @@ elif selected_page == "🏆 Leaderboard":
         if default_lg == "GLOBAL":
             default_lg = qp_league if qp_league != "GLOBAL" else ""
         filter_lg = st.text_input("Enter Local Predictor Name:", value=default_lg, placeholder="e.g. REDLIONPUB").strip().upper()
-    board = {}
+    fight_crowd_winner_pct = {}
+    for fid in fight_lookup:
+        fp = [p for p in all_picks if p["fight_id"] == fid]
+        if fp:
+            fight_crowd_winner_pct[fid] = {w: sum(1 for x in fp if x["pick_winner"] == w) / len(fp) for w in {x["pick_winner"] for x in fp}}
+    board, scoped_picks = {}, []
     for p in all_picks:
         p_lg = p.get("league_code", "GLOBAL").upper()
         if (board_mode.startswith("🌍") and p_lg != "GLOBAL") or (board_mode.startswith("🏠") and (not filter_lg or p_lg != filter_lg)):
             continue
+        scoped_picks.append(p)
         user = p["username"]
         if user not in board:
-            board[user] = {"Player": user, "Exact Calls": 0, "Total Points": 0}
+            board[user] = {"Player": user, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best_streak": 0, "_upsets": 0}
         f = fight_lookup.get(p["fight_id"])
         if f and f["status"] == "FINISHED":
             if timeframe.startswith("📅") and not is_within_last_7_days(f["lock_time"]):
                 continue
             pts, is_exact = calculate_fight_points(p, f)
             board[user]["Total Points"] += pts
+            if pts > 0:
+                board[user]["_streak"] += 1
+                board[user]["_best_streak"] = max(board[user]["_best_streak"], board[user]["_streak"])
+                if fight_crowd_winner_pct.get(f["id"], {}).get(p["pick_winner"], 1.0) < 0.25:
+                    board[user]["_upsets"] += 1
+            else:
+                board[user]["_streak"] = 0
             if is_exact:
                 board[user]["Exact Calls"] += 1
     if board:
-        df = pd.DataFrame(list(board.values())).sort_values(by=["Total Points", "Exact Calls"], ascending=False).reset_index(drop=True)
+        rows_out = []
+        for u_data in board.values():
+            badges = []
+            if u_data["_best_streak"] >= 3:
+                badges.append(f"🔥 {u_data['_best_streak']}x Streak")
+            if u_data["Exact Calls"] >= 2:
+                badges.append("🎯 Sniper")
+            if u_data["_upsets"] >= 1:
+                badges.append("💎 Underdog Hunter")
+            rows_out.append({"Player": u_data["Player"], "Badges": " • ".join(badges) if badges else "—", "Exact Calls": u_data["Exact Calls"], "Total Points": u_data["Total Points"]})
+        df = pd.DataFrame(rows_out).sort_values(by=["Total Points", "Exact Calls"], ascending=False).reset_index(drop=True)
         df.insert(0, "Rank", ["👑 #1 Winner" if i == 0 and df.loc[i, "Total Points"] > 0 else f"#{i + 1}" for i in range(len(df))])
         st.dataframe(df, use_container_width=True, hide_index=True)
+        st.caption("Badges: 🔥 **3x Streak** (3+ winners in a row) • 🎯 **Sniper** (2+ exact round/method calls) • 💎 **Underdog Hunter** (won with <25% crowd backing)")
+        player_names = sorted(list(board.keys()))
+        if len(player_names) >= 2:
+            with st.expander("🥊 Head-to-Head Rivalry Comparison (Compare Any Two Players)", expanded=False):
+                h2h1, h2h2 = st.columns(2)
+                p_one = h2h1.selectbox("Corner A Player", player_names, index=0, key="h2h_p1")
+                p_two = h2h2.selectbox("Corner B Player", player_names, index=1, key="h2h_p2")
+                if p_one != p_two:
+                    p1_map = {x["fight_id"]: x for x in scoped_picks if x["username"] == p_one}
+                    p2_map = {x["fight_id"]: x for x in scoped_picks if x["username"] == p_two}
+                    shared_ids = [fid for fid in fight_lookup if fid in p1_map and fid in p2_map]
+                    if not shared_ids:
+                        st.info("These two players haven't picked on the same fights yet.")
+                    else:
+                        h2h_rows = []
+                        for fid in shared_ids:
+                            ft = fight_lookup[fid]
+                            pk1, pk2 = p1_map[fid], p2_map[fid]
+                            pts1, _ = calculate_fight_points(pk1, ft)
+                            pts2, _ = calculate_fight_points(pk2, ft)
+                            h2h_rows.append({"Bout": f"{ft['fighter_a']} vs {ft['fighter_b']}", p_one: f"{pk1['pick_winner']} ({pk1.get('pick_method', '')}) [{pts1} pts]", p_two: f"{pk2['pick_winner']} ({pk2.get('pick_method', '')}) [{pts2} pts]", "Match": "🤝 Agreed" if pk1["pick_winner"] == pk2["pick_winner"] else "⚔️ Rivals"})
+                        st.dataframe(pd.DataFrame(h2h_rows), use_container_width=True, hide_index=True)
     else:
         if board_mode.startswith("🏠") and not filter_lg:
             st.info("👆 Type a Local Predictor Name above to see its standings.")
