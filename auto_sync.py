@@ -14,35 +14,28 @@ WIKI_HOST = "https://" + ".".join(["en", "wikipedia", "org"])
 
 def fetch_fighter_record(fighter_name):
     try:
-        q = urllib.parse.quote(f"{fighter_name} boxer")
+        q = urllib.parse.quote(f'"{fighter_name}" boxer')
         s_url = f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q}&format=json&srlimit=3"
         s_res = requests.get(s_url, headers=HEADERS, timeout=8).json()
-        hits = [h for h in s_res.get("query", {}).get("search", []) if " vs" not in h["title"].lower()]
-        if not hits:
-            print(f"[Record] No bio page found for: {fighter_name}")
-            return "Record TBC"
-        page_title = urllib.parse.quote(hits[0]["title"])
-        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=text|wikitext&section=0&format=json"
-        parsed = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {})
-        html = parsed.get("text", {}).get("*", "")
-        wikitext = parsed.get("wikitext", {}).get("*", "")
-        w_m = re.search(r">Wins</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
-        l_m = re.search(r">Losses</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
-        d_m = re.search(r">Draws</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
-        ko_m = re.search(r">By knockout</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
-        if not (w_m and l_m):
+        hits = [h for h in s_res.get("query", {}).get("search", []) if " vs" not in h["title"].lower() and "list of" not in h["title"].lower()]
+        for hit in hits:
+            page_title = urllib.parse.quote(hit["title"])
+            p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=wikitext&section=0&format=json"
+            wikitext = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("wikitext", {}).get("*", "")
+            if "infobox boxer" not in wikitext.lower() and "| wins" not in wikitext.lower():
+                continue
             w_m = re.search(r"\|\s*wins\s*=\s*(\d+)", wikitext, re.IGNORECASE)
             l_m = re.search(r"\|\s*losses\s*=\s*(\d+)", wikitext, re.IGNORECASE)
             d_m = re.search(r"\|\s*draws\s*=\s*(\d+)", wikitext, re.IGNORECASE)
             ko_m = re.search(r"\|\s*KO\s*=\s*(\d+)", wikitext, re.IGNORECASE)
-        if w_m and l_m:
-            wins, losses = w_m.group(1), l_m.group(1)
-            draws = d_m.group(1) if d_m else "0"
-            ko_txt = f" ({ko_m.group(1)} KOs)" if ko_m else ""
-            res = f"{wins}-{losses}-{draws}{ko_txt}"
-            print(f"[Record] {fighter_name} -> {res}")
-            return res
-        print(f"[Record] Checked '{hits[0]['title']}' for {fighter_name}, no pro record table.")
+            if w_m and l_m:
+                wins, losses = w_m.group(1), l_m.group(1)
+                draws = d_m.group(1) if d_m else "0"
+                ko_txt = f" ({ko_m.group(1)} KOs)" if ko_m else ""
+                res = f"{wins}-{losses}-{draws}{ko_txt}"
+                print(f"[Record] {fighter_name} -> {res}")
+                return res
+        print(f"[Record] No pro boxer infobox for: {fighter_name}")
     except Exception as e:
         print(f"[Record] Error for {fighter_name}: {e}")
     return "Record TBC"
