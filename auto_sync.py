@@ -8,7 +8,7 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (https://github.com; contact@ukboxingpredictor.co.uk)"}
+HEADERS = {"User-Agent": "UKBoxingPredictor/1.0 (contact@ukboxingpredictor.co.uk)"}
 ODDS_HOST = "https://" + ".".join(["api", "the-odds-api", "com"])
 WIKI_HOST = "https://" + ".".join(["en", "wikipedia", "org"])
 
@@ -22,12 +22,19 @@ def fetch_fighter_record(fighter_name):
             print(f"[Record] No bio page found for: {fighter_name}")
             return "Record TBC"
         page_title = urllib.parse.quote(hits[0]["title"])
-        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=text&section=0&format=json"
-        html = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("text", {}).get("*", "")
-        w_m = re.search(r">Wins</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
-        l_m = re.search(r">Losses</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
-        d_m = re.search(r">Draws</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
-        ko_m = re.search(r">By knockout</th>\s*<td[^>]*>(\d+)", html, re.IGNORECASE)
+        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=text|wikitext&section=0&format=json"
+        parsed = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {})
+        html = parsed.get("text", {}).get("*", "")
+        wikitext = parsed.get("wikitext", {}).get("*", "")
+        w_m = re.search(r">Wins</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
+        l_m = re.search(r">Losses</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
+        d_m = re.search(r">Draws</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
+        ko_m = re.search(r">By knockout</th>\s*<td[^>]*>(?:<[^>]+>|\s)*(\d+)", html, re.IGNORECASE)
+        if not (w_m and l_m):
+            w_m = re.search(r"\|\s*wins\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+            l_m = re.search(r"\|\s*losses\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+            d_m = re.search(r"\|\s*draws\s*=\s*(\d+)", wikitext, re.IGNORECASE)
+            ko_m = re.search(r"\|\s*KO\s*=\s*(\d+)", wikitext, re.IGNORECASE)
         if w_m and l_m:
             wins, losses = w_m.group(1), l_m.group(1)
             draws = d_m.group(1) if d_m else "0"
@@ -35,7 +42,7 @@ def fetch_fighter_record(fighter_name):
             res = f"{wins}-{losses}-{draws}{ko_txt}"
             print(f"[Record] {fighter_name} -> {res}")
             return res
-        print(f"[Record] Parsed {hits[0]['title']} for {fighter_name}, no boxing table matched.")
+        print(f"[Record] Checked '{hits[0]['title']}' for {fighter_name}, no pro record table.")
     except Exception as e:
         print(f"[Record] Error for {fighter_name}: {e}")
     return "Record TBC"
