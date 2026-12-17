@@ -20,35 +20,33 @@ def fetch_fighter_record(fighter_name):
         parts = [p.lower() for p in fighter_name.split() if len(p) > 2]
         matched_hit = next((h for h in hits if all(p in h["title"].lower() for p in parts)), None)
         if not matched_hit and len(parts) >= 2:
-            matched_hit = next((h for h in hits if parts[-1] in h["title"].lower() and h["title"].lower().split()[0][:3] == parts[0][:3]), None)
+            matched_hit = next((h for h in hits if parts[-1] in h["title"].lower() and h["title"].lower().split()[0][:2] == parts[0][:2]), None)
         if not matched_hit:
             print(f"[Record] No matching bio page for: {fighter_name}")
             return "Record TBC"
         page_title = urllib.parse.quote(matched_hit["title"])
-        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=wikitext&format=json"
-        wikitext = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("wikitext", {}).get("*", "")
-        brs = re.search(r"\{\{\s*BoxingRecordSummary\s*\|([^}]+)\}\}", wikitext, re.IGNORECASE)
-        if brs:
-            vals = [v.strip() for v in brs.group(1).split("|") if "=" not in v and v.strip().isdigit()]
-            if len(vals) >= 2:
-                w_num, l_num = vals[0], vals[1]
-                d_num = vals[2] if len(vals) >= 3 else "0"
-                ko_txt = f" ({vals[3]} KOs)" if len(vals) >= 4 and int(vals[3]) > 0 else ""
-                res = f"{w_num}-{l_num}-{d_num}{ko_txt}"
+        p_url = f"{WIKI_HOST}/w/api.php?action=parse&page={page_title}&prop=text&format=json"
+        html = requests.get(p_url, headers=HEADERS, timeout=8).json().get("parse", {}).get("text", {}).get("*", "")
+        plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+        rec_m = re.search(r"Total fights\s+\d+\s+Wins\s+(\d+)\s+By knockout\s+(\d+).*?Losses\s+(\d+)(?:\s+By knockout\s+\d+)?(?:\s+Draws\s+(\d+))?", plain, re.IGNORECASE)
+        if not rec_m:
+            w_m = re.search(r"\bWins\s+(\d+)\b", plain, re.IGNORECASE)
+            l_m = re.search(r"\bLosses\s+(\d+)\b", plain, re.IGNORECASE)
+            d_m = re.search(r"\bDraws\s+(\d+)\b", plain, re.IGNORECASE)
+            ko_m = re.search(r"\bBy knockout\s+(\d+)\b", plain, re.IGNORECASE)
+            if w_m and l_m:
+                draws = d_m.group(1) if d_m else "0"
+                ko_txt = f" ({ko_m.group(1)} KOs)" if ko_m else ""
+                res = f"{w_m.group(1)}-{l_m.group(1)}-{draws}{ko_txt}"
                 print(f"[Record] {fighter_name} -> {res}")
                 return res
-        w_m = re.search(r"\|\s*(?:wins|box_win)\s*=\s*(?:<!--.*?-->|\s)*(\d+)", wikitext, re.IGNORECASE | re.DOTALL)
-        l_m = re.search(r"\|\s*(?:losses|box_loss)\s*=\s*(?:<!--.*?-->|\s)*(\d+)", wikitext, re.IGNORECASE | re.DOTALL)
-        d_m = re.search(r"\|\s*(?:draws|box_draw)\s*=\s*(?:<!--.*?-->|\s)*(\d+)", wikitext, re.IGNORECASE | re.DOTALL)
-        ko_m = re.search(r"\|\s*(?:KO|ko)\s*=\s*(?:<!--.*?-->|\s)*(\d+)", wikitext, re.IGNORECASE | re.DOTALL)
-        if w_m and l_m:
-            wins, losses = w_m.group(1), l_m.group(1)
-            draws = d_m.group(1) if d_m else "0"
-            ko_txt = f" ({ko_m.group(1)} KOs)" if ko_m else ""
-            res = f"{wins}-{losses}-{draws}{ko_txt}"
+        else:
+            wins, kos, losses = rec_m.group(1), rec_m.group(2), rec_m.group(3)
+            draws = rec_m.group(4) if rec_m.group(4) else "0"
+            res = f"{wins}-{losses}-{draws} ({kos} KOs)"
             print(f"[Record] {fighter_name} -> {res}")
             return res
-        print(f"[Record] Checked '{matched_hit['title']}', no pro record template.")
+        print(f"[Record] Checked '{matched_hit['title']}', no pro record numbers.")
     except Exception as e:
         print(f"[Record] Error for {fighter_name}: {e}")
     return "Record TBC"
