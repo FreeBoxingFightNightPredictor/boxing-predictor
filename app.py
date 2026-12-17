@@ -9,7 +9,6 @@ import qrcode
 import requests
 import streamlit as st
 import pandas as pd
-from fractions import Fraction
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw
@@ -258,6 +257,32 @@ def render_crowd_sentiment(fight, all_picks):
         unsafe_allow_html=True
     )
     return {"a_pct": pct_a, "b_pct": pct_b, "d_pct": pct_d, "ko_pct": ko_pct, "dec_pct": dec_pct, "total": total}
+UK_STD_FRACTIONS = [
+    (1, 20), (1, 16), (1, 14), (1, 12), (1, 10), (1, 9), (1, 8), (1, 7), (1, 6), (1, 5),
+    (2, 9), (1, 4), (2, 7), (3, 10), (1, 3), (4, 11), (2, 5), (4, 9), (1, 2), (8, 15),
+    (4, 7), (8, 13), (4, 6), (8, 11), (4, 5), (5, 6), (10, 11), (1, 1), (11, 10), (6, 5),
+    (5, 4), (11, 8), (6, 4), (13, 8), (7, 4), (15, 8), (2, 1), (9, 4), (5, 2), (11, 4),
+    (3, 1), (10, 3), (7, 2), (4, 1), (9, 2), (5, 1), (11, 2), (6, 1), (13, 2), (7, 1),
+    (15, 2), (8, 1), (17, 2), (9, 1), (10, 1), (11, 1), (12, 1), (14, 1), (16, 1), (18, 1),
+    (20, 1), (22, 1), (25, 1), (28, 1), (33, 1), (40, 1), (50, 1), (66, 1), (80, 1), (100, 1)
+]
+
+def format_uk_dual_odds(odds_str):
+    clean = (odds_str or "").replace("Odds TBC", "").strip()
+    if not clean:
+        return "—"
+    try:
+        dec_val = float(clean.split()[0])
+        if dec_val <= 1.01:
+            return clean
+        pct_part = f" ({clean.split('(')[1]}" if "(" in clean else ""
+        target = dec_val - 1.0
+        num, den = min(UK_STD_FRACTIONS, key=lambda pair: abs((pair[0] / pair[1]) - target))
+        frac_txt = "Evs" if (num == 1 and den == 1) else f"{num}/{den}"
+        return f"{frac_txt} • {dec_val:.2f}{pct_part}"
+    except Exception:
+        return clean
+
 def calculate_fight_points(pick, fight):
     if fight["status"] != "FINISHED" or not fight.get("actual_winner"):
         return 0, False
@@ -304,24 +329,6 @@ def is_clean_name(text):
 
 def is_clean_text(text, max_len=40):
     return 2 <= len(text) <= max_len and not profanity.contains_profanity(text)
-
-def format_uk_dual_odds(odds_str):
-    clean = (odds_str or "").replace("Odds TBC", "").strip()
-    if not clean:
-        return "—"
-    try:
-        dec_val = float(clean.split()[0])
-        if dec_val <= 1.01:
-            return clean
-        pct_part = f" ({clean.split('(')[1]}" if "(" in clean else ""
-        if abs(dec_val - 2.0) < 0.03:
-            frac_txt = "Evs"
-        else:
-            frac = Fraction(dec_val - 1.0).limit_denominator(20)
-            frac_txt = f"{frac.numerator}/{frac.denominator}"
-        return f"{frac_txt} • {dec_val:.2f}{pct_part}"
-    except Exception:
-        return clean
 
 def get_league_roster(league_name, all_leagues, all_picks):
     lg_key = league_name.strip().upper()
