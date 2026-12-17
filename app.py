@@ -92,7 +92,7 @@ def build_local_invite_link(league_name, invite_code):
 
 def build_whatsapp_url(message):
     params = urllib.parse.urlencode({"text": message})
-    return "https://" + "https://whatsapp.com?" + params
+    return "https://" + ".".join(["api", "whatsapp", "com"]) + "/send?" + params
 @st.cache_data(ttl=3600, show_spinner=False)
 def generate_qr_png_bytes(target_url, box_size=12):
     qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=box_size, border=2)
@@ -560,6 +560,9 @@ if selected_page == "🥊 Make Fight Picks":
                         t1.metric(f"🔴 {f['fighter_a']}", rec_a, f"Odds: {odd_a} • Crowd: {crowd_stats['a_pct']}%")
                         t2.metric(f"🔵 {f['fighter_b']}", rec_b, f"Odds: {odd_b} • Crowd: {crowd_stats['b_pct']}%")
                         t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec", f"{crowd_stats['total']} total slips")
+                        q_fa, q_fb = urllib.parse.quote(f"{f['fighter_a']} boxrec"), urllib.parse.quote(f"{f['fighter_b']} boxrec")
+                        g_host = "https://" + ".".join(["www", "google", "com"])
+                        st.markdown(f"🔎 **Full Bout History:** [🔴 {f['fighter_a']} (BoxRec)]({g_host}/search?q={q_fa}) &nbsp;•&nbsp; [🔵 {f['fighter_b']} (BoxRec)]({g_host}/search?q={q_fb})")
                         st.caption("💡 Tip: Picking an underdog (<25% crowd backing) who wins earns you the **💎 Underdog Hunter** badge on the Leaderboard!")
                     locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
                     existing = user_picks.get(f["id"], {})
@@ -870,6 +873,15 @@ elif selected_page == "🔐 Promoter Admin":
                 act_w, act_m, act_r = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w), st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"]), st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
                 if st.button("Save Official Result & Bonus Points", type="primary", key="adm_save_res_btn"):
                     supabase.table("fights").update({"status": "FINISHED", "actual_winner": act_w, "actual_method": act_m, "actual_round": act_r if act_m == "KO/TKO" else None}).eq("id", target_f["id"]).execute(); st.success("Updated!"); st.rerun()
+        with st.expander("📋 1B. Edit Fighter Records / Odds Manually", expanded=False):
+            if all_fights:
+                rec_lbl = st.selectbox("Select Fight to Update Records", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_rec_sel")
+                rec_f = next(f for f in all_fights if f["id"].startswith(rec_lbl.split("(")[-1].replace(")", "")))
+                rc1, rc2 = st.columns(2)
+                new_ra = rc1.text_input(f"🔴 {rec_f['fighter_a']} Record", value=rec_f.get("record_a") or "", placeholder="e.g. 2-0-0 (1 KO)")
+                new_rb = rc2.text_input(f"🔵 {rec_f['fighter_b']} Record", value=rec_f.get("record_b") or "", placeholder="e.g. 5-1-0 (2 KOs)")
+                if st.button("Save Fighter Records", key="adm_save_rec_btn"):
+                    supabase.table("fights").update({"record_a": new_ra.strip(), "record_b": new_rb.strip()}).eq("id", rec_f["id"]).execute(); st.success("Records updated!"); st.rerun()
         with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=True):
             if all_fights:
                 st.dataframe(pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "league_scope", "status", "lock_time", "actual_winner", "actual_method", "actual_round"]], use_container_width=True, hide_index=True)
@@ -908,6 +920,6 @@ if TIP_JAR_URL:
     st.divider()
     t_col1, t_col2 = st.columns([3, 1.2])
     t_col1.markdown("🥊 **Enjoying the Free Boxing Predictor?** Help keep the servers & live odds running every fight night!")
-    t_col2.link_button("Tip/Donate", TIP_JAR_URL, use_container_width=True)
+    t_col2.link_button("☕ Buy Me a Fight Night Coffee", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
