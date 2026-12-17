@@ -922,6 +922,6 @@ if TIP_JAR_URL:
     st.divider()
     t_col1, t_col2 = st.columns([3, 1.2])
     t_col1.markdown("🥊 **Enjoying the Free Boxing Predictor?** Help keep the servers & live odds running every fight night!")
-    t_col2.link_button("🥊 Support the Promoter", TIP_JAR_URL, use_container_width=True)
+    t_col2.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
