@@ -9,6 +9,7 @@ import qrcode
 import requests
 import streamlit as st
 import pandas as pd
+from fractions import Fraction
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw
@@ -303,6 +304,24 @@ def is_clean_name(text):
 
 def is_clean_text(text, max_len=40):
     return 2 <= len(text) <= max_len and not profanity.contains_profanity(text)
+
+def format_uk_dual_odds(odds_str):
+    clean = (odds_str or "").replace("Odds TBC", "").strip()
+    if not clean:
+        return "—"
+    try:
+        dec_val = float(clean.split()[0])
+        if dec_val <= 1.01:
+            return clean
+        pct_part = f" ({clean.split('(')[1]}" if "(" in clean else ""
+        if abs(dec_val - 2.0) < 0.03:
+            frac_txt = "Evs"
+        else:
+            frac = Fraction(dec_val - 1.0).limit_denominator(20)
+            frac_txt = f"{frac.numerator}/{frac.denominator}"
+        return f"{frac_txt} • {dec_val:.2f}{pct_part}"
+    except Exception:
+        return clean
 
 def get_league_roster(league_name, all_leagues, all_picks):
     lg_key = league_name.strip().upper()
@@ -645,8 +664,8 @@ if selected_page == "🥊 Make Fight Picks":
                     with st.expander("📊 Tale of the Tape, Bookie Odds & Bout History", expanded=False):
                         rec_a = (f.get("record_a") or "").replace("Record TBC", "").strip()
                         rec_b = (f.get("record_b") or "").replace("Record TBC", "").strip()
-                        odd_a = (f.get("odds_a") or "").replace("Odds TBC", "").strip() or "—"
-                        odd_b = (f.get("odds_b") or "").replace("Odds TBC", "").strip() or "—"
+                        odd_a = format_uk_dual_odds(f.get("odds_a"))
+                        odd_b = format_uk_dual_odds(f.get("odds_b"))
                         t1, t2, t3 = st.columns(3)
                         t1.metric(f"🔴 {f['fighter_a']}", odd_a, f"Record: {rec_a}" if rec_a else f"Crowd Backing: {crowd_stats['a_pct']}%")
                         t2.metric(f"🔵 {f['fighter_b']}", odd_b, f"Record: {rec_b}" if rec_b else f"Crowd Backing: {crowd_stats['b_pct']}%")
