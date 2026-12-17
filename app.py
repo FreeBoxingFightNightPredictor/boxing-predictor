@@ -214,7 +214,7 @@ def render_crowd_sentiment(fight, all_picks):
     ko_pct, dec_pct = round((ko_cnt / m_tot) * 100), round((dec_cnt / m_tot) * 100)
     draw_lbl = f" • 🤝 {pct_d}% Draw" if pct_d > 0 else ""
     st.markdown(
-        f"<small>📊 <strong>Crowd Picks ({total} slips):</strong> 🔴 {pct_a}% {fight['fighter_a']} &nbsp;|&nbsp; 🔵 {pct_b}% {fight['fighter_b']}{draw_lbl}</small>"
+        f"<small>📊 <strong>Crowd Picks ({total} picks):</strong> 🔴 {pct_a}% {fight['fighter_a']} &nbsp;|&nbsp; 🔵 {pct_b}% {fight['fighter_b']}{draw_lbl}</small>"
         f"<div class='crowd-bar'><div style='width:{pct_a}%; background:#ef4444;'></div><div style='width:{pct_d}%; background:#94a3b8;'></div><div style='width:{pct_b}%; background:#3b82f6;'></div></div>",
         unsafe_allow_html=True
     )
@@ -312,7 +312,7 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
         st.markdown(f"🥊 **{p['pick_winner']}** {method_txt} {round_txt}")
     st.link_button("📲 Share Slip on WhatsApp", build_whatsapp_url(build_share_slip_text(player, league, picks_list, fight_lookup, invite_code)), use_container_width=True)
     if TIP_JAR_URL:
-        st.link_button("☕ Tip the Creator (Keep It 100% Free)", TIP_JAR_URL, use_container_width=True)
+        st.link_button("🍺 Buy a Ringside Pint (Keep It 100% Free)", TIP_JAR_URL, use_container_width=True)
     render_affiliate_banner()
     st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
     if st.button("View My Locked-In Slip", type="primary", use_container_width=True, key="modal_close_btn"):
@@ -384,7 +384,7 @@ if selected_page == "🥊 Make Fight Picks":
                 in_user = p_col1.text_input("Your Player Nickname", value=st.session_state.get("active_user", ""), placeholder="e.g. RingKing99").strip()
                 in_pw = p_col2.text_input("Personal Password (6+ chars)", value=st.session_state.get("active_pw", ""), type="password", placeholder="Protects your nickname").strip()
                 in_rec = p_col3.text_input("Recovery Word (Optional)", value=st.session_state.get("active_rec", ""), placeholder="e.g. favourite boxer / pet").strip()
-                in_league, in_invite = "GLOBAL", ""
+                in_league, in_invite, in_prize = "GLOBAL", "", ""
                 if mode.startswith("🏠"):
                     st.markdown("#### Local Predictor Details")
                     l_col1, l_col2 = st.columns(2)
@@ -392,7 +392,9 @@ if selected_page == "🥊 Make Fight Picks":
                     in_invite = l_col2.text_input("Unique Invite Password (Given by Creator)", value=qp_code, placeholder="e.g. BOX-A1B2C3").strip().upper()
                 elif mode.startswith("➕"):
                     st.markdown("#### Name Your New Local Predictor")
-                    in_league = st.text_input("Choose a Unique Name for Your Local Predictor", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
+                    c_col1, c_col2 = st.columns(2)
+                    in_league = c_col1.text_input("Unique Local Predictor Name", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
+                    in_prize = c_col2.text_input("🏆 Offline Prize / Bragging Rights (Optional)", placeholder="e.g. £20 Bar Tab • Handled offline by host").strip()
                     st.caption("💡 Next, you'll get a QR Code + Printable A4 Poster + Direct Link to share!")
                 submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
             if submitted:
@@ -424,7 +426,8 @@ if selected_page == "🥊 Make Fight Picks":
                         st.error(f"⚠️ The name **{in_league}** is already taken! Choose another name, or select **Join a Local Predictor** above.")
                     elif supabase:
                         new_code = generate_invite_code()
-                        supabase.table("leagues").insert({"league_name": in_league, "invite_code": new_code, "creator_username": canonical_user, "selected_fights": ""}).execute()
+                        clean_prize = in_prize[:80] if (in_prize and is_clean_text(in_prize, max_len=80)) else ""
+                        supabase.table("leagues").insert({"league_name": in_league, "invite_code": new_code, "creator_username": canonical_user, "selected_fights": "", "prize_note": clean_prize}).execute()
                         if existing_rows and in_rec:
                             supabase.table("picks").update({"pin": pack_pin_and_recovery(in_pw, in_rec)}).eq("username", canonical_user).execute()
                         st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_rec"] = canonical_user, in_pw, in_rec
@@ -511,6 +514,8 @@ if selected_page == "🥊 Make Fight Picks":
         if bar_r.button("🔄 Switch Player / Join New", use_container_width=True, key="switch_pred_btn"):
             st.session_state["profile_confirmed"] = False
             st.rerun()
+        if league_code != "GLOBAL" and league_info.get("prize_note"):
+            st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
         if league_code != "GLOBAL" and invite_code:
             with st.expander(f"📲 Invite Friends to {league_code} (QR Code, Printable A4 Poster & Link)", expanded=False):
                 render_local_invite_kit(league_code, invite_code, key_suffix="picks_page")
@@ -561,7 +566,7 @@ if selected_page == "🥊 Make Fight Picks":
                         t1, t2, t3 = st.columns(3)
                         t1.metric(f"🔴 {f['fighter_a']}", odd_a, f"Record: {rec_a}" if rec_a else f"Crowd Backing: {crowd_stats['a_pct']}%")
                         t2.metric(f"🔵 {f['fighter_b']}", odd_b, f"Record: {rec_b}" if rec_b else f"Crowd Backing: {crowd_stats['b_pct']}%")
-                        t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec", f"{crowd_stats['total']} total slips")
+                        t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec", f"{crowd_stats['total']} total picks")
                         q_fa, q_fb = urllib.parse.quote(f"{f['fighter_a']} boxrec"), urllib.parse.quote(f"{f['fighter_b']} boxrec")
                         g_host = "https://" + ".".join(["www", "google", "com"])
                         st.markdown(f"🔎 **Full Bout History:** [🔴 {f['fighter_a']} (BoxRec)]({g_host}/search?q={q_fa}) &nbsp;•&nbsp; [🔵 {f['fighter_b']} (BoxRec)]({g_host}/search?q={q_fb})")
@@ -682,6 +687,15 @@ elif selected_page == "📋 My Current Picks":
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
                 st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
                 st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster & QR Code below:")
+                with st.form("edit_prize_note_form"):
+                    pr_c1, pr_c2 = st.columns([3, 1.2])
+                    new_prize_txt = pr_c1.text_input("🏆 Offline Prize / Bragging Rights Note (Optional)", value=league_info.get("prize_note") or "", placeholder="e.g. Winner gets a free pint • Handled offline by host").strip()
+                    pr_c2.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+                    if pr_c2.form_submit_button("Save Prize Note", use_container_width=True):
+                        safe_p = new_prize_txt[:80] if (new_prize_txt and is_clean_text(new_prize_txt, max_len=80)) else ""
+                        supabase.table("leagues").update({"prize_note": safe_p}).eq("league_name", active_lg).execute()
+                        st.success("Prize note updated!")
+                        st.rerun()
                 with st.expander(f"📲 QR Code (.png), Printable A4 Poster (.pdf) & Auto-Join Link for {active_lg}", expanded=True):
                     render_local_invite_kit(active_lg, inv, key_suffix="host_tools")
                 build_choice = st.radio("How do you want to build your fight card?", ["🌍 Choose from Upcoming Pro Fights (Auto-Graded)", "✍️ Create Your Own Custom / Local Bouts"], horizontal=True)
@@ -745,6 +759,8 @@ elif selected_page == "📋 My Current Picks":
             if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True, key="edit_picks_nav_btn"):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
+            if active_lg != "GLOBAL" and league_info.get("prize_note"):
+                st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
             if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
                 with st.expander(f"📲 Share {active_lg} QR Code (.png), A4 Poster & Link", expanded=False):
                     render_local_invite_kit(active_lg, inv, key_suffix="member_slip")
@@ -785,6 +801,8 @@ elif selected_page == "🏆 Leaderboard":
         if default_lg == "GLOBAL":
             default_lg = qp_league if qp_league != "GLOBAL" else ""
         filter_lg = st.text_input("Enter Local Predictor Name:", value=default_lg, placeholder="e.g. REDLIONPUB").strip().upper()
+    if board_mode.startswith("🏠") and filter_lg and filter_lg in all_leagues and all_leagues[filter_lg].get("prize_note"):
+        st.info(f"🏆 **{filter_lg} Prize / Bragging Rights:** {all_leagues[filter_lg]['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
     fight_crowd_winner_pct = {}
     for fid in fight_lookup:
         fp = [p for p in all_picks if p["fight_id"] == fid]
