@@ -94,6 +94,15 @@ def build_local_invite_link(league_name, invite_code):
 def build_whatsapp_url(message):
     params = urllib.parse.urlencode({"text": message})
     return "https://" + ".".join(["api", "whatsapp", "com"]) + "/send?" + params
+
+def build_social_urls(message, target_url):
+    q_txt = urllib.parse.urlencode({"text": message})
+    q_fb = urllib.parse.urlencode({"u": target_url, "quote": message})
+    q_tg = urllib.parse.urlencode({"url": target_url, "text": message})
+    x_url = "https://" + ".".join(["twitter", "com"]) + "/intent/tweet?" + q_txt
+    fb_url = "https://" + ".".join(["www", "facebook", "com"]) + "/sharer/sharer.php?" + q_fb
+    tg_url = "https://" + ".".join(["t", "me"]) + "/share/url?" + q_tg
+    return x_url, fb_url, tg_url
 @st.cache_data(ttl=3600, show_spinner=False)
 def generate_qr_png_bytes(target_url, box_size=12, league_name="", prize_note=""):
     qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=box_size, border=2)
@@ -184,6 +193,7 @@ def render_local_invite_kit(league_name, invite_code, key_suffix="default", priz
     prize_line = f"\n🏆 Prize / Bragging Rights: {prize_note} (handled offline by host)" if prize_note else ""
     invite_msg = f"🥊 You're invited to my Boxing Fight Night Predictor: {league_name}!{prize_line}\n👉 Tap the link to create your nickname & pick your winners (100% Free):\n{invite_url}"
     wa_url = build_whatsapp_url(invite_msg)
+    x_url, fb_url, tg_url = build_social_urls(invite_msg, invite_url)
     q_col1, q_col2 = st.columns([1, 2.2])
     with q_col1:
         st.image(png_bytes, caption=f"Scan to join {league_name}", width=220)
@@ -192,9 +202,14 @@ def render_local_invite_kit(league_name, invite_code, key_suffix="default", priz
     with q_col2:
         st.markdown(f"**One-Tap Direct Invite Link** (auto-connects to `{league_name}`):")
         st.code(invite_url, language="text")
-        st.markdown("**Ready-to-Send Group Invite Message:**")
+        st.markdown("**Ready-to-Send Group & Social Invite Message:**")
         st.code(invite_msg, language="text")
-        st.link_button("📲 Share Invite Link on WhatsApp", wa_url, type="primary", use_container_width=True)
+        s1, s2 = st.columns(2)
+        s1.link_button("📲 WhatsApp", wa_url, type="primary", use_container_width=True)
+        s2.link_button("𝕏 Post on X / Twitter", x_url, use_container_width=True)
+        s3, s4 = st.columns(2)
+        s3.link_button("📘 Share on Facebook", fb_url, use_container_width=True)
+        s4.link_button("✈️ Share on Telegram", tg_url, use_container_width=True)
 
 def get_countdown_badge(lock_iso, status):
     if status == "FINISHED":
@@ -333,7 +348,13 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
         method_txt = f"({p['pick_method']})" if p["pick_method"] != "Draw" else ""
         round_txt = f"Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
         st.markdown(f"🥊 **{p['pick_winner']}** {method_txt} {round_txt}")
-    st.link_button("📲 Share Slip on WhatsApp", build_whatsapp_url(build_share_slip_text(player, league, picks_list, fight_lookup, invite_code)), use_container_width=True)
+    slip_txt = build_share_slip_text(player, league, picks_list, fight_lookup, invite_code)
+    slip_link = build_local_invite_link(league, invite_code) if (league != "GLOBAL" and invite_code) else APP_SHARE_URL
+    mx_url, mfb_url, _ = build_social_urls(slip_txt, slip_link)
+    ms1, ms2, ms3 = st.columns(3)
+    ms1.link_button("📲 WhatsApp", build_whatsapp_url(slip_txt), use_container_width=True)
+    ms2.link_button("𝕏 Post", mx_url, use_container_width=True)
+    ms3.link_button("📘 Facebook", mfb_url, use_container_width=True)
     if TIP_JAR_URL:
         st.link_button("🍺 Buy a Ringside Pint (Keep It 100% Free)", TIP_JAR_URL, use_container_width=True)
     render_affiliate_banner()
@@ -420,7 +441,7 @@ if selected_page == "🥊 Make Fight Picks":
                     c_col1, c_col2 = st.columns(2)
                     in_league = c_col1.text_input("Unique Local Predictor Name", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
                     in_prize = c_col2.text_input("🏆 Offline Prize / Bragging Rights (Optional)", placeholder="e.g. £20 Bar Tab • Handled offline by host").strip()
-                    st.caption("💡 Next, you'll get a QR Card (.png) + Printable A4 Poster (.pdf) + Direct Link with your prize banner!")
+                    st.caption("💡 Next, you'll get a QR Card (.png) + Printable A4 Poster (.pdf) + Social & WhatsApp Links!")
                 submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
             if submitted:
                 existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
@@ -541,7 +562,7 @@ if selected_page == "🥊 Make Fight Picks":
         if league_code != "GLOBAL" and league_info.get("prize_note"):
             st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
         if league_code != "GLOBAL" and invite_code:
-            with st.expander(f"📲 Invite Friends to {league_code} (QR Card, Printable A4 Poster & Link)", expanded=False):
+            with st.expander(f"📲 Invite Friends to {league_code} (QR Card, A4 Poster, WhatsApp & Social)", expanded=False):
                 render_local_invite_kit(league_code, invite_code, key_suffix="picks_page", prize_note=league_info.get("prize_note", ""))
         if league_code == "GLOBAL":
             pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
@@ -691,7 +712,7 @@ elif selected_page == "📋 My Current Picks":
             inv = league_info.get("invite_code", "")
             st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = check_user, check_pw_in, active_lg, inv, True
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
-                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download your Printable A4 Poster, QR Card, or share this link:")
+                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download your Printable A4 Poster, QR Card, or share on WhatsApp & Social:")
                 render_local_invite_kit(active_lg, inv, key_suffix="just_created", prize_note=league_info.get("prize_note", ""))
                 st.divider()
             if my_rows and supabase:
@@ -710,7 +731,7 @@ elif selected_page == "📋 My Current Picks":
                                 st.rerun()
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
                 st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
-                st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster & QR Card below:")
+                st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster, QR Card & Social Links below:")
                 with st.form("edit_prize_note_form"):
                     pr_c1, pr_c2 = st.columns([3, 1.2])
                     new_prize_txt = pr_c1.text_input("🏆 Offline Prize / Bragging Rights Note (Optional)", value=league_info.get("prize_note") or "", placeholder="e.g. Winner gets a free pint • Handled offline by host").strip()
@@ -720,7 +741,7 @@ elif selected_page == "📋 My Current Picks":
                         supabase.table("leagues").update({"prize_note": safe_p}).eq("league_name", active_lg).execute()
                         st.success("Prize note updated!")
                         st.rerun()
-                with st.expander(f"📲 QR Card (.png), Printable A4 Poster (.pdf) & Auto-Join Link for {active_lg}", expanded=True):
+                with st.expander(f"📲 QR Card (.png), Printable A4 Poster (.pdf) & Social Share for {active_lg}", expanded=True):
                     render_local_invite_kit(active_lg, inv, key_suffix="host_tools", prize_note=league_info.get("prize_note", ""))
                 build_choice = st.radio("How do you want to build your fight card?", ["🌍 Choose from Upcoming Pro Fights (Auto-Graded)", "✍️ Create Your Own Custom / Local Bouts"], horizontal=True)
                 if build_choice.startswith("🌍"):
@@ -786,16 +807,22 @@ elif selected_page == "📋 My Current Picks":
             if active_lg != "GLOBAL" and league_info.get("prize_note"):
                 st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
             if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
-                with st.expander(f"📲 Share {active_lg} QR Card (.png), A4 Poster & Link", expanded=False):
+                with st.expander(f"📲 Share {active_lg} QR Card (.png), A4 Poster & Social Links", expanded=False):
                     render_local_invite_kit(active_lg, inv, key_suffix="member_slip", prize_note=league_info.get("prize_note", ""))
             display_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").upper() == active_lg]
             if not display_rows:
                 st.info("You haven't locked in picks for this predictor yet — build your card above (if hosting) and click **Go to Fight Card**!")
             else:
-                with st.expander("📲 Share My Fight Night Picks (WhatsApp / Copy Text)", expanded=False):
+                with st.expander("📲 Share My Fight Night Picks (WhatsApp, X, Facebook & Telegram)", expanded=False):
                     share_txt = build_share_slip_text(check_user, active_lg, display_rows, fight_lookup, inv)
                     st.code(share_txt, language="text")
-                    st.link_button("📲 Send via WhatsApp", build_whatsapp_url(share_txt))
+                    slip_link = build_local_invite_link(active_lg, inv) if (active_lg != "GLOBAL" and inv) else APP_SHARE_URL
+                    sx_url, sfb_url, stg_url = build_social_urls(share_txt, slip_link)
+                    sc1, sc2, sc3, sc4 = st.columns(4)
+                    sc1.link_button("📲 WhatsApp", build_whatsapp_url(share_txt), use_container_width=True)
+                    sc2.link_button("𝕏 X / Twitter", sx_url, use_container_width=True)
+                    sc3.link_button("📘 Facebook", sfb_url, use_container_width=True)
+                    sc4.link_button("✈️ Telegram", stg_url, use_container_width=True)
                 for p in display_rows:
                     f = fight_lookup.get(p["fight_id"])
                     if not f:
