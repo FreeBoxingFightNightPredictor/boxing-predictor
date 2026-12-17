@@ -11,6 +11,7 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
+from PIL import Image, ImageDraw
 from supabase import create_client
 from better_profanity import profanity
 from reportlab.lib.pagesizes import A4
@@ -94,77 +95,99 @@ def build_whatsapp_url(message):
     params = urllib.parse.urlencode({"text": message})
     return "https://" + ".".join(["api", "whatsapp", "com"]) + "/send?" + params
 @st.cache_data(ttl=3600, show_spinner=False)
-def generate_qr_png_bytes(target_url, box_size=12):
+def generate_qr_png_bytes(target_url, box_size=12, league_name="", prize_note=""):
     qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=box_size, border=2)
     qr.add_data(target_url)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
+    qr_img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+    if not league_name:
+        buf = io.BytesIO()
+        qr_img.save(buf, format="PNG")
+        return buf.getvalue()
+    qw, qh = qr_img.size
+    pad_top, pad_bot = 54, (64 if prize_note else 38)
+    card = Image.new("RGB", (qw + 40, qh + pad_top + pad_bot), "#111827")
+    draw = ImageDraw.Draw(card)
+    draw.text((20, 14), f"🥊 {league_name}", fill="#fbbf24")
+    draw.text((20, 34), "Scan to join Fight Night Predictor (100% Free)", fill="#e5e7eb")
+    card.paste(qr_img, (20, pad_top))
+    if prize_note:
+        short_p = prize_note[:46] + ("..." if len(prize_note) > 46 else "")
+        draw.text((20, pad_top + qh + 12), f"🏆 {short_p}", fill="#4ade80")
+        draw.text((20, pad_top + qh + 34), "Handled offline by host • 18+", fill="#9ca3af")
+    else:
+        draw.text((20, pad_top + qh + 12), "100% Free to Play • 18+", fill="#9ca3af")
     buf = io.BytesIO()
-    img.save(buf, format="PNG")
+    card.save(buf, format="PNG")
     return buf.getvalue()
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def generate_a4_poster_pdf(league_name, invite_code, invite_url):
+def generate_a4_poster_pdf(league_name, invite_code, invite_url, prize_note=""):
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     w, h = A4
     c.setFillColor(colors.HexColor("#111827"))
-    c.rect(0, h - 135, w, 135, fill=1, stroke=0)
+    c.rect(0, h - 148, w, 148, fill=1, stroke=0)
     c.setFillColor(colors.HexColor("#fbbf24"))
     c.setFont("Helvetica-Bold", 11)
-    c.drawCentredString(w / 2, h - 38, "100% FREE TO PLAY  •  OFFICIAL FIGHT NIGHT PREDICTOR")
+    c.drawCentredString(w / 2, h - 34, "100% FREE TO PLAY  •  OFFICIAL FIGHT NIGHT PREDICTOR")
     c.setFillColor(colors.white)
     c.setFont("Helvetica-Bold", 25)
-    c.drawCentredString(w / 2, h - 72, "WHO WINS TONIGHT?")
+    c.drawCentredString(w / 2, h - 68, "WHO WINS TONIGHT?")
     c.setFillColor(colors.HexColor("#e5e7eb"))
     c.setFont("Helvetica", 12)
-    c.drawCentredString(w / 2, h - 98, f"Join our live Fight Night League: {league_name}")
+    c.drawCentredString(w / 2, h - 94, f"Join our live Fight Night League: {league_name}")
+    if prize_note:
+        c.setFillColor(colors.HexColor("#4ade80"))
+        c.setFont("Helvetica-Bold", 11)
+        c.drawCentredString(w / 2, h - 122, f"🏆 PRIZE / BRAGGING RIGHTS: {prize_note[:65]} (Handled offline by host)")
     qr_img = ImageReader(io.BytesIO(generate_qr_png_bytes(invite_url, box_size=14)))
     c.setStrokeColor(colors.HexColor("#d97706"))
     c.setLineWidth(2)
-    c.roundRect((w - 230) / 2, h - 395, 230, 230, 12, stroke=1, fill=0)
-    c.drawImage(qr_img, (w - 210) / 2, h - 385, width=210, height=210)
+    c.roundRect((w - 230) / 2, h - 405, 230, 230, 12, stroke=1, fill=0)
+    c.drawImage(qr_img, (w - 210) / 2, h - 395, width=210, height=210)
     c.setFillColor(colors.HexColor("#111827"))
     c.setFont("Helvetica-Bold", 14)
-    c.drawCentredString(w / 2, h - 420, "SCAN CAMERA TO ENTER INSTANTLY")
+    c.drawCentredString(w / 2, h - 430, "SCAN CAMERA TO ENTER INSTANTLY")
     c.setFont("Helvetica", 11)
-    c.drawCentredString(w / 2, h - 440, f"Manual Join  |  League: {league_name}   •   Code: {invite_code}")
+    c.drawCentredString(w / 2, h - 450, f"Manual Join  |  League: {league_name}   •   Code: {invite_code}")
     c.setFont("Helvetica-Bold", 13)
-    c.drawCentredString(w / 2, h - 480, "HOW POINTS ARE SCORED")
+    c.drawCentredString(w / 2, h - 488, "HOW POINTS ARE SCORED")
     cards = [("5 PTS", "Correct Winner"), ("+3 PTS", "Exact Method (KO / Dec)"), ("+5 PTS", "Exact KO Round (1-12)"), ("15 PTS", "Exact Draw")]
     for idx, (pts_lbl, desc_lbl) in enumerate(cards):
         bx = 42 + idx * 130
         c.setFillColor(colors.HexColor("#f3f4f6"))
-        c.roundRect(bx, h - 555, 120, 60, 8, fill=1, stroke=0)
+        c.roundRect(bx, h - 562, 120, 60, 8, fill=1, stroke=0)
         c.setFillColor(colors.HexColor("#b45309"))
         c.setFont("Helvetica-Bold", 14)
-        c.drawCentredString(bx + 60, h - 522, pts_lbl)
+        c.drawCentredString(bx + 60, h - 530, pts_lbl)
         c.setFillColor(colors.HexColor("#374151"))
         c.setFont("Helvetica", 8.5)
-        c.drawCentredString(bx + 60, h - 540, desc_lbl)
+        c.drawCentredString(bx + 60, h - 548, desc_lbl)
     c.setFillColor(colors.HexColor("#111827"))
     c.setFont("Helvetica-Bold", 12)
-    c.drawString(50, h - 595, "4 Quick Steps to Play:")
+    c.drawString(50, h - 600, "4 Quick Steps to Play:")
     c.setFont("Helvetica", 10.5)
     steps = ["1. Scan the QR code above with your phone camera.", "2. Pick a Player Nickname and 6+ character password.", "3. Lock in your picks before ringwalk (auto-locks at bell).", "4. Check the live Leaderboard as results come in!"]
     for i, s_txt in enumerate(steps):
-        c.drawString(55, h - 618 - (i * 20), s_txt)
+        c.drawString(55, h - 622 - (i * 20), s_txt)
     c.setFillColor(colors.HexColor("#6b7280"))
     c.setFont("Helvetica", 8.5)
-    c.drawCentredString(w / 2, 34, "100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
+    c.drawCentredString(w / 2, 34, "100% Free to Play • Any group prizes handled offline by host. Entertainment purposes only. 18+ | GambleAware.org")
     c.showPage()
     c.save()
     return buf.getvalue()
-def render_local_invite_kit(league_name, invite_code, key_suffix="default"):
+def render_local_invite_kit(league_name, invite_code, key_suffix="default", prize_note=""):
     invite_url = build_local_invite_link(league_name, invite_code)
-    png_bytes = generate_qr_png_bytes(invite_url, box_size=12)
-    pdf_bytes = generate_a4_poster_pdf(league_name, invite_code, invite_url)
-    invite_msg = f"🥊 You're invited to my Boxing Fight Night Predictor: {league_name}!\n👉 Tap the link to create your nickname & pick your winners (100% Free):\n{invite_url}"
+    png_bytes = generate_qr_png_bytes(invite_url, box_size=12, league_name=league_name, prize_note=prize_note)
+    pdf_bytes = generate_a4_poster_pdf(league_name, invite_code, invite_url, prize_note=prize_note)
+    prize_line = f"\n🏆 Prize / Bragging Rights: {prize_note} (handled offline by host)" if prize_note else ""
+    invite_msg = f"🥊 You're invited to my Boxing Fight Night Predictor: {league_name}!{prize_line}\n👉 Tap the link to create your nickname & pick your winners (100% Free):\n{invite_url}"
     wa_url = build_whatsapp_url(invite_msg)
     q_col1, q_col2 = st.columns([1, 2.2])
     with q_col1:
-        st.image(png_bytes, caption=f"Scan to join {league_name}", width=200)
-        st.download_button(label="📥 Download QR (.png)", data=png_bytes, file_name=f"{league_name.lower()}-boxing-qr.png", mime="image/png", use_container_width=True, key=f"dl_qr_{league_name}_{key_suffix}")
+        st.image(png_bytes, caption=f"Scan to join {league_name}", width=220)
+        st.download_button(label="📥 Download QR Card (.png)", data=png_bytes, file_name=f"{league_name.lower()}-boxing-qr.png", mime="image/png", use_container_width=True, key=f"dl_qr_{league_name}_{key_suffix}")
         st.download_button(label="🖨️ Printable A4 Poster (.pdf)", data=pdf_bytes, file_name=f"{league_name.lower()}-fight-night-poster.pdf", mime="application/pdf", use_container_width=True, key=f"dl_pdf_{league_name}_{key_suffix}")
     with q_col2:
         st.markdown(f"**One-Tap Direct Invite Link** (auto-connects to `{league_name}`):")
@@ -339,7 +362,9 @@ if selected_page == "🥊 Make Fight Picks":
     if not st.session_state.get("profile_confirmed"):
         if invited_league_obj and not st.session_state.get("bypass_invite_landing"):
             host_name = invited_league_obj.get("creator_username", "the Host")
-            hero_html = f"<div class='invite-hero'><h3 style='margin:0 0 6px 0; color:#4ade80;'>🎟️ You've Been Invited to: {qp_league}</h3><p style='margin:0; color:#e2e8f0;'>Hosted by <strong>{host_name}</strong> • Private VIP Access Unlocked</p></div>"
+            inv_prize = invited_league_obj.get("prize_note", "")
+            prize_sub = f"<p style='margin:6px 0 0 0; color:#fbbf24;'>🏆 <strong>Group Prize:</strong> {inv_prize} <em>(Handled offline by host)</em></p>" if inv_prize else ""
+            hero_html = f"<div class='invite-hero'><h3 style='margin:0 0 6px 0; color:#4ade80;'>🎟️ You've Been Invited to: {qp_league}</h3><p style='margin:0; color:#e2e8f0;'>Hosted by <strong>{host_name}</strong> • Private VIP Access Unlocked</p>{prize_sub}</div>"
             st.markdown(hero_html, unsafe_allow_html=True)
             st.subheader("Create Your Player Account to Unlock the Fight Card")
             with st.form("direct_invite_signup_form"):
@@ -395,7 +420,7 @@ if selected_page == "🥊 Make Fight Picks":
                     c_col1, c_col2 = st.columns(2)
                     in_league = c_col1.text_input("Unique Local Predictor Name", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
                     in_prize = c_col2.text_input("🏆 Offline Prize / Bragging Rights (Optional)", placeholder="e.g. £20 Bar Tab • Handled offline by host").strip()
-                    st.caption("💡 Next, you'll get a QR Code + Printable A4 Poster + Direct Link to share!")
+                    st.caption("💡 Next, you'll get a QR Card (.png) + Printable A4 Poster (.pdf) + Direct Link with your prize banner!")
                 submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
             if submitted:
                 existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
@@ -517,8 +542,8 @@ if selected_page == "🥊 Make Fight Picks":
         if league_code != "GLOBAL" and league_info.get("prize_note"):
             st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
         if league_code != "GLOBAL" and invite_code:
-            with st.expander(f"📲 Invite Friends to {league_code} (QR Code, Printable A4 Poster & Link)", expanded=False):
-                render_local_invite_kit(league_code, invite_code, key_suffix="picks_page")
+            with st.expander(f"📲 Invite Friends to {league_code} (QR Card, Printable A4 Poster & Link)", expanded=False):
+                render_local_invite_kit(league_code, invite_code, key_suffix="picks_page", prize_note=league_info.get("prize_note", ""))
         if league_code == "GLOBAL":
             pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
             open_pro = [f for f in pro_fights if f["status"] == "OPEN" and not is_locked(f["lock_time"])]
@@ -667,8 +692,8 @@ elif selected_page == "📋 My Current Picks":
             inv = league_info.get("invite_code", "")
             st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = check_user, check_pw_in, active_lg, inv, True
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
-                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download your Printable A4 Poster, QR code, or share this link:")
-                render_local_invite_kit(active_lg, inv, key_suffix="just_created")
+                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download your Printable A4 Poster, QR Card, or share this link:")
+                render_local_invite_kit(active_lg, inv, key_suffix="just_created", prize_note=league_info.get("prize_note", ""))
                 st.divider()
             if my_rows and supabase:
                 rec_configured = has_recovery_set(stored_pw)
@@ -686,7 +711,7 @@ elif selected_page == "📋 My Current Picks":
                                 st.rerun()
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
                 st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
-                st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster & QR Code below:")
+                st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster & QR Card below:")
                 with st.form("edit_prize_note_form"):
                     pr_c1, pr_c2 = st.columns([3, 1.2])
                     new_prize_txt = pr_c1.text_input("🏆 Offline Prize / Bragging Rights Note (Optional)", value=league_info.get("prize_note") or "", placeholder="e.g. Winner gets a free pint • Handled offline by host").strip()
@@ -696,8 +721,8 @@ elif selected_page == "📋 My Current Picks":
                         supabase.table("leagues").update({"prize_note": safe_p}).eq("league_name", active_lg).execute()
                         st.success("Prize note updated!")
                         st.rerun()
-                with st.expander(f"📲 QR Code (.png), Printable A4 Poster (.pdf) & Auto-Join Link for {active_lg}", expanded=True):
-                    render_local_invite_kit(active_lg, inv, key_suffix="host_tools")
+                with st.expander(f"📲 QR Card (.png), Printable A4 Poster (.pdf) & Auto-Join Link for {active_lg}", expanded=True):
+                    render_local_invite_kit(active_lg, inv, key_suffix="host_tools", prize_note=league_info.get("prize_note", ""))
                 build_choice = st.radio("How do you want to build your fight card?", ["🌍 Choose from Upcoming Pro Fights (Auto-Graded)", "✍️ Create Your Own Custom / Local Bouts"], horizontal=True)
                 if build_choice.startswith("🌍"):
                     pro_open = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] == "OPEN"]
@@ -762,8 +787,8 @@ elif selected_page == "📋 My Current Picks":
             if active_lg != "GLOBAL" and league_info.get("prize_note"):
                 st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
             if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
-                with st.expander(f"📲 Share {active_lg} QR Code (.png), A4 Poster & Link", expanded=False):
-                    render_local_invite_kit(active_lg, inv, key_suffix="member_slip")
+                with st.expander(f"📲 Share {active_lg} QR Card (.png), A4 Poster & Link", expanded=False):
+                    render_local_invite_kit(active_lg, inv, key_suffix="member_slip", prize_note=league_info.get("prize_note", ""))
             display_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").upper() == active_lg]
             if not display_rows:
                 st.info("You haven't locked in picks for this predictor yet — build your card above (if hosting) and click **Go to Fight Card**!")
