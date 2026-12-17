@@ -43,6 +43,7 @@ ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.app").rstrip("/")
 AFFILIATE_TITLE, AFFILIATE_TEXT, AFFILIATE_URL = get_secret("AFFILIATE_TITLE", ""), get_secret("AFFILIATE_TEXT", ""), get_secret("AFFILIATE_URL", "")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
+TIP_JAR_URL = get_secret("TIP_JAR_URL", "")
 def hash_pw(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest() if password else ""
 
@@ -762,5 +763,10 @@ elif selected_page == "🔐 Promoter Admin":
                 adm_rst_user, adm_rst_pw = st.selectbox("Select Player", all_users_rst, key="adm_rst_user"), st.text_input("Set Temporary Password (6+ chars)", key="adm_rst_pw").strip()
                 if st.button("Update Player Password", key="adm_rst_btn") and len(adm_rst_pw) >= 6:
                     supabase.table("picks").update({"pin": hash_pw(adm_rst_pw)}).eq("username", adm_rst_user).execute(); st.success("Password reset!"); st.rerun()
+if TIP_JAR_URL:
+    st.divider()
+    t_col1, t_col2 = st.columns([3, 1.2])
+    t_col1.markdown("🥊 **Enjoying the Free Boxing Predictor?** Help keep the servers & live odds running every fight night!")
+    t_col2.link_button("☕ Buy Me a Fight Night Coffee", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
