@@ -731,6 +731,11 @@ elif selected_page == "📋 My Current Picks":
                                 st.rerun()
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
                 st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
+                lg_players = sorted({p["username"] for p in all_picks if (p.get("league_code") or "").upper() == active_lg})
+                if lg_players:
+                    st.success(f"👥 **Players in {active_lg} ({len(lg_players)}):** " + ", ".join(f"**{u}**" for u in lg_players))
+                else:
+                    st.info(f"👥 **Players in {active_lg} (0):** Share your QR Card or WhatsApp link below to bring your first players in!")
                 st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster, QR Card & Social Links below:")
                 with st.form("edit_prize_note_form"):
                     pr_c1, pr_c2 = st.columns([3, 1.2])
@@ -991,6 +996,6 @@ if TIP_JAR_URL:
     st.divider()
     t_col1, t_col2 = st.columns([3, 1.2])
     t_col1.markdown("🥊 **Enjoying the Free Boxing Predictor?** Help keep the servers & live odds running every fight night!")
-    t_col2.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
+    t_col2.link_button("🩹 Tip the Cutman (Keep It Free)", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
