@@ -13,6 +13,10 @@ from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from supabase import create_client
 from better_profanity import profanity
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+from reportlab.lib.utils import ImageReader
+from reportlab.lib import colors
 
 st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
 profanity.load_censor_words()
@@ -35,12 +39,9 @@ def get_secret(key, default=""):
 
 SUPABASE_URL = get_secret("SUPABASE_URL").rstrip("/")
 SUPABASE_KEY = get_secret("SUPABASE_KEY")
-ODDS_API_KEY = get_secret("ODDS_API_KEY")
 ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
-APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.io").rstrip("/")
-AFFILIATE_TITLE = get_secret("AFFILIATE_TITLE", "")
-AFFILIATE_TEXT = get_secret("AFFILIATE_TEXT", "")
-AFFILIATE_URL = get_secret("AFFILIATE_URL", "")
+APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.app").rstrip("/")
+AFFILIATE_TITLE, AFFILIATE_TEXT, AFFILIATE_URL = get_secret("AFFILIATE_TITLE", ""), get_secret("AFFILIATE_TEXT", ""), get_secret("AFFILIATE_URL", "")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
 def hash_pw(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest() if password else ""
@@ -99,15 +100,69 @@ def generate_qr_png_bytes(target_url, box_size=12):
     img.save(buf, format="PNG")
     return buf.getvalue()
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def generate_a4_poster_pdf(league_name, invite_code, invite_url):
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    w, h = A4
+    c.setFillColor(colors.HexColor("#111827"))
+    c.rect(0, h - 135, w, 135, fill=1, stroke=0)
+    c.setFillColor(colors.HexColor("#fbbf24"))
+    c.setFont("Helvetica-Bold", 11)
+    c.drawCentredString(w / 2, h - 38, "100% FREE TO PLAY  •  OFFICIAL FIGHT NIGHT PREDICTOR")
+    c.setFillColor(colors.white)
+    c.setFont("Helvetica-Bold", 25)
+    c.drawCentredString(w / 2, h - 72, "WHO WINS TONIGHT?")
+    c.setFillColor(colors.HexColor("#e5e7eb"))
+    c.setFont("Helvetica", 12)
+    c.drawCentredString(w / 2, h - 98, f"Join our live Fight Night League: {league_name}")
+    qr_img = ImageReader(io.BytesIO(generate_qr_png_bytes(invite_url, box_size=14)))
+    c.setStrokeColor(colors.HexColor("#d97706"))
+    c.setLineWidth(2)
+    c.roundRect((w - 230) / 2, h - 395, 230, 230, 12, stroke=1, fill=0)
+    c.drawImage(qr_img, (w - 210) / 2, h - 385, width=210, height=210)
+    c.setFillColor(colors.HexColor("#111827"))
+    c.setFont("Helvetica-Bold", 14)
+    c.drawCentredString(w / 2, h - 420, "SCAN CAMERA TO ENTER INSTANTLY")
+    c.setFont("Helvetica", 11)
+    c.drawCentredString(w / 2, h - 440, f"Manual Join  |  League: {league_name}   •   Code: {invite_code}")
+    c.setFont("Helvetica-Bold", 13)
+    c.drawCentredString(w / 2, h - 480, "HOW POINTS ARE SCORED")
+    cards = [("5 PTS", "Correct Winner"), ("+3 PTS", "Exact Method (KO / Dec)"), ("+5 PTS", "Exact KO Round (1-12)"), ("15 PTS", "Exact Draw")]
+    for idx, (pts_lbl, desc_lbl) in enumerate(cards):
+        bx = 42 + idx * 130
+        c.setFillColor(colors.HexColor("#f3f4f6"))
+        c.roundRect(bx, h - 555, 120, 60, 8, fill=1, stroke=0)
+        c.setFillColor(colors.HexColor("#b45309"))
+        c.setFont("Helvetica-Bold", 14)
+        c.drawCentredString(bx + 60, h - 522, pts_lbl)
+        c.setFillColor(colors.HexColor("#374151"))
+        c.setFont("Helvetica", 8.5)
+        c.drawCentredString(bx + 60, h - 540, desc_lbl)
+    c.setFillColor(colors.HexColor("#111827"))
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, h - 595, "4 Quick Steps to Play:")
+    c.setFont("Helvetica", 10.5)
+    steps = ["1. Scan the QR code above with your phone camera.", "2. Pick a Player Nickname and 6+ character password.", "3. Lock in your picks before ringwalk (auto-locks at bell).", "4. Check the live Leaderboard as results come in!"]
+    for i, s_txt in enumerate(steps):
+        c.drawString(55, h - 618 - (i * 20), s_txt)
+    c.setFillColor(colors.HexColor("#6b7280"))
+    c.setFont("Helvetica", 8.5)
+    c.drawCentredString(w / 2, 34, "100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
+    c.showPage()
+    c.save()
+    return buf.getvalue()
 def render_local_invite_kit(league_name, invite_code, key_suffix="default"):
     invite_url = build_local_invite_link(league_name, invite_code)
     png_bytes = generate_qr_png_bytes(invite_url, box_size=12)
+    pdf_bytes = generate_a4_poster_pdf(league_name, invite_code, invite_url)
     invite_msg = f"🥊 You're invited to my Boxing Fight Night Predictor: {league_name}!\n👉 Tap the link to create your nickname & pick your winners (100% Free):\n{invite_url}"
     wa_url = build_whatsapp_url(invite_msg)
     q_col1, q_col2 = st.columns([1, 2.2])
     with q_col1:
-        st.image(png_bytes, caption=f"Scan to join {league_name}", width=210)
+        st.image(png_bytes, caption=f"Scan to join {league_name}", width=200)
         st.download_button(label="📥 Download QR (.png)", data=png_bytes, file_name=f"{league_name.lower()}-boxing-qr.png", mime="image/png", use_container_width=True, key=f"dl_qr_{league_name}_{key_suffix}")
+        st.download_button(label="🖨️ Printable A4 Poster (.pdf)", data=pdf_bytes, file_name=f"{league_name.lower()}-fight-night-poster.pdf", mime="application/pdf", use_container_width=True, key=f"dl_pdf_{league_name}_{key_suffix}")
     with q_col2:
         st.markdown(f"**One-Tap Direct Invite Link** (auto-connects to `{league_name}`):")
         st.code(invite_url, language="text")
@@ -280,7 +335,7 @@ if selected_page == "🥊 Make Fight Picks":
                 elif mode.startswith("➕"):
                     st.markdown("#### Name Your New Local Predictor")
                     in_league = st.text_input("Choose a Unique Name for Your Local Predictor", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
-                    st.caption("💡 Next, you'll get a QR Code + Direct Invite Link to share AND be able to choose Pro Fights or add your own custom bouts!")
+                    st.caption("💡 Next, you'll get a QR Code + Printable A4 Poster + Direct Link to share!")
                 submitted = st.form_submit_button("✅ Confirm & Continue", type="primary", use_container_width=True)
             if submitted:
                 existing_rows = [p for p in all_picks if p["username"].lower() == in_user.lower()]
@@ -384,7 +439,7 @@ if selected_page == "🥊 Make Fight Picks":
             st.session_state["profile_confirmed"] = False
             st.rerun()
         if league_code != "GLOBAL" and invite_code:
-            with st.expander(f"📲 Invite Friends to {league_code} (QR Code, PNG Download & Link)", expanded=False):
+            with st.expander(f"📲 Invite Friends to {league_code} (QR Code, Printable A4 Poster & Link)", expanded=False):
                 render_local_invite_kit(league_code, invite_code, key_suffix="picks_page")
         if league_code == "GLOBAL":
             pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
@@ -498,7 +553,7 @@ elif selected_page == "📋 My Current Picks":
             inv = league_info.get("invite_code", "")
             st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = check_user, check_pw_in, active_lg, inv, True
             if st.session_state.pop("just_created_league", False) and active_lg != "GLOBAL":
-                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download the QR code or share this auto-join link:")
+                st.success(f"🎉 Your Local Predictor **{active_lg}** is live! Download your Printable A4 Poster, QR code, or share this link:")
                 render_local_invite_kit(active_lg, inv, key_suffix="just_created")
                 st.divider()
             if my_rows and supabase:
@@ -517,8 +572,8 @@ elif selected_page == "📋 My Current Picks":
                                 st.rerun()
             if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
                 st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
-                st.write(f"Manual Entry Code: **`{inv}`** — or share your QR Code & Auto-Join Link below for one-tap access:")
-                with st.expander(f"📲 QR Code (.png Download) & Auto-Join Link for {active_lg}", expanded=True):
+                st.write(f"Manual Entry Code: **`{inv}`** — or download your Printable A4 Pub/Gym Poster & QR Code below:")
+                with st.expander(f"📲 QR Code (.png), Printable A4 Poster (.pdf) & Auto-Join Link for {active_lg}", expanded=True):
                     render_local_invite_kit(active_lg, inv, key_suffix="host_tools")
                 build_choice = st.radio("How do you want to build your fight card?", ["🌍 Choose from Upcoming Pro Fights (Auto-Graded)", "✍️ Create Your Own Custom / Local Bouts"], horizontal=True)
                 if build_choice.startswith("🌍"):
@@ -582,7 +637,7 @@ elif selected_page == "📋 My Current Picks":
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
             if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
-                with st.expander(f"📲 Share {active_lg} QR Code (.png) & Invite Link", expanded=False):
+                with st.expander(f"📲 Share {active_lg} QR Code (.png), A4 Poster & Link", expanded=False):
                     render_local_invite_kit(active_lg, inv, key_suffix="member_slip")
             if not my_rows:
                 st.info("You haven't locked in picks yet — build your card above (if hosting) and click **Go to Fight Card**!")
