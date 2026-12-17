@@ -553,12 +553,14 @@ if selected_page == "🥊 Make Fight Picks":
                     top_b2.markdown(f"<div style='text-align:right;'>{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
                     st.subheader(f"🔴 {f['fighter_a']}  vs  🔵 {f['fighter_b']}")
                     crowd_stats = render_crowd_sentiment(f, all_picks)
-                    with st.expander("📊 Tale of the Tape, Fighter Records & Bookie Odds", expanded=False):
-                        rec_a, rec_b = f.get("record_a") or "Record TBC", f.get("record_b") or "Record TBC"
-                        odd_a, odd_b = f.get("odds_a") or "Odds TBC", f.get("odds_b") or "Odds TBC"
+                    with st.expander("📊 Tale of the Tape, Bookie Odds & Bout History", expanded=False):
+                        rec_a = (f.get("record_a") or "").replace("Record TBC", "").strip()
+                        rec_b = (f.get("record_b") or "").replace("Record TBC", "").strip()
+                        odd_a = (f.get("odds_a") or "").replace("Odds TBC", "").strip() or "—"
+                        odd_b = (f.get("odds_b") or "").replace("Odds TBC", "").strip() or "—"
                         t1, t2, t3 = st.columns(3)
-                        t1.metric(f"🔴 {f['fighter_a']}", rec_a, f"Odds: {odd_a} • Crowd: {crowd_stats['a_pct']}%")
-                        t2.metric(f"🔵 {f['fighter_b']}", rec_b, f"Odds: {odd_b} • Crowd: {crowd_stats['b_pct']}%")
+                        t1.metric(f"🔴 {f['fighter_a']}", odd_a, f"Record: {rec_a}" if rec_a else f"Crowd Backing: {crowd_stats['a_pct']}%")
+                        t2.metric(f"🔵 {f['fighter_b']}", odd_b, f"Record: {rec_b}" if rec_b else f"Crowd Backing: {crowd_stats['b_pct']}%")
                         t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec", f"{crowd_stats['total']} total slips")
                         q_fa, q_fb = urllib.parse.quote(f"{f['fighter_a']} boxrec"), urllib.parse.quote(f"{f['fighter_b']} boxrec")
                         g_host = "https://" + ".".join(["www", "google", "com"])
@@ -878,8 +880,8 @@ elif selected_page == "🔐 Promoter Admin":
                 rec_lbl = st.selectbox("Select Fight to Update Records", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_rec_sel")
                 rec_f = next(f for f in all_fights if f["id"].startswith(rec_lbl.split("(")[-1].replace(")", "")))
                 rc1, rc2 = st.columns(2)
-                new_ra = rc1.text_input(f"🔴 {rec_f['fighter_a']} Record", value=rec_f.get("record_a") or "", placeholder="e.g. 2-0-0 (1 KO)")
-                new_rb = rc2.text_input(f"🔵 {rec_f['fighter_b']} Record", value=rec_f.get("record_b") or "", placeholder="e.g. 5-1-0 (2 KOs)")
+                new_ra = rc1.text_input(f"🔴 {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
+                new_rb = rc2.text_input(f"🔵 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
                 if st.button("Save Fighter Records", key="adm_save_rec_btn"):
                     supabase.table("fights").update({"record_a": new_ra.strip(), "record_b": new_rb.strip()}).eq("id", rec_f["id"]).execute(); st.success("Records updated!"); st.rerun()
         with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=True):
