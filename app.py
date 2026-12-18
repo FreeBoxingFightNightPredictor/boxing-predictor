@@ -582,8 +582,8 @@ if selected_page == "🥊 Make Fight Picks":
                             st.error("⚠️ New Personal Password must be at least **6 characters** long.")
                         else:
                             exact_name, stored_pin = user_rows[0]["username"], user_rows[0].get("pin", "")
-                            if not has_recovery_set(stored_pin):
-                                st.error("🔒 No Recovery Word was set on this account. Ask the site admin to reset your password, then set a Recovery Word inside **My Current Picks**.")
+                                                        if not has_recovery_set(stored_pin):
+                                st.error("🔒 No Recovery Word was set on this account. Email **freeboxingfightnightpredictor@gmail.com** with your nickname to request a password reset, then set a Recovery Word inside **My Current Picks**.")
                             elif not check_recovery_word(rst_proof, stored_pin):
                                 st.error("🔒 Incorrect Personal Recovery Word for this nickname.")
                             elif supabase:
@@ -1088,3 +1088,4 @@ if TIP_JAR_URL:
     t_col2.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
+st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@https://gmail.com)")
