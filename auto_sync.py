@@ -13,14 +13,12 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABA
 ODDS_HOST = "api." + "the-odds-api." + "com"
 WIKI_HOST = "en." + "wikipedia." + "org"
 
-
 def normalize_name(name):
     return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
 
-
-def fetch_wiki_schedule_lookup():
-    """Fetches 2026 boxing schedule from Wikipedia to extract TV broadcaster & venue at zero API cost."""
-    lookup = {}
+def fetch_wiki_schedule_rows():
+    """Fetches 2026 boxing schedule rows from Wikipedia to extract TV broadcaster & venue at zero API cost."""
+    schedule_rows = []
     url = "https://" + WIKI_HOST + "/w/api.php"
     params = {
         "action": "parse",
@@ -32,7 +30,7 @@ def fetch_wiki_schedule_lookup():
     try:
         res = requests.get(url, params=params, headers=headers, timeout=15)
         if res.status_code != 200:
-            return lookup
+            return schedule_rows
         html = res.json().get("parse", {}).get("text", {}).get("*", "")
         rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE)
         for row in rows:
@@ -41,6 +39,7 @@ def fetch_wiki_schedule_lookup():
             if len(clean_cells) < 4:
                 continue
             row_joined = " | ".join(clean_cells)
+            row_norm = f" {normalize_name(row_joined)} "
             broadcaster = ""
             for kw, label in [
                 ("dazn", "DAZN UK"),
@@ -64,28 +63,24 @@ def fetch_wiki_schedule_lookup():
                         venue = re.sub(r"\[[^\]]+\]", "", cell).strip()
                         break
             if broadcaster or venue:
-                words = set(normalize_name(row_joined).split())
-                for w in words:
-                    if len(w) >= 4 and w not in {"boxing", "world", "title", "heavyweight", "lightweight", "welterweight", "middleweight", "featherweight", "bantamweight", "arena", "stadium", "london", "sports", "prime", "video"}:
-                        lookup[w] = {"broadcaster": broadcaster, "venue": venue}
+                schedule_rows.append({"text": row_norm, "broadcaster": broadcaster, "venue": venue})
     except Exception as e:
         print(f"Wiki schedule lookup skipped: {e}")
-    return lookup
+    return schedule_rows
 
-
-def enrich_event_name(base_event, fighter_a, fighter_b, wiki_lookup):
+def enrich_event_name(base_event, fighter_a, fighter_b, schedule_rows):
     clean_base = (base_event or "Pro Boxing").strip()
     if any(b in clean_base.lower() for b in ["dazn", "sky", "tnt", "prime", "netflix", "bbc", "itv", "channel 5"]):
         return clean_base
-    surnames = []
-    for full_name in [fighter_a, fighter_b]:
-        parts = normalize_name(full_name).split()
-        if parts:
-            surnames.append(parts[-1])
+    fa_norm = normalize_name(fighter_a)
+    fb_norm = normalize_name(fighter_b)
     matched = None
-    for sn in surnames:
-        if len(sn) >= 4 and sn in wiki_lookup:
-            matched = wiki_lookup[sn]
+    for item in schedule_rows:
+        row_txt = item["text"]
+        has_a = len(fa_norm) >= 5 and f" {fa_norm} " in row_txt
+        has_b = len(fb_norm) >= 5 and f" {fb_norm} " in row_txt
+        if has_a or has_b:
+            matched = item
             break
     if not matched:
         return clean_base if clean_base.lower() != "boxing" else "Pro Fight Night"
@@ -98,7 +93,6 @@ def enrich_event_name(base_event, fighter_a, fighter_b, wiki_lookup):
         parts_out.append(f"📺 {matched['broadcaster']}")
     return " • ".join(parts_out) if parts_out else "Pro Fight Night"
 
-
 def calc_implied_pct(dec_odds):
     try:
         val = float(dec_odds)
@@ -109,8 +103,7 @@ def calc_implied_pct(dec_odds):
         pass
     return ""
 
-
-def sync_upcoming_odds(existing_map, wiki_lookup):
+def sync_upcoming_odds(existing_map, schedule_rows):
     url = "https://" + ODDS_HOST + "/v4/sports/boxing_boxing/odds"
     params = {
         "apiKey": ODDS_API_KEY,
@@ -154,10 +147,10 @@ def sync_upcoming_odds(existing_map, wiki_lookup):
             continue
         raw_ev_title = ev.get("sport_title") or "Pro Fight Night"
         old_ev = old_row.get("event_name") or ""
-        if old_ev and any(k in old_ev.lower() for k in ["dazn", "sky", "tnt", "prime", "matchroom", "queensberry", "boxxer"]):
+        if old_ev and any(k in old_ev.lower() for k in ["dazn", "sky", "tnt", "prime", "matchroom", "queensberry", "boxxer", "netflix"]):
             final_event = old_ev
         else:
-            final_event = enrich_event_name(raw_ev_title, fa, fb, wiki_lookup)
+            final_event = enrich_event_name(raw_ev_title, fa, fb, schedule_rows)
         payload = {
             "id": fid,
             "event_name": final_event,
@@ -174,7 +167,6 @@ def sync_upcoming_odds(existing_map, wiki_lookup):
         supabase.table("fights").upsert(payload, on_conflict="id").execute()
         upserted += 1
     print(f"Synced {upserted} upcoming fights.")
-
 
 def sync_finished_scores(existing_map):
     url = "https://" + ODDS_HOST + "/v4/sports/boxing_boxing/scores"
@@ -217,14 +209,13 @@ def sync_finished_scores(existing_map):
             print(f"Score parse error on {fid}: {e}")
     print(f"Auto-graded {graded} completed fights.")
 
-
 if __name__ == "__main__":
     if not (supabase and ODDS_API_KEY):
         print("Missing SUPABASE_URL, SUPABASE_KEY, or ODDS_API_KEY.")
     else:
         existing_rows = supabase.table("fights").select("*").execute().data or []
         existing_map = {r["id"]: r for r in existing_rows}
-        wiki_lookup = fetch_wiki_schedule_lookup()
-        print(f"Loaded {len(wiki_lookup)} fighter TV/venue entries from Wikipedia.")
-        sync_upcoming_odds(existing_map, wiki_lookup)
+        schedule_rows = fetch_wiki_schedule_rows()
+        print(f"Loaded {len(schedule_rows)} schedule rows from Wikipedia.")
+        sync_upcoming_odds(existing_map, schedule_rows)
         sync_finished_scores(existing_map)
