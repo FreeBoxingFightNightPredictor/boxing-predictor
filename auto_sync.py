@@ -10,6 +10,9 @@ ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
 
+ODDS_HOST = "api." + "the-odds-api." + "com"
+WIKI_HOST = "en." + "wikipedia." + "org"
+
 
 def normalize_name(name):
     return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
@@ -18,7 +21,7 @@ def normalize_name(name):
 def fetch_wiki_schedule_lookup():
     """Fetches 2026 boxing schedule from Wikipedia to extract TV broadcaster & venue at zero API cost."""
     lookup = {}
-    url = "https://" + "en.wikipedia.org/w/api.php"
+    url = "https://" + WIKI_HOST + "/w/api.php"
     params = {
         "action": "parse",
         "page": "2026_in_boxing",
@@ -108,7 +111,7 @@ def calc_implied_pct(dec_odds):
 
 
 def sync_upcoming_odds(existing_map, wiki_lookup):
-    url = "https://" + "https://the-odds-api.com"
+    url = "https://" + ODDS_HOST + "/v4/sports/boxing_boxing/odds"
     params = {
         "apiKey": ODDS_API_KEY,
         "regions": "uk,us",
@@ -174,7 +177,7 @@ def sync_upcoming_odds(existing_map, wiki_lookup):
 
 
 def sync_finished_scores(existing_map):
-    url = "https://" + "https://the-odds-api.com"
+    url = "https://" + ODDS_HOST + "/v4/sports/boxing_boxing/scores"
     params = {
         "apiKey": ODDS_API_KEY,
         "daysFrom": 3
