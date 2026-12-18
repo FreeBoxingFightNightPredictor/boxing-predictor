@@ -664,15 +664,11 @@ if selected_page == "🥊 Make Fight Picks":
             pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
             open_pro = [f for f in pro_fights if f["status"] == "OPEN" and not is_locked(f["lock_time"])]
             recent_finished = [f for f in pro_fights if f["status"] == "FINISHED" and is_within_last_7_days(f["lock_time"])]
-            if open_pro:
-                cutoff_dt = datetime.fromisoformat(open_pro[0]["lock_time"].replace("Z", "+00:00")) + timedelta(days=4)
-                visible_fights = recent_finished + [f for f in open_pro if datetime.fromisoformat(f["lock_time"].replace("Z", "+00:00")) <= cutoff_dt]
-            else:
-                visible_fights = recent_finished
+            all_available_fights = recent_finished + open_pro
         else:
             chosen_pro_ids = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
-            visible_fights = [f for f in all_fights if (f.get("league_scope") or "").upper() == league_code or f["id"] in chosen_pro_ids]
-        if not visible_fights:
+            all_available_fights = [f for f in all_fights if (f.get("league_scope") or "").upper() == league_code or f["id"] in chosen_pro_ids]
+        if not all_available_fights:
             if league_code != "GLOBAL":
                 st.info(f"No fights added to **{league_code}** yet! Use **Build Your Fight Card** to select Pro Fights or add your own custom bouts.")
                 if st.button("➕ Build My Fight Card Now", type="primary", key="build_card_redirect_btn"):
@@ -682,6 +678,34 @@ if selected_page == "🥊 Make Fight Picks":
                 st.info("No fights on the current card — the next fight card automatically unlocks here as soon as bouts are scheduled!")
         else:
             user_picks = {p["fight_id"]: p for p in existing_user_rows}
+            uk_tz = ZoneInfo("Europe/London")
+            date_groups = {}
+            for item in all_available_fights:
+                try:
+                    dt_uk = datetime.fromisoformat(item["lock_time"].replace("Z", "+00:00")).astimezone(uk_tz)
+                    d_key, d_lbl = dt_uk.strftime("%Y-%m-%d"), dt_uk.strftime("%a %d %b %Y")
+                except Exception:
+                    d_key = (item.get("lock_time") or "TBC")[:10]
+                    d_lbl = d_key
+                date_groups.setdefault(d_key, {"label": d_lbl, "fights": []})["fights"].append(item)
+            sorted_d_keys = sorted(date_groups.keys())
+            today_uk_str = datetime.now(uk_tz).strftime("%Y-%m-%d")
+            upcoming_keys = [k for k in sorted_d_keys if k >= today_uk_str]
+            default_d_key = upcoming_keys[0] if upcoming_keys else sorted_d_keys[-1]
+            date_options, key_by_option = [], {}
+            for dk in sorted_d_keys:
+                grp = date_groups[dk]
+                unpicked_cnt = sum(1 for x in grp["fights"] if x["status"] == "OPEN" and not is_locked(x["lock_time"]) and x["id"] not in user_picks)
+                tag = f" • 🆕 {unpicked_cnt} unpicked" if unpicked_cnt > 0 else " • ✅ All picked"
+                opt_str = f"📅 {grp['label']} ({len(grp['fights'])} bouts{tag})"
+                date_options.append(opt_str)
+                key_by_option[opt_str] = dk
+            all_dates_opt = f"🗓️ Show All Dates ({len(all_available_fights)} total bouts)"
+            date_options.append(all_dates_opt)
+            key_by_option[all_dates_opt] = "ALL"
+            default_opt_idx = next((i for i, opt in enumerate(date_options) if key_by_option[opt] == default_d_key), 0)
+            chosen_date_opt = st.selectbox("📅 Choose Fight Night Day & Date:", date_options, index=default_opt_idx, key=f"date_filter_{league_code}")
+            visible_fights = all_available_fights if key_by_option[chosen_date_opt] == "ALL" else date_groups[key_by_option[chosen_date_opt]]["fights"]
             rows_to_save = []
             h_col1, h_col2 = st.columns([3, 1.3])
             h_col1.subheader("Step 2: Pick Your Winners")
@@ -692,11 +716,16 @@ if selected_page == "🥊 Make Fight Picks":
                         st.session_state[f"m_{vf['id']}"] = random.choice(["KO/TKO", "Decision"])
                         st.session_state[f"r_{vf['id']}"] = random.randint(1, 12)
                 st.rerun()
+            UNPICKED_LABEL = "— Select Winner (Unpicked) —"
             for f in visible_fights:
+                locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
+                existing = user_picks.get(f["id"], {})
+                is_unpicked = (not locked) and (not existing)
                 with st.container(border=True):
-                    top_b1, top_b2 = st.columns([3, 1.2])
+                    top_b1, top_b2 = st.columns([3, 1.3])
                     top_b1.caption(f"🏟️ {f['event_name']} • Ringwalk: **{format_fight_times(f['lock_time'])}**")
-                    top_b2.markdown(f"<div style='text-align:right;'>{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
+                    unpicked_pill = "<span class='badge-pill' style='background:#78350f; color:#fde68a; border:1px solid #f59e0b; margin-right:6px;'>🆕 UNPICKED</span>" if is_unpicked else ""
+                    top_b2.markdown(f"<div style='text-align:right;'>{unpicked_pill}{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
                     st.markdown(
                         f"<div style='margin: 4px 0 8px 0; font-size: 21px; font-weight: 800; line-height: 1.4;'>"
                         f"<span style='background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle; letter-spacing:0.6px;'>RED</span> {f['fighter_a']} "
@@ -708,12 +737,7 @@ if selected_page == "🥊 Make Fight Picks":
                     broadcaster, watch_url = get_watch_info(f.get("event_name"), f.get("fighter_a"), f.get("fighter_b"))
                     if broadcaster and f["status"] == "OPEN":
                         if watch_url:
-                            st.markdown(
-                                f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> <strong>{broadcaster}</strong> — "
-                                f"<a href='{watch_url}' target='_blank' rel='noopener noreferrer'>Stream / Sign Up Here &rarr;</a> "
-                                f"<small style='color:#94a3b8;'>(Affiliate Link • 18+)</small></div>",
-                                unsafe_allow_html=True
-                            )
+                            st.markdown(f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> <strong>{broadcaster}</strong> — <a href='{watch_url}' target='_blank' rel='noopener noreferrer'>Stream / Sign Up Here &rarr;</a> <small style='color:#94a3b8;'>(Affiliate Link • 18+)</small></div>", unsafe_allow_html=True)
                         else:
                             st.markdown(f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> <strong>{broadcaster}</strong></div>", unsafe_allow_html=True)
                     crowd_stats = render_crowd_sentiment(f, all_picks)
@@ -730,8 +754,6 @@ if selected_page == "🥊 Make Fight Picks":
                         g_host = "https://" + ".".join(["www", "google", "com"])
                         st.markdown(f"🔎 **Full Bout History:** [🟥 {f['fighter_a']} (BoxRec)]({g_host}/search?q={q_fa}) &nbsp;•&nbsp; [🟦 {f['fighter_b']} (BoxRec)]({g_host}/search?q={q_fb})")
                         st.caption("💡 Tip: Picking an underdog (<25% crowd backing) who wins earns you the **💎 Underdog Hunter** badge on the Leaderboard!")
-                    locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
-                    existing = user_picks.get(f["id"], {})
                     if locked:
                         pts = 0
                         if existing:
@@ -749,28 +771,32 @@ if selected_page == "🥊 Make Fight Picks":
                         else:
                             st.warning("🔒 Ringwalk reached — picks locked!")
                     else:
-                        col_w, col_m, col_r = st.columns([2, 2, 1])
-                        winner_opts = [f["fighter_a"], f["fighter_b"], "Draw"]
+                        col_w, col_m, col_r = st.columns([2.2, 1.8, 1])
+                        winner_opts = [UNPICKED_LABEL, f["fighter_a"], f["fighter_b"], "Draw"]
                         def_w = winner_opts.index(existing["pick_winner"]) if existing.get("pick_winner") in winner_opts else 0
                         pick_w = col_w.selectbox("Who Wins?", winner_opts, index=def_w, key=f"w_{f['id']}")
-                        method_opts = ["KO/TKO", "Decision"]
-                        def_m = method_opts.index(existing["pick_method"]) if existing.get("pick_method") in method_opts else 0
-                        pick_m = col_m.selectbox("Exact Method (+3 pts)", method_opts, index=def_m, key=f"m_{f['id']}", disabled=(pick_w == "Draw"))
-                        if pick_w == "Draw":
-                            pick_m, pick_r = "Draw", None
+                        if pick_w == UNPICKED_LABEL:
+                            col_m.selectbox("Exact Method (+3 pts)", ["— Pick Winner First —"], index=0, key=f"m_disabled_{f['id']}", disabled=True)
                             col_r.write("—")
-                        elif pick_m == "KO/TKO":
-                            def_r = int(existing["pick_round"]) if existing.get("pick_round") else 6
-                            pick_r = col_r.number_input("Exact Round (+5 pts)", min_value=1, max_value=12, value=def_r, key=f"r_{f['id']}")
                         else:
-                            pick_r = None
-                            col_r.write("Points")
-                        rows_to_save.append({"username": username, "pin": user_pw_packed, "league_code": league_code, "league_pin": invite_code, "fight_id": f["id"], "pick_winner": pick_w, "pick_method": pick_m, "pick_round": pick_r})
-            unpicked_open = [vf for vf in visible_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"]) and vf["id"] not in user_picks]
-            if user_picks and unpicked_open:
-                st.warning(f"🆕 **{len(unpicked_open)} new/unpicked bout(s) on this card!** Make sure to lock in your picks below so you don't miss out on points.")
-            if rows_to_save and st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True, key="lock_in_picks_btn"):
-                if supabase:
+                            method_opts = ["KO/TKO", "Decision"]
+                            def_m = method_opts.index(existing["pick_method"]) if existing.get("pick_method") in method_opts else 0
+                            pick_m = col_m.selectbox("Exact Method (+3 pts)", method_opts, index=def_m, key=f"m_{f['id']}", disabled=(pick_w == "Draw"))
+                            if pick_w == "Draw":
+                                pick_m, pick_r = "Draw", None
+                                col_r.write("—")
+                            elif pick_m == "KO/TKO":
+                                def_r = int(existing["pick_round"]) if existing.get("pick_round") else 6
+                                pick_r = col_r.number_input("Exact Round (+5 pts)", min_value=1, max_value=12, value=def_r, key=f"r_{f['id']}")
+                            else:
+                                pick_r = None
+                                col_r.write("Points")
+                            rows_to_save.append({"username": username, "pin": user_pw_packed, "league_code": league_code, "league_pin": invite_code, "fight_id": f["id"], "pick_winner": pick_w, "pick_method": pick_m, "pick_round": pick_r})
+            unpicked_on_card = [vf for vf in visible_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"]) and st.session_state.get(f"w_{vf['id']}", UNPICKED_LABEL) == UNPICKED_LABEL]
+            if unpicked_on_card:
+                st.warning(f"🆕 **{len(unpicked_on_card)} unpicked bout(s) remaining on this date!** Select a winner from the dropdown on any unpicked fight above so you don't miss out on points.")
+            if st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True, key="lock_in_picks_btn", disabled=(len(rows_to_save) == 0)):
+                if supabase and rows_to_save:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
                     record_league_member(league_code, username, all_leagues)
                     st.session_state["confirm_popup"] = {"player": username, "league": league_code, "invite": invite_code, "picks": rows_to_save}
@@ -780,7 +806,7 @@ if selected_page == "🥊 Make Fight Picks":
             render_affiliate_banner()
             render_amazon_banner()
             if league_code == "GLOBAL":
-                st.info("ℹ️ **Next Fight Cards:** Only the upcoming fight card is shown above — the next fight card automatically unlocks here as soon as this one finishes!")
+                st.info("ℹ️ **Switching Dates:** Use the **Choose Fight Night Day & Date** dropdown at the top of the card to jump between fight nights!")
     if "confirm_popup" in st.session_state:
         popup_data = st.session_state.pop("confirm_popup")
         show_confirmation_modal(popup_data["player"], popup_data["league"], popup_data["picks"], fight_lookup, popup_data.get("invite", ""))
@@ -948,6 +974,7 @@ elif selected_page == "📋 My Current Picks":
                     sc2.link_button("𝕏 X / Twitter", sx_url, use_container_width=True)
                     sc3.link_button("📘 Facebook", sfb_url, use_container_width=True)
                     sc4.link_button("✈️ Telegram", stg_url, use_container_width=True)
+
                 for p in display_rows:
                     f = fight_lookup.get(p["fight_id"])
                     if not f:
@@ -977,6 +1004,7 @@ elif selected_page == "🏆 Leaderboard":
         if default_lg == "GLOBAL":
             default_lg = qp_league if qp_league != "GLOBAL" else ""
         filter_lg = st.text_input("Enter Local Predictor Name:", value=default_lg, placeholder="e.g. REDLIONPUB").strip().upper()
+
     if board_mode.startswith("🏠") and filter_lg and filter_lg in all_leagues:
         if all_leagues[filter_lg].get("prize_note"):
             st.info(f"🏆 **{filter_lg} Prize / Bragging Rights:** {all_leagues[filter_lg]['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
@@ -1016,6 +1044,7 @@ elif selected_page == "🏆 Leaderboard":
                 board[existing_key]["_streak"] = 0
             if is_exact:
                 board[existing_key]["Exact Calls"] += 1
+
     if board:
         rows_out = []
         for u_data in board.values():
@@ -1059,6 +1088,7 @@ elif selected_page == "🏆 Leaderboard":
             st.info("👆 Type a Local Predictor Name above to see its standings.")
         else:
             st.info("No scored picks yet for this timeframe — results appear automatically as soon as fights finish!")
+
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
     pwd = st.text_input("Admin Password", type="password")
@@ -1094,6 +1124,7 @@ elif selected_page == "🔐 Promoter Admin":
                     st.success(f"Updated {len(matching_ids)} bouts on {sel_date} to {sel_tv}!")
                     st.rerun()
                 st.divider()
+
                 st.markdown("**✏️ Edit Single Fight Event / TV Broadcaster & Records:**")
                 rec_lbl = st.selectbox("Select Fight to Update", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_rec_sel")
                 rec_f = next(f for f in all_fights if f["id"].startswith(rec_lbl.split("(")[-1].replace(")", "")))
@@ -1116,6 +1147,7 @@ elif selected_page == "🔐 Promoter Admin":
                 del_lg_name = st.selectbox("Select Local Predictor to Delete", sorted(list(all_leagues.keys())), key="adm_del_lg")
                 if st.button("🗑️ Delete Local Predictor, Its Fights & Picks", key="adm_del_lg_btn"):
                     supabase.table("picks").delete().eq("league_code", del_lg_name).execute(); supabase.table("fights").delete().eq("league_scope", del_lg_name).execute(); supabase.table("leagues").delete().eq("league_name", del_lg_name).execute(); st.success("Deleted!"); st.rerun()
+
         with st.expander(f"📋 4. All Player Picks Submitted ({len(all_picks)})", expanded=False):
             if all_picks:
                 fight_names = {f["id"]: f"{f['fighter_a']} vs {f['fighter_b']}" for f in all_fights}
