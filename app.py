@@ -293,18 +293,18 @@ def format_uk_dual_odds(odds_str):
 def get_watch_info(event_name, fighter_a="", fighter_b=""):
     ev = (event_name or "").lower()
     if "dazn" in ev:
-        return "DAZN UK", DAZN_AFFILIATE_URL
+        return "Live on DAZN UK", DAZN_AFFILIATE_URL
     if "sky" in ev or "now" in ev:
-        return "Sky Sports / NOW", NOW_SPORTS_URL
+        return "Live on Sky Sports / NOW", NOW_SPORTS_URL
     if "tnt" in ev or "discovery" in ev:
-        return "TNT Sports / discovery+", TNT_SPORTS_URL
+        return "Live on TNT Sports / discovery+", TNT_SPORTS_URL
     if "prime" in ev or "amazon" in ev:
-        return "Amazon Prime Video UK", PRIME_VIDEO_URL
+        return "Live on Amazon Prime Video UK", PRIME_VIDEO_URL
     if "netflix" in ev:
-        return "Netflix", ""
+        return "Live on Netflix", ""
     fallback_url = DAZN_AFFILIATE_URL or PRIME_VIDEO_URL or NOW_SPORTS_URL or TNT_SPORTS_URL
     if fallback_url:
-        return "Live Boxing Streams (DAZN • Prime • Sky • TNT)", fallback_url
+        return "Check Live UK TV & Streaming", fallback_url
     return "", ""
 
 def calculate_fight_points(pick, fight):
