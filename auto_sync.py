@@ -1,112 +1,217 @@
 import os
 import re
-import urllib.parse
 import requests
+from datetime import datetime, timezone
 from supabase import create_client
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-HEADERS = {"User-Agent": "FreeBoxingFightNightPredictor/1.0 (freeboxingfightnightpredictor@gmail.com)"}
-ODDS_HOST = "https://" + ".".join(["api", "the-odds-api", "com"])
-TSDB_HOST = "https://" + ".".join(["www", "thesportsdb", "com"])
-WIKI_HOST = "https://" + ".".join(["en", "wikipedia", "org"])
 
-def fetch_fighter_record(fighter_name):
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
+
+
+def normalize_name(name):
+    return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
+
+
+def fetch_wiki_schedule_lookup():
+    """Fetches 2026 boxing schedule from Wikipedia to extract TV broadcaster & venue at zero API cost."""
+    lookup = {}
+    url = "https://wikipedia.org"
+    params = {
+        "action": "parse",
+        "page": "2026_in_boxing",
+        "prop": "text",
+        "format": "json"
+    }
+    headers = {"User-Agent": "FreeBoxingPredictorBot/1.0 (freeboxingfightnightpredictor@gmail.com)"}
     try:
-        q = urllib.parse.quote(fighter_name)
-        players = requests.get(f"{TSDB_HOST}/api/v1/json/3/searchplayers.php?p={q}", timeout=8).json().get("player") or []
-        for pl in players:
-            if (pl.get("strSport") or "").lower() not in ["fighting", "boxing"]:
+        res = requests.get(url, params=params, headers=headers, timeout=15)
+        if res.status_code != 200:
+            return lookup
+        html = res.json().get("parse", {}).get("text", {}).get("*", "")
+        rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE)
+        for row in rows:
+            cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL | re.IGNORECASE)
+            clean_cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in cells]
+            if len(clean_cells) < 4:
                 continue
-            m = re.search(r"\b(\d{1,2}\s*[–\-]\s*\d{1,2}(?:\s*[–\-]\s*\d{1,2})?)\b", pl.get("strDescriptionEN") or "")
-            if m:
-                rec = re.sub(r"\s*", "", m.group(1)).replace("–", "-")
-                print(f"[Record-TSDB] {fighter_name} -> {rec}")
-                return rec
+            row_joined = " | ".join(clean_cells)
+            broadcaster = ""
+            for kw, label in [
+                ("dazn", "DAZN UK"),
+                ("tnt sports", "TNT Sports"),
+                ("sky sports", "Sky Sports"),
+                ("prime video", "Prime Video"),
+                ("amazon", "Prime Video"),
+                ("espn", "ESPN / Sky Sports"),
+                ("netflix", "Netflix"),
+                ("bbc", "BBC Sport"),
+                ("channel 5", "Channel 5"),
+                ("itv", "ITV"),
+            ]:
+                if kw in row_joined.lower():
+                    broadcaster = label
+                    break
+            venue = ""
+            for cell in clean_cells:
+                if any(v in cell.lower() for v in ["arena", "stadium", "hall", "centre", "center", "garden", "kingdom", "riyadh", "london", "manchester", "las vegas", "new york"]):
+                    if len(cell) <= 65 and "vs" not in cell.lower():
+                        venue = re.sub(r"\[[^\]]+\]", "", cell).strip()
+                        break
+            if broadcaster or venue:
+                words = set(normalize_name(row_joined).split())
+                for w in words:
+                    if len(w) >= 4 and w not in {"boxing", "world", "title", "heavyweight", "lightweight", "welterweight", "middleweight", "featherweight", "bantamweight", "arena", "stadium", "london", "sports", "prime", "video"}:
+                        lookup[w] = {"broadcaster": broadcaster, "venue": venue}
     except Exception as e:
-        print(f"[Record-TSDB] Error for {fighter_name}: {e}")
+        print(f"Wiki schedule lookup skipped: {e}")
+    return lookup
+
+
+def enrich_event_name(base_event, fighter_a, fighter_b, wiki_lookup):
+    clean_base = (base_event or "Pro Boxing").strip()
+    if any(b in clean_base.lower() for b in ["dazn", "sky", "tnt", "prime", "netflix", "bbc", "itv", "channel 5"]):
+        return clean_base
+    surnames = []
+    for full_name in [fighter_a, fighter_b]:
+        parts = normalize_name(full_name).split()
+        if parts:
+            surnames.append(parts[-1])
+    matched = None
+    for sn in surnames:
+        if len(sn) >= 4 and sn in wiki_lookup:
+            matched = wiki_lookup[sn]
+            break
+    if not matched:
+        return clean_base if clean_base.lower() != "boxing" else "Pro Fight Night"
+    parts_out = []
+    if matched.get("venue"):
+        parts_out.append(matched["venue"])
+    elif clean_base.lower() != "boxing":
+        parts_out.append(clean_base)
+    if matched.get("broadcaster"):
+        parts_out.append(f"📺 {matched['broadcaster']}")
+    return " • ".join(parts_out) if parts_out else "Pro Fight Night"
+
+
+def calc_implied_pct(dec_odds):
     try:
-        q_w = urllib.parse.quote(f"{fighter_name} boxer")
-        hits = [h for h in requests.get(f"{WIKI_HOST}/w/api.php?action=query&list=search&srsearch={q_w}&format=json&srlimit=2", headers=HEADERS, timeout=8).json().get("query", {}).get("search", []) if " vs" not in h["title"].lower()]
-        if hits:
-            p_title = urllib.parse.quote(hits[0]["title"])
-            html = requests.get(f"{WIKI_HOST}/w/api.php?action=parse&page={p_title}&prop=text&format=json", headers=HEADERS, timeout=8).json().get("parse", {}).get("text", {}).get("*", "")
-            plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
-            wm = re.search(r"\bWins\s+(\d+)\b.*?\bLosses\s+(\d+)\b", plain, re.IGNORECASE)
-            if wm:
-                dm = re.search(r"\bDraws\s+(\d+)\b", plain, re.IGNORECASE)
-                rec = f"{wm.group(1)}-{wm.group(2)}-{dm.group(1) if dm else '0'}"
-                print(f"[Record-Wiki] {fighter_name} -> {rec}")
-                return rec
+        val = float(dec_odds)
+        if val > 1.0:
+            pct = round((1.0 / val) * 100)
+            return f"{val:.2f} ({pct}%)"
     except Exception:
         pass
-    print(f"[Record] Not found for: {fighter_name}")
-    return "Record TBC"
-def extract_best_uk_odds(event_obj, fighter_a, fighter_b):
-    prices_a, prices_b = [], []
-    for bm in event_obj.get("bookmakers", []):
-        for mkt in bm.get("markets", []):
-            if mkt.get("key") != "h2h":
-                continue
-            for out in mkt.get("outcomes", []):
-                name, price = out.get("name", ""), float(out.get("price", 0) or 0)
-                if price <= 1.0:
-                    continue
-                if name.lower() == fighter_a.lower():
-                    prices_a.append(price)
-                elif name.lower() == fighter_b.lower():
-                    prices_b.append(price)
-    def fmt_odds(p_list):
-        if not p_list:
-            return "Odds TBC"
-        avg_dec = sum(p_list) / len(p_list)
-        imp_pct = round((1.0 / avg_dec) * 100)
-        return f"{avg_dec:.2f} ({imp_pct}%)"
-    return fmt_odds(prices_a), fmt_odds(prices_b)
-def sync_upcoming_fights():
-    existing_res = supabase.table("fights").select("id,record_a,record_b").execute().data or []
-    existing_map = {row["id"]: row for row in existing_res}
-    url = f"{ODDS_HOST}/v4/sports/boxing_boxing/odds/?apiKey={ODDS_API_KEY}&regions=uk,us&markets=h2h&oddsFormat=decimal"
-    resp = requests.get(url, timeout=15)
-    if resp.status_code != 200:
-        print(f"Odds fetch status {resp.status_code}: {resp.text}")
+    return ""
+
+
+def sync_upcoming_odds(existing_map, wiki_lookup):
+    url = f"https://the-odds-api.com{ODDS_API_KEY}&regions=uk,us&markets=h2h&oddsFormat=decimal"
+    res = requests.get(url, timeout=20)
+    print(f"Odds API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
+    if res.status_code != 200:
         return
-    events = resp.json()
-    print(f"Fetched {len(events)} boxing events from The Odds API.")
+    events = res.json() or []
+    now_utc = datetime.now(timezone.utc)
+    upserted = 0
     for ev in events:
         fid = ev.get("id")
-        fa, fb = ev.get("home_team", "").strip(), ev.get("away_team", "").strip()
-        if not (fid and fa and fb):
+        fa = (ev.get("home_team") or "").strip()
+        fb = (ev.get("away_team") or "").strip()
+        commence = ev.get("commence_time")
+        if not (fid and fa and fb and commence):
             continue
-        odds_a, odds_b = extract_best_uk_odds(ev, fa, fb)
-        prev = existing_map.get(fid, {})
-        rec_a = prev.get("record_a") if prev.get("record_a") and prev.get("record_a") != "Record TBC" else fetch_fighter_record(fa)
-        rec_b = prev.get("record_b") if prev.get("record_b") and prev.get("record_b") != "Record TBC" else fetch_fighter_record(fb)
-        payload = {"id": fid, "event_name": ev.get("sport_title", "Pro Boxing"), "fighter_a": fa, "fighter_b": fb, "lock_time": ev.get("commence_time"), "status": "OPEN", "league_scope": "GLOBAL", "record_a": rec_a, "record_b": rec_b, "odds_a": odds_a, "odds_b": odds_b}
-        if fid in existing_map:
-            supabase.table("fights").update({"lock_time": payload["lock_time"], "record_a": rec_a, "record_b": rec_b, "odds_a": odds_a, "odds_b": odds_b}).eq("id", fid).execute()
+        try:
+            dt_lock = datetime.fromisoformat(commence.replace("Z", "+00:00"))
+            if dt_lock <= now_utc:
+                continue
+        except Exception:
+            continue
+        prices_a, prices_b = [], []
+        for bm in ev.get("bookmakers", []):
+            for mkt in bm.get("markets", []):
+                if mkt.get("key") == "h2h":
+                    for out in mkt.get("outcomes", []):
+                        if out.get("name") == fa and out.get("price"):
+                            prices_a.append(float(out["price"]))
+                        elif out.get("name") == fb and out.get("price"):
+                            prices_b.append(float(out["price"]))
+        odds_a_str = calc_implied_pct(sum(prices_a) / len(prices_a)) if prices_a else ""
+        odds_b_str = calc_implied_pct(sum(prices_b) / len(prices_b)) if prices_b else ""
+        old_row = existing_map.get(fid, {})
+        if old_row.get("status") == "FINISHED":
+            continue
+        raw_ev_title = ev.get("sport_title") or "Pro Fight Night"
+        old_ev = old_row.get("event_name") or ""
+        if old_ev and any(k in old_ev.lower() for k in ["dazn", "sky", "tnt", "prime", "matchroom", "queensberry", "boxxer"]):
+            final_event = old_ev
         else:
-            supabase.table("fights").insert(payload).execute()
+            final_event = enrich_event_name(raw_ev_title, fa, fb, wiki_lookup)
+        payload = {
+            "id": fid,
+            "event_name": final_event,
+            "fighter_a": fa,
+            "fighter_b": fb,
+            "lock_time": commence,
+            "status": old_row.get("status") or "OPEN",
+            "league_scope": old_row.get("league_scope") or "GLOBAL",
+            "odds_a": odds_a_str or old_row.get("odds_a") or "",
+            "odds_b": odds_b_str or old_row.get("odds_b") or "",
+            "record_a": old_row.get("record_a") or "",
+            "record_b": old_row.get("record_b") or "",
+        }
+        supabase.table("fights").upsert(payload, on_conflict="id").execute()
+        upserted += 1
+    print(f"Synced {upserted} upcoming fights.")
 
-def sync_completed_results():
-    url = f"{ODDS_HOST}/v4/sports/boxing_boxing/scores/?apiKey={ODDS_API_KEY}&daysFrom=3"
-    resp = requests.get(url, timeout=15)
-    if resp.status_code != 200:
+
+def sync_finished_scores(existing_map):
+    url = f"https://the-odds-api.com{ODDS_API_KEY}&daysFrom=3"
+    res = requests.get(url, timeout=20)
+    print(f"Scores API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
+    if res.status_code != 200:
         return
-    for ev in resp.json():
+    events = res.json() or []
+    graded = 0
+    for ev in events:
         if not ev.get("completed"):
             continue
         fid = ev.get("id")
+        old_row = existing_map.get(fid)
+        if not old_row or old_row.get("status") == "FINISHED":
+            continue
         scores = ev.get("scores") or []
         if len(scores) < 2:
             continue
-        s0, s1 = int(scores[0].get("score", 0)), int(scores[1].get("score", 0))
-        winner = "Draw" if s0 == s1 else (scores[0]["name"] if s0 > s1 else scores[1]["name"])
-        supabase.table("fights").update({"status": "FINISHED", "actual_winner": winner, "actual_method": "Official Result"}).eq("id", fid).eq("status", "OPEN").execute()
+        try:
+            s0_name, s0_val = scores[0]["name"], int(float(scores[0]["score"]))
+            s1_name, s1_val = scores[1]["name"], int(float(scores[1]["score"]))
+            if s0_val > s1_val:
+                winner = s0_name
+            elif s1_val > s0_val:
+                winner = s1_name
+            else:
+                winner = "Draw"
+            supabase.table("fights").update({
+                "status": "FINISHED",
+                "actual_winner": winner,
+                "actual_method": old_row.get("actual_method") or "Official Result",
+            }).eq("id", fid).execute()
+            graded += 1
+        except Exception as e:
+            print(f"Score parse error on {fid}: {e}")
+    print(f"Auto-graded {graded} completed fights.")
+
 
 if __name__ == "__main__":
-    sync_upcoming_fights()
-    sync_completed_results()
-    print("Boxing sync complete.")
+    if not (supabase and ODDS_API_KEY):
+        print("Missing SUPABASE_URL, SUPABASE_KEY, or ODDS_API_KEY.")
+    else:
+        existing_rows = supabase.table("fights").select("*").execute().data or []
+        existing_map = {r["id"]: r for r in existing_rows}
+        wiki_lookup = fetch_wiki_schedule_lookup()
+        print(f"Loaded {len(wiki_lookup)} fighter TV/venue entries from Wikipedia.")
+        sync_upcoming_odds(existing_map, wiki_lookup)
+        sync_finished_scores(existing_map)
