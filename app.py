@@ -291,15 +291,17 @@ def format_uk_dual_odds(odds_str):
         return clean
 
 def get_watch_info(event_name, fighter_a="", fighter_b=""):
-    txt = f"{event_name or ''} {fighter_a or ''} {fighter_b or ''}".lower()
-    if any(k in txt for k in ["dazn", "matchroom", "golden boy", "misfits", "riyadh", "joshua", "benn", "eubank", "canelo", "haney", "garcia", "hearn", "opetaia", "bivol", "beterbiev", "usyk", "smith", "yafai", "galal", "catterall", "wood", "warrington", "buatsi", "azeez"]):
+    ev = (event_name or "").lower()
+    if "dazn" in ev:
         return "DAZN UK", DAZN_AFFILIATE_URL
-    if any(k in txt for k in ["sky", "boxxer", "shakan", "billam-smith", "azim", "whittaker", "jonas", "clarke", "okolie", "riakhporhe", "simpson", "mckenna"]):
+    if "sky" in ev or "now" in ev:
         return "Sky Sports / NOW", NOW_SPORTS_URL
-    if any(k in txt for k in ["tnt", "queensberry", "frank warren", "dubois", "itauma", "joyce", "parker", "zhang", "sheeraz", "hamzah", "ball", "adeleye", "wardley", "fury", "chisora", "cacace", "mccann", "heaney"]):
+    if "tnt" in ev or "discovery" in ev:
         return "TNT Sports / discovery+", TNT_SPORTS_URL
-    if any(k in txt for k in ["prime", "pbc", "davis", "tank", "benavidez", "plant", "charlo", "fundora", "crawford", "spence", "tszyu", "cruz"]):
+    if "prime" in ev or "amazon" in ev:
         return "Amazon Prime Video UK", PRIME_VIDEO_URL
+    if "netflix" in ev:
+        return "Netflix", ""
     fallback_url = DAZN_AFFILIATE_URL or PRIME_VIDEO_URL or NOW_SPORTS_URL or TNT_SPORTS_URL
     if fallback_url:
         return "Live Boxing Streams (DAZN • Prime • Sky • TNT)", fallback_url
