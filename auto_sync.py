@@ -117,7 +117,8 @@ def sync_upcoming_odds(existing_map, schedule_rows):
         return
     events = res.json() or []
     now_utc = datetime.now(timezone.utc)
-    upserted = 0
+    card_broadcasters = {}
+    parsed_events = []
     for ev in events:
         fid = ev.get("id")
         fa = (ev.get("home_team") or "").strip()
@@ -131,6 +132,14 @@ def sync_upcoming_odds(existing_map, schedule_rows):
                 continue
         except Exception:
             continue
+        date_key = dt_lock.strftime("%Y-%m-%d")
+        enriched = enrich_event_name(ev.get("sport_title") or "Pro Fight Night", fa, fb, schedule_rows)
+        if "📺" in enriched:
+            card_broadcasters[date_key] = enriched
+        parsed_events.append((ev, fid, fa, fb, commence, date_key, enriched))
+
+    upserted = 0
+    for ev, fid, fa, fb, commence, date_key, enriched in parsed_events:
         prices_a, prices_b = [], []
         for bm in ev.get("bookmakers", []):
             for mkt in bm.get("markets", []):
@@ -145,12 +154,15 @@ def sync_upcoming_odds(existing_map, schedule_rows):
         old_row = existing_map.get(fid, {})
         if old_row.get("status") == "FINISHED":
             continue
-        raw_ev_title = ev.get("sport_title") or "Pro Fight Night"
         old_ev = old_row.get("event_name") or ""
         if old_ev and any(k in old_ev.lower() for k in ["dazn", "sky", "tnt", "prime", "matchroom", "queensberry", "boxxer", "netflix"]):
             final_event = old_ev
+        elif "📺" in enriched:
+            final_event = enriched
+        elif date_key in card_broadcasters:
+            final_event = card_broadcasters[date_key]
         else:
-            final_event = enrich_event_name(raw_ev_title, fa, fb, schedule_rows)
+            final_event = enriched
         payload = {
             "id": fid,
             "event_name": final_event,
