@@ -290,20 +290,16 @@ def format_uk_dual_odds(odds_str):
     except Exception:
         return clean
 
-def get_watch_info(event_name):
-    ev = (event_name or "").lower()
-    if any(k in ev for k in ["dazn", "matchroom", "golden boy", "misfits", "riyadh"]):
-        return "DAZN UK", DAZN_AFFILIATE_URL
-    if any(k in ev for k in ["sky", "boxxer"]):
-        return "Sky Sports / NOW", NOW_SPORTS_URL
-    if any(k in ev for k in ["tnt", "queensberry", "frank warren"]):
-        return "TNT Sports / discovery+", TNT_SPORTS_URL
-    if any(k in ev for k in ["prime", "pbc"]):
-        return "Amazon Prime Video UK", PRIME_VIDEO_URL
-    if PRIME_VIDEO_URL:
-        return "Prime Video / Live PPV", PRIME_VIDEO_URL
-    if DAZN_AFFILIATE_URL:
-        return "DAZN Boxing", DAZN_AFFILIATE_URL
+def get_watch_info(event_name, fighter_a="", fighter_b=""):
+    txt = f"{event_name or ''} {fighter_a or ''} {fighter_b or ''}".lower()
+    if any(k in txt for k in ["dazn", "matchroom", "golden boy", "misfits", "riyadh", "joshua", "benn", "eubank", "canelo", "haney", "garcia", "hearn", "opetaia", "bivol", "beterbiev", "usyk", "smith", "yafai", "galal", "catterall", "wood", "warrington", "buatsi", "azeez"]):
+        return ("DAZN UK", DAZN_AFFILIATE_URL) if DAZN_AFFILIATE_URL else ("DAZN UK", "")
+    if any(k in txt for k in ["sky", "boxxer", "shakan", "billam-smith", "azim", "whittaker", "jonas", "clarke", "okolie", "riakhporhe", "simpson", "mckenna"]):
+        return ("Sky Sports / NOW", NOW_SPORTS_URL) if NOW_SPORTS_URL else ("Sky Sports", "")
+    if any(k in txt for k in ["tnt", "queensberry", "frank warren", "dubois", "itauma", "joyce", "parker", "zhang", "sheeraz", "hamzah", "ball", "adeleye", "wardley", "fury", "chisora", "cacace", "dennis mccann", "heaney"]):
+        return ("TNT Sports / discovery+", TNT_SPORTS_URL) if TNT_SPORTS_URL else ("TNT Sports", "")
+    if any(k in txt for k in ["prime", "pbc", "davis", "tank", "benavidez", "plant", "charlo", "fundora", "crawford", "spence", "tszyu", "cruze"]):
+        return ("Amazon Prime Video UK", PRIME_VIDEO_URL) if PRIME_VIDEO_URL else ("Prime Video", "")
     return "", ""
 
 def calculate_fight_points(pick, fight):
@@ -704,14 +700,17 @@ if selected_page == "🥊 Make Fight Picks":
                         f"</div>",
                         unsafe_allow_html=True
                     )
-                    broadcaster, watch_url = get_watch_info(f.get("event_name"))
-                    if broadcaster and watch_url and f["status"] == "OPEN":
-                        st.markdown(
-                            f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> Live on <strong>{broadcaster}</strong> — "
-                            f"<a href='{watch_url}' target='_blank' rel='noopener noreferrer'>Stream / Sign Up Here &rarr;</a> "
-                            f"<small style='color:#94a3b8;'>(Affiliate Link • 18+)</small></div>",
-                            unsafe_allow_html=True
-                        )
+                    broadcaster, watch_url = get_watch_info(f.get("event_name"), f.get("fighter_a"), f.get("fighter_b"))
+                    if broadcaster and f["status"] == "OPEN":
+                        if watch_url:
+                            st.markdown(
+                                f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> Live on <strong>{broadcaster}</strong> — "
+                                f"<a href='{watch_url}' target='_blank' rel='noopener noreferrer'>Stream / Sign Up Here &rarr;</a> "
+                                f"<small style='color:#94a3b8;'>(Affiliate Link • 18+)</small></div>",
+                                unsafe_allow_html=True
+                            )
+                        else:
+                            st.markdown(f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> Live on <strong>{broadcaster}</strong></div>", unsafe_allow_html=True)
                     crowd_stats = render_crowd_sentiment(f, all_picks)
                     with st.expander("📊 Tale of the Tape, Bookie Odds & Bout History", expanded=False):
                         rec_a = (f.get("record_a") or "").replace("Record TBC", "").strip()
@@ -1075,15 +1074,16 @@ elif selected_page == "🔐 Promoter Admin":
                 act_w, act_m, act_r = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w), st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"]), st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
                 if st.button("Save Official Result & Bonus Points", type="primary", key="adm_save_res_btn"):
                     supabase.table("fights").update({"status": "FINISHED", "actual_winner": act_w, "actual_method": act_m, "actual_round": act_r if act_m == "KO/TKO" else None}).eq("id", target_f["id"]).execute(); st.success("Updated!"); st.rerun()
-        with st.expander("📋 1B. Edit Fighter Records / Odds Manually", expanded=False):
+        with st.expander("📋 1B. Edit Event / TV Broadcaster & Fighter Records Manually", expanded=False):
             if all_fights:
-                rec_lbl = st.selectbox("Select Fight to Update Records", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_rec_sel")
+                rec_lbl = st.selectbox("Select Fight to Update", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_rec_sel")
                 rec_f = next(f for f in all_fights if f["id"].startswith(rec_lbl.split("(")[-1].replace(")", "")))
+                new_ev = st.text_input("🏟️ Event / TV Broadcaster (e.g. Matchroom • DAZN UK / Queensberry • TNT Sports)", value=rec_f.get("event_name") or "")
                 rc1, rc2 = st.columns(2)
                 new_ra = rc1.text_input(f"🟥 {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
                 new_rb = rc2.text_input(f"🟦 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
-                if st.button("Save Fighter Records", key="adm_save_rec_btn"):
-                    supabase.table("fights").update({"record_a": new_ra.strip(), "record_b": new_rb.strip()}).eq("id", rec_f["id"]).execute(); st.success("Records updated!"); st.rerun()
+                if st.button("Save Event & Fighter Records", key="adm_save_rec_btn"):
+                    supabase.table("fights").update({"event_name": new_ev.strip() or rec_f.get("event_name"), "record_a": new_ra.strip(), "record_b": new_rb.strip()}).eq("id", rec_f["id"]).execute(); st.success("Updated!"); st.rerun()
         with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=True):
             if all_fights:
                 st.dataframe(pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "league_scope", "status", "lock_time", "actual_winner", "actual_method", "actual_round"]], use_container_width=True, hide_index=True)
@@ -1125,4 +1125,4 @@ if TIP_JAR_URL:
     t_col2.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
-st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@https://gmail.com)")
+st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@gmail.com)")
