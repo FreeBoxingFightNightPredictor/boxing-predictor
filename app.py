@@ -409,6 +409,7 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
         method_txt = f"({p['pick_method']})" if p["pick_method"] != "Draw" else ""
         round_txt = f"Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
         st.markdown(f"🥊 **{p['pick_winner']}** {method_txt} {round_txt}")
+    st.info("🔔 **Undercard Alert:** Extra bouts are sometimes added to fight cards closer to fight night — check back before ringwalk so you don't miss out on points!")
     slip_txt = build_share_slip_text(player, league, picks_list, fight_lookup, invite_code)
     slip_link = build_local_invite_link(league, invite_code) if (league != "GLOBAL" and invite_code) else APP_SHARE_URL
     mx_url, mfb_url, _ = build_social_urls(slip_txt, slip_link)
@@ -724,6 +725,9 @@ if selected_page == "🥊 Make Fight Picks":
                             pick_r = None
                             col_r.write("Points")
                         rows_to_save.append({"username": username, "pin": user_pw_packed, "league_code": league_code, "league_pin": invite_code, "fight_id": f["id"], "pick_winner": pick_w, "pick_method": pick_m, "pick_round": pick_r})
+            unpicked_open = [vf for vf in visible_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"]) and vf["id"] not in user_picks]
+            if user_picks and unpicked_open:
+                st.warning(f"🆕 **{len(unpicked_open)} new/unpicked bout(s) on this card!** Make sure to lock in your picks below so you don't miss out on points.")
             if rows_to_save and st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True, key="lock_in_picks_btn"):
                 if supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
@@ -731,6 +735,7 @@ if selected_page == "🥊 Make Fight Picks":
                     st.session_state["confirm_popup"] = {"player": username, "league": league_code, "invite": invite_code, "picks": rows_to_save}
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
+            st.info("🔔 **Check Back Before Ringwalk:** Undercard bouts are sometimes added closer to fight night — pop back in before the first bell so you don't miss extra points!")
             render_affiliate_banner()
             render_amazon_banner()
             if league_code == "GLOBAL":
@@ -882,6 +887,7 @@ elif selected_page == "📋 My Current Picks":
             if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True, key="edit_picks_nav_btn"):
                 st.session_state["next_page"] = "🥊 Make Fight Picks"
                 st.rerun()
+            st.info("🔔 **Tip:** Undercard bouts are sometimes added closer to fight night — check back before ringwalk so you don't miss extra points!")
             if active_lg != "GLOBAL" and league_info.get("prize_note"):
                 st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']}  \n*(Handled offline by host • This site handles no money)*")
             if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
