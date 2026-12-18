@@ -253,7 +253,7 @@ def render_crowd_sentiment(fight, all_picks):
     ko_pct, dec_pct = round((ko_cnt / m_tot) * 100), round((dec_cnt / m_tot) * 100)
     draw_lbl = f" • 🤝 {pct_d}% Draw" if pct_d > 0 else ""
     st.markdown(
-        f"<small>📊 <strong>Crowd Picks ({total} picks):</strong> 🔴 {pct_a}% {fight['fighter_a']} &nbsp;|&nbsp; 🔵 {pct_b}% {fight['fighter_b']}{draw_lbl}</small>"
+        f"<small>📊 <strong>Crowd Picks ({total} picks):</strong> 🟥 {pct_a}% {fight['fighter_a']} &nbsp;|&nbsp; 🟦 {pct_b}% {fight['fighter_b']}{draw_lbl}</small>"
         f"<div class='crowd-bar'><div style='width:{pct_a}%; background:#ef4444;'></div><div style='width:{pct_d}%; background:#94a3b8;'></div><div style='width:{pct_b}%; background:#3b82f6;'></div></div>",
         unsafe_allow_html=True
     )
@@ -674,7 +674,7 @@ if selected_page == "🥊 Make Fight Picks":
                     top_b1, top_b2 = st.columns([3, 1.2])
                     top_b1.caption(f"🏟️ {f['event_name']} • Ringwalk: **{format_fight_times(f['lock_time'])}**")
                     top_b2.markdown(f"<div style='text-align:right;'>{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
-                    st.subheader(f"🔴 {f['fighter_a']}  vs  🔵 {f['fighter_b']}")
+                    st.subheader(f"🟥 {f['fighter_a']}  vs  🟦 {f['fighter_b']}")
                     crowd_stats = render_crowd_sentiment(f, all_picks)
                     with st.expander("📊 Tale of the Tape, Bookie Odds & Bout History", expanded=False):
                         rec_a = (f.get("record_a") or "").replace("Record TBC", "").strip()
@@ -682,12 +682,12 @@ if selected_page == "🥊 Make Fight Picks":
                         odd_a = format_uk_dual_odds(f.get("odds_a"))
                         odd_b = format_uk_dual_odds(f.get("odds_b"))
                         t1, t2, t3 = st.columns(3)
-                        t1.metric(f"🔴 {f['fighter_a']}", odd_a, f"Record: {rec_a}" if rec_a else f"Crowd Backing: {crowd_stats['a_pct']}%")
-                        t2.metric(f"🔵 {f['fighter_b']}", odd_b, f"Record: {rec_b}" if rec_b else f"Crowd Backing: {crowd_stats['b_pct']}%")
+                        t1.metric(f"🟥 {f['fighter_a']}", odd_a, f"Record: {rec_a}" if rec_a else f"Crowd Backing: {crowd_stats['a_pct']}%")
+                        t2.metric(f"🟦 {f['fighter_b']}", odd_b, f"Record: {rec_b}" if rec_b else f"Crowd Backing: {crowd_stats['b_pct']}%")
                         t3.metric("💥 Crowd Method Split", f"{crowd_stats['ko_pct']}% KO / {crowd_stats['dec_pct']}% Dec", f"{crowd_stats['total']} total picks")
                         q_fa, q_fb = urllib.parse.quote(f"{f['fighter_a']} boxrec"), urllib.parse.quote(f"{f['fighter_b']} boxrec")
                         g_host = "https://" + ".".join(["www", "google", "com"])
-                        st.markdown(f"🔎 **Full Bout History:** [🔴 {f['fighter_a']} (BoxRec)]({g_host}/search?q={q_fa}) &nbsp;•&nbsp; [🔵 {f['fighter_b']} (BoxRec)]({g_host}/search?q={q_fb})")
+                        st.markdown(f"🔎 **Full Bout History:** [🟥 {f['fighter_a']} (BoxRec)]({g_host}/search?q={q_fa}) &nbsp;•&nbsp; [🟦 {f['fighter_b']} (BoxRec)]({g_host}/search?q={q_fb})")
                         st.caption("💡 Tip: Picking an underdog (<25% crowd backing) who wins earns you the **💎 Underdog Hunter** badge on the Leaderboard!")
                     locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
                     existing = user_picks.get(f["id"], {})
@@ -1043,8 +1043,8 @@ elif selected_page == "🔐 Promoter Admin":
                 rec_lbl = st.selectbox("Select Fight to Update Records", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_rec_sel")
                 rec_f = next(f for f in all_fights if f["id"].startswith(rec_lbl.split("(")[-1].replace(")", "")))
                 rc1, rc2 = st.columns(2)
-                new_ra = rc1.text_input(f"🔴 {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
-                new_rb = rc2.text_input(f"🔵 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
+                new_ra = rc1.text_input(f"🟥 {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
+                new_rb = rc2.text_input(f"🟦 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
                 if st.button("Save Fighter Records", key="adm_save_rec_btn"):
                     supabase.table("fights").update({"record_a": new_ra.strip(), "record_b": new_rb.strip()}).eq("id", rec_f["id"]).execute(); st.success("Records updated!"); st.rerun()
         with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=True):
