@@ -108,8 +108,14 @@ def calc_implied_pct(dec_odds):
 
 
 def sync_upcoming_odds(existing_map, wiki_lookup):
-    url = f"https://the-odds-api.com{ODDS_API_KEY}&regions=uk,us&markets=h2h&oddsFormat=decimal"
-    res = requests.get(url, timeout=20)
+    url = "https://the-odds-api.com"
+    params = {
+        "apiKey": ODDS_API_KEY,
+        "regions": "uk,us",
+        "markets": "h2h",
+        "oddsFormat": "decimal"
+    }
+    res = requests.get(url, params=params, timeout=20)
     print(f"Odds API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
     if res.status_code != 200:
         return
@@ -168,8 +174,12 @@ def sync_upcoming_odds(existing_map, wiki_lookup):
 
 
 def sync_finished_scores(existing_map):
-    url = f"https://the-odds-api.com{ODDS_API_KEY}&daysFrom=3"
-    res = requests.get(url, timeout=20)
+    url = "https://the-odds-api.com"
+    params = {
+        "apiKey": ODDS_API_KEY,
+        "daysFrom": 3
+    }
+    res = requests.get(url, params=params, timeout=20)
     print(f"Scores API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
     if res.status_code != 200:
         return
