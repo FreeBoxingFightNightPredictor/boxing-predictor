@@ -30,6 +30,8 @@ css_styles = (
     ".invite-hero {background: linear-gradient(135deg, #14261c 0%, #1e293b 100%); border: 2px solid #22c55e; border-radius: 12px; padding: 18px 22px; margin-bottom: 16px;}"
     ".crowd-bar {display: flex; height: 10px; border-radius: 6px; overflow: hidden; margin: 6px 0 10px 0; background: #334155;}"
     ".badge-pill {display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-bottom: 6px;}"
+    ".watch-bar {background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 8px; padding: 6px 12px; margin: 4px 0 8px 0; font-size: 13px;}"
+    ".watch-bar a {color: #38bdf8; font-weight: 700; text-decoration: none;}"
     "</style>"
 )
 st.markdown(css_styles, unsafe_allow_html=True)
@@ -47,6 +49,10 @@ APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.app").rstrip("/")
 TIP_JAR_URL = get_secret("TIP_JAR_URL", "")
 AFFILIATE_TITLE, AFFILIATE_TEXT, AFFILIATE_URL = get_secret("AFFILIATE_TITLE", ""), get_secret("AFFILIATE_TEXT", ""), get_secret("AFFILIATE_URL", "")
 AMAZON_TITLE, AMAZON_TEXT, AMAZON_URL = get_secret("AMAZON_TITLE", ""), get_secret("AMAZON_TEXT", ""), get_secret("AMAZON_URL", "")
+DAZN_AFFILIATE_URL = get_secret("DAZN_AFFILIATE_URL", "")
+PRIME_VIDEO_URL = get_secret("PRIME_VIDEO_URL", "")
+NOW_SPORTS_URL = get_secret("NOW_SPORTS_URL", "")
+TNT_SPORTS_URL = get_secret("TNT_SPORTS_URL", "")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
 def hash_pw(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest() if password else ""
@@ -283,6 +289,22 @@ def format_uk_dual_odds(odds_str):
         return f"{frac_txt} • {dec_val:.2f}{pct_part}"
     except Exception:
         return clean
+
+def get_watch_info(event_name):
+    ev = (event_name or "").lower()
+    if any(k in ev for k in ["dazn", "matchroom", "golden boy", "misfits", "riyadh"]):
+        return "DAZN UK", DAZN_AFFILIATE_URL
+    if any(k in ev for k in ["sky", "boxxer"]):
+        return "Sky Sports / NOW", NOW_SPORTS_URL
+    if any(k in ev for k in ["tnt", "queensberry", "frank warren"]):
+        return "TNT Sports / discovery+", TNT_SPORTS_URL
+    if any(k in ev for k in ["prime", "pbc"]):
+        return "Amazon Prime Video UK", PRIME_VIDEO_URL
+    if PRIME_VIDEO_URL:
+        return "Prime Video / Live PPV", PRIME_VIDEO_URL
+    if DAZN_AFFILIATE_URL:
+        return "DAZN Boxing", DAZN_AFFILIATE_URL
+    return "", ""
 
 def calculate_fight_points(pick, fight):
     if fight["status"] != "FINISHED" or not fight.get("actual_winner"):
@@ -674,7 +696,22 @@ if selected_page == "🥊 Make Fight Picks":
                     top_b1, top_b2 = st.columns([3, 1.2])
                     top_b1.caption(f"🏟️ {f['event_name']} • Ringwalk: **{format_fight_times(f['lock_time'])}**")
                     top_b2.markdown(f"<div style='text-align:right;'>{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
-                    st.subheader(f"🟥 {f['fighter_a']}  vs  🟦 {f['fighter_b']}")
+                    st.markdown(
+                        f"<div style='margin: 4px 0 8px 0; font-size: 21px; font-weight: 800; line-height: 1.4;'>"
+                        f"<span style='background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle; letter-spacing:0.6px;'>RED</span> {f['fighter_a']} "
+                        f"<span style='color:#9ca3af; font-size:15px; font-weight:600; margin:0 6px;'>VS</span> "
+                        f"<span style='background:#1e3a8a; color:#93c5fd; border:1px solid #3b82f6; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle; letter-spacing:0.6px;'>BLUE</span> {f['fighter_b']}"
+                        f"</div>",
+                        unsafe_allow_html=True
+                    )
+                    broadcaster, watch_url = get_watch_info(f.get("event_name"))
+                    if broadcaster and watch_url and f["status"] == "OPEN":
+                        st.markdown(
+                            f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> Live on <strong>{broadcaster}</strong> — "
+                            f"<a href='{watch_url}' target='_blank' rel='noopener noreferrer'>Stream / Sign Up Here &rarr;</a> "
+                            f"<small style='color:#94a3b8;'>(Affiliate Link • 18+)</small></div>",
+                            unsafe_allow_html=True
+                        )
                     crowd_stats = render_crowd_sentiment(f, all_picks)
                     with st.expander("📊 Tale of the Tape, Bookie Odds & Bout History", expanded=False):
                         rec_a = (f.get("record_a") or "").replace("Record TBC", "").strip()
@@ -1088,4 +1125,4 @@ if TIP_JAR_URL:
     t_col2.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
 st.divider()
 st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org")
-st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@gmail.com)")
+st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@https://gmail.com)")
