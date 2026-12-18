@@ -441,7 +441,7 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
     ms2.link_button("𝕏 Post", mx_url, use_container_width=True)
     ms3.link_button("📘 Facebook", mfb_url, use_container_width=True)
     if TIP_JAR_URL:
-        st.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
+        st.link_button("🩹 Tip the Cutman (Keep It 100% Free)", TIP_JAR_URL, use_container_width=True)
     render_affiliate_banner()
     render_amazon_banner()
     st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
@@ -709,13 +709,13 @@ if selected_page == "🥊 Make Fight Picks":
                     if broadcaster and f["status"] == "OPEN":
                         if watch_url:
                             st.markdown(
-                                f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> Live on <strong>{broadcaster}</strong> — "
+                                f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> <strong>{broadcaster}</strong> — "
                                 f"<a href='{watch_url}' target='_blank' rel='noopener noreferrer'>Stream / Sign Up Here &rarr;</a> "
                                 f"<small style='color:#94a3b8;'>(Affiliate Link • 18+)</small></div>",
                                 unsafe_allow_html=True
                             )
                         else:
-                            st.markdown(f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> Live on <strong>{broadcaster}</strong></div>", unsafe_allow_html=True)
+                            st.markdown(f"<div class='watch-bar'>📺 <strong>Where to Watch:</strong> <strong>{broadcaster}</strong></div>", unsafe_allow_html=True)
                     crowd_stats = render_crowd_sentiment(f, all_picks)
                     with st.expander("📊 Tale of the Tape, Bookie Odds & Bout History", expanded=False):
                         rec_a = (f.get("record_a") or "").replace("Record TBC", "").strip()
