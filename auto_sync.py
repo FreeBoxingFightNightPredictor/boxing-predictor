@@ -18,7 +18,7 @@ def normalize_name(name):
 def fetch_wiki_schedule_lookup():
     """Fetches 2026 boxing schedule from Wikipedia to extract TV broadcaster & venue at zero API cost."""
     lookup = {}
-    url = "https://wikipedia.org"
+    url = "https://" + "en.wikipedia.org/w/api.php"
     params = {
         "action": "parse",
         "page": "2026_in_boxing",
@@ -108,7 +108,7 @@ def calc_implied_pct(dec_odds):
 
 
 def sync_upcoming_odds(existing_map, wiki_lookup):
-    url = "https://the-odds-api.com"
+    url = "https://" + "https://the-odds-api.com"
     params = {
         "apiKey": ODDS_API_KEY,
         "regions": "uk,us",
@@ -174,7 +174,7 @@ def sync_upcoming_odds(existing_map, wiki_lookup):
 
 
 def sync_finished_scores(existing_map):
-    url = "https://the-odds-api.com"
+    url = "https://" + "https://the-odds-api.com"
     params = {
         "apiKey": ODDS_API_KEY,
         "daysFrom": 3
