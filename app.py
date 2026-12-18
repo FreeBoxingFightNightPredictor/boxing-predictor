@@ -46,6 +46,7 @@ ADMIN_PASSWORD = get_secret("ADMIN_PASSWORD", "RING2026")
 APP_SHARE_URL = get_secret("APP_SHARE_URL", "https://streamlit.app").rstrip("/")
 TIP_JAR_URL = get_secret("TIP_JAR_URL", "")
 AFFILIATE_TITLE, AFFILIATE_TEXT, AFFILIATE_URL = get_secret("AFFILIATE_TITLE", ""), get_secret("AFFILIATE_TEXT", ""), get_secret("AFFILIATE_URL", "")
+AMAZON_TITLE, AMAZON_TEXT, AMAZON_URL = get_secret("AMAZON_TITLE", ""), get_secret("AMAZON_TEXT", ""), get_secret("AMAZON_URL", "")
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
 def hash_pw(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest() if password else ""
@@ -382,6 +383,11 @@ def render_affiliate_banner():
         title = AFFILIATE_TITLE or "🔥 Fight Night Free Bet Offer (18+)"
         st.markdown(f"<div class='promo-box'><strong>{title}</strong><br/><span>{AFFILIATE_TEXT} — <a href='{AFFILIATE_URL}' target='_blank' rel='noopener noreferrer'>Claim Offer &rarr;</a></span><br/><small style='color:#9ca3af;'>18+ | T&Cs Apply | GambleAware.org</small></div>", unsafe_allow_html=True)
 
+def render_amazon_banner():
+    if AMAZON_URL and AMAZON_TEXT:
+        title = AMAZON_TITLE or "🥊 Fight Night & Gym Gear Picks"
+        st.markdown(f"<div class='promo-box'><strong>{title}</strong><br/><span>{AMAZON_TEXT} — <a href='{AMAZON_URL}' target='_blank' rel='noopener noreferrer'>Shop on Amazon UK &rarr;</a></span><br/><small style='color:#9ca3af;'>As an Amazon Associate I earn from qualifying purchases.</small></div>", unsafe_allow_html=True)
+
 def get_fights():
     return (supabase.table("fights").select("*").order("lock_time", desc=False).execute().data or []) if supabase else []
 
@@ -413,6 +419,7 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
     if TIP_JAR_URL:
         st.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
     render_affiliate_banner()
+    render_amazon_banner()
     st.caption("Click 'Edit My Picks' anytime before ringwalk if you change your mind.")
     if st.button("View My Locked-In Slip", type="primary", use_container_width=True, key="modal_close_btn"):
         st.rerun()
@@ -725,6 +732,7 @@ if selected_page == "🥊 Make Fight Picks":
                     st.session_state["next_page"] = "📋 My Current Picks"
                     st.rerun()
             render_affiliate_banner()
+            render_amazon_banner()
             if league_code == "GLOBAL":
                 st.info("ℹ️ **Next Fight Cards:** Only the upcoming fight card is shown above — the next fight card automatically unlocks here as soon as this one finishes!")
     if "confirm_popup" in st.session_state:
