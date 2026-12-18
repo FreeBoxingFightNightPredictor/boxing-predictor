@@ -1099,8 +1099,8 @@ elif selected_page == "🔐 Promoter Admin":
                 rec_f = next(f for f in all_fights if f["id"].startswith(rec_lbl.split("(")[-1].replace(")", "")))
                 new_ev = st.text_input("🏟️ Event / TV Broadcaster", value=rec_f.get("event_name") or "")
                 rc1, rc2 = st.columns(2)
-                new_ra = rc1.text_input(f"♦️ {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
-                new_rb = rc2.text_input(f"🔹 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
+                new_ra = rc1.text_input(f"🟥 {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
+                new_rb = rc2.text_input(f"🟦 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
                 if st.button("Save Event & Fighter Records", key="adm_save_rec_btn"):
                     supabase.table("fights").update({"event_name": new_ev.strip() or rec_f.get("event_name"), "record_a": new_ra.strip(), "record_b": new_rb.strip()}).eq("id", rec_f["id"]).execute(); st.success("Updated!"); st.rerun()
         with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=False):
