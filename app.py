@@ -293,13 +293,16 @@ def format_uk_dual_odds(odds_str):
 def get_watch_info(event_name, fighter_a="", fighter_b=""):
     txt = f"{event_name or ''} {fighter_a or ''} {fighter_b or ''}".lower()
     if any(k in txt for k in ["dazn", "matchroom", "golden boy", "misfits", "riyadh", "joshua", "benn", "eubank", "canelo", "haney", "garcia", "hearn", "opetaia", "bivol", "beterbiev", "usyk", "smith", "yafai", "galal", "catterall", "wood", "warrington", "buatsi", "azeez"]):
-        return ("DAZN UK", DAZN_AFFILIATE_URL) if DAZN_AFFILIATE_URL else ("DAZN UK", "")
+        return "DAZN UK", DAZN_AFFILIATE_URL
     if any(k in txt for k in ["sky", "boxxer", "shakan", "billam-smith", "azim", "whittaker", "jonas", "clarke", "okolie", "riakhporhe", "simpson", "mckenna"]):
-        return ("Sky Sports / NOW", NOW_SPORTS_URL) if NOW_SPORTS_URL else ("Sky Sports", "")
-    if any(k in txt for k in ["tnt", "queensberry", "frank warren", "dubois", "itauma", "joyce", "parker", "zhang", "sheeraz", "hamzah", "ball", "adeleye", "wardley", "fury", "chisora", "cacace", "dennis mccann", "heaney"]):
-        return ("TNT Sports / discovery+", TNT_SPORTS_URL) if TNT_SPORTS_URL else ("TNT Sports", "")
-    if any(k in txt for k in ["prime", "pbc", "davis", "tank", "benavidez", "plant", "charlo", "fundora", "crawford", "spence", "tszyu", "cruze"]):
-        return ("Amazon Prime Video UK", PRIME_VIDEO_URL) if PRIME_VIDEO_URL else ("Prime Video", "")
+        return "Sky Sports / NOW", NOW_SPORTS_URL
+    if any(k in txt for k in ["tnt", "queensberry", "frank warren", "dubois", "itauma", "joyce", "parker", "zhang", "sheeraz", "hamzah", "ball", "adeleye", "wardley", "fury", "chisora", "cacace", "mccann", "heaney"]):
+        return "TNT Sports / discovery+", TNT_SPORTS_URL
+    if any(k in txt for k in ["prime", "pbc", "davis", "tank", "benavidez", "plant", "charlo", "fundora", "crawford", "spence", "tszyu", "cruz"]):
+        return "Amazon Prime Video UK", PRIME_VIDEO_URL
+    fallback_url = DAZN_AFFILIATE_URL or PRIME_VIDEO_URL or NOW_SPORTS_URL or TNT_SPORTS_URL
+    if fallback_url:
+        return "Live Boxing Streams (DAZN • Prime • Sky • TNT)", fallback_url
     return "", ""
 
 def calculate_fight_points(pick, fight):
