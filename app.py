@@ -1079,24 +1079,38 @@ elif selected_page == "🔐 Promoter Admin":
                 act_w, act_m, act_r = st.selectbox("Official Winner", [target_f["fighter_a"], target_f["fighter_b"], "Draw"], index=def_w), st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"]), st.number_input("Stoppage Round (if KO/TKO)", min_value=1, max_value=12, value=int(target_f["actual_round"]) if target_f.get("actual_round") else 7)
                 if st.button("Save Official Result & Bonus Points", type="primary", key="adm_save_res_btn"):
                     supabase.table("fights").update({"status": "FINISHED", "actual_winner": act_w, "actual_method": act_m, "actual_round": act_r if act_m == "KO/TKO" else None}).eq("id", target_f["id"]).execute(); st.success("Updated!"); st.rerun()
-        with st.expander("📋 1B. Edit Event / TV Broadcaster & Fighter Records Manually", expanded=False):
+        with st.expander("📋 1B. Set TV Broadcaster (Whole Card or Single Fight) & Fighter Records", expanded=True):
             if all_fights:
+                st.markdown("**📺 Quick-Set TV Broadcaster for All Fights on a Date:**")
+                fight_dates = sorted({f["lock_time"][:10] for f in all_fights if f.get("lock_time")})
+                bc1, bc2, bc3 = st.columns([1.4, 1.8, 1.2])
+                sel_date = bc1.selectbox("Fight Date (YYYY-MM-DD)", fight_dates, key="bulk_tv_date")
+                sel_tv = bc2.selectbox("TV Broadcaster", ["DAZN UK", "TNT Sports", "Sky Sports", "Amazon Prime Video UK", "Netflix", "BBC Sport", "Channel 5"], key="bulk_tv_net")
+                bc3.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+                if bc3.button("Apply to Whole Card", type="primary", use_container_width=True, key="bulk_tv_btn"):
+                    matching_ids = [f["id"] for f in all_fights if (f.get("lock_time") or "").startswith(sel_date)]
+                    for mid in matching_ids:
+                        supabase.table("fights").update({"event_name": f"Pro Fight Night • 📺 {sel_tv}"}).eq("id", mid).execute()
+                    st.success(f"Updated {len(matching_ids)} bouts on {sel_date} to {sel_tv}!")
+                    st.rerun()
+                st.divider()
+                st.markdown("**✏️ Edit Single Fight Event / TV Broadcaster & Records:**")
                 rec_lbl = st.selectbox("Select Fight to Update", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_rec_sel")
                 rec_f = next(f for f in all_fights if f["id"].startswith(rec_lbl.split("(")[-1].replace(")", "")))
-                new_ev = st.text_input("🏟️ Event / TV Broadcaster (e.g. Matchroom • DAZN UK / Queensberry • TNT Sports)", value=rec_f.get("event_name") or "")
+                new_ev = st.text_input("🏟️ Event / TV Broadcaster", value=rec_f.get("event_name") or "")
                 rc1, rc2 = st.columns(2)
-                new_ra = rc1.text_input(f"🟥 {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
-                new_rb = rc2.text_input(f"🟦 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
+                new_ra = rc1.text_input(f"♦️ {rec_f['fighter_a']} Record", value=(rec_f.get("record_a") or "").replace("Record TBC", ""), placeholder="e.g. 2-0-0 (1 KO)")
+                new_rb = rc2.text_input(f"🔹 {rec_f['fighter_b']} Record", value=(rec_f.get("record_b") or "").replace("Record TBC", ""), placeholder="e.g. 5-1-0 (2 KOs)")
                 if st.button("Save Event & Fighter Records", key="adm_save_rec_btn"):
                     supabase.table("fights").update({"event_name": new_ev.strip() or rec_f.get("event_name"), "record_a": new_ra.strip(), "record_b": new_rb.strip()}).eq("id", rec_f["id"]).execute(); st.success("Updated!"); st.rerun()
-        with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=True):
+        with st.expander(f"🥊 2. All Fights Created ({len(all_fights)})", expanded=False):
             if all_fights:
                 st.dataframe(pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "league_scope", "status", "lock_time", "actual_winner", "actual_method", "actual_round"]], use_container_width=True, hide_index=True)
                 del_f_label = st.selectbox("Select Any Fight to Delete", [f"{f['fighter_a']} vs {f['fighter_b']} [{f.get('league_scope', 'GLOBAL')}] ({f['id'][:8]})" for f in all_fights], key="adm_del_f")
                 target_del_f = next(f for f in all_fights if f["id"].startswith(del_f_label.split("(")[-1].replace(")", "")))
                 if st.button("🗑️ Delete Selected Fight & Its Picks", key="adm_del_f_btn"):
                     supabase.table("picks").delete().eq("fight_id", target_del_f["id"]).execute(); supabase.table("fights").delete().eq("id", target_del_f["id"]).execute(); st.success("Fight deleted!"); st.rerun()
-        with st.expander(f"🏠 3. All Local Predictors Created ({len(all_leagues)})", expanded=True):
+        with st.expander(f"🏠 3. All Local Predictors Created ({len(all_leagues)})", expanded=False):
             if all_leagues:
                 st.dataframe(pd.DataFrame(list(all_leagues.values())), use_container_width=True, hide_index=True)
                 del_lg_name = st.selectbox("Select Local Predictor to Delete", sorted(list(all_leagues.keys())), key="adm_del_lg")
