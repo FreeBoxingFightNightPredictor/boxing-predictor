@@ -1072,7 +1072,10 @@ elif selected_page == "🔐 Promoter Admin":
                     supabase.table("picks").update({"pin": hash_pw(ap)}).eq("username", au).execute()
                     st.success("Password reset!")
                     st.rerun()
-
+components.html(
+    "<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input').forEach(i=>i.setAttribute('readonly','true'));fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>",
+    height=0,
+)
 if TIP_JAR_URL:
     st.divider()
     tc1, tc2 = st.columns([3, 1.2])
