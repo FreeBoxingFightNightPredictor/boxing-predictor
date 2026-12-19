@@ -760,8 +760,9 @@ if selected_page == "🥊 Make Fight Picks":
                             if pick_w == "Draw":
                                 pick_m, pick_r = "Draw", None
                                 cr.write("—")
-                            elif pick_m == "KO/TKO":
-                                pick_r = cr.number_input("Exact Round (+5 pts)", 1, 12, (int(existing["pick_round"]) if existing.get("pick_round") else 6), key=f"r_{f['id']}")
+                                                        elif pick_m == "KO/TKO":
+                                rd_opts = list(range(1, 13))
+                                pick_r = cr.selectbox("Exact Round (+5 pts)", rd_opts, index=(rd_opts.index(int(existing["pick_round"])) if existing.get("pick_round") in rd_opts else 5), key=f"r_{f['id']}")
                             else:
                                 pick_r = None
                                 cr.write("Points")
@@ -1072,7 +1073,6 @@ elif selected_page == "🔐 Promoter Admin":
                     supabase.table("picks").update({"pin": hash_pw(ap)}).eq("username", au).execute()
                     st.success("Password reset!")
                     st.rerun()
-import streamlit.components.v1 as components
 components.html(
     "<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input').forEach(i=>i.setAttribute('readonly','true'));fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>",
     height=0,
