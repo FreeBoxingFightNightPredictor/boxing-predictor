@@ -296,18 +296,22 @@ def get_watch_info(event_name, fighter_a="", fighter_b=""):
     fallback_url = DAZN_AFFILIATE_URL or PRIME_VIDEO_URL or NOW_SPORTS_URL or TNT_SPORTS_URL
     return ("Check Live UK TV & Streaming", fallback_url) if fallback_url else ("", "")
 def calculate_fight_points(pick, fight):
-    if fight["status"] != "FINISHED" or not fight.get("actual_winner"):
+    if fight.get("status") != "FINISHED" or not fight.get("actual_winner"):
         return 0, False
-    w_pick, m_pick, r_pick = pick["pick_winner"], pick.get("pick_method", "Winner Only"), pick.get("pick_round")
-    w_act, m_act, r_act = fight["actual_winner"], fight.get("actual_method", "Official Result"), fight.get("actual_round")
-    if w_pick == "Draw" and w_act == "Draw":
+    w_pick = (pick.get("pick_winner") or "").strip().lower()
+    m_pick = (pick.get("pick_method") or "Winner Only").strip()
+    r_pick = pick.get("pick_round")
+    w_act = (fight.get("actual_winner") or "").strip().lower()
+    m_act = (fight.get("actual_method") or "Official Result").strip()
+    r_act = fight.get("actual_round")
+    if w_pick == "draw" and w_act == "draw":
         return 15, True
     if w_pick != w_act:
         return 0, False
     pts, perfect = 5, False
     if m_act in ["KO/TKO", "Decision"] and m_pick == m_act:
         pts += 3
-        if m_act == "KO/TKO" and r_pick == r_act:
+        if m_act == "KO/TKO" and str(r_pick) == str(r_act):
             pts, perfect = pts + 5, True
         elif m_act == "Decision":
             perfect = True
