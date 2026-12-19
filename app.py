@@ -1072,6 +1072,7 @@ elif selected_page == "🔐 Promoter Admin":
                     supabase.table("picks").update({"pin": hash_pw(ap)}).eq("username", au).execute()
                     st.success("Password reset!")
                     st.rerun()
+import streamlit.components.v1 as components
 components.html(
     "<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input').forEach(i=>i.setAttribute('readonly','true'));fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>",
     height=0,
