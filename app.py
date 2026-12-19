@@ -479,7 +479,7 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
         method_txt = f"({p['pick_method']})" if p["pick_method"] != "Draw" else ""
         round_txt = f"Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
         st.markdown(f"🥊 **{p['pick_winner']}** {method_txt} {round_txt}")
-    st.info("🔔 **Undercard Alert:** Extra bouts are sometimes added closer to fight night — check back before ringwalk so you don't miss out on points!")
+    st.info("🔔 **Undercard Alert:** Extra bouts are sometimes added to fight cards closer to fight night — check back before ringwalk so you don't miss out on points!")
     slip_txt = build_share_slip_text(player, league, picks_list, fight_lookup, invite_code)
     slip_link = build_local_invite_link(league, invite_code) if (league != "GLOBAL" and invite_code) else APP_SHARE_URL
     mx_url, mfb_url, _ = build_social_urls(slip_txt, slip_link)
@@ -488,7 +488,7 @@ def show_confirmation_modal(player, league, picks_list, fight_lookup, invite_cod
     ms2.link_button("𝕏 Post", mx_url, use_container_width=True)
     ms3.link_button("📘 Facebook", mfb_url, use_container_width=True)
     if TIP_JAR_URL:
-        st.link_button("🩹 Tip the Cutman", TIP_JAR_URL, use_container_width=True)
+        st.link_button("🩹 Tip the Cutman (Keep It 100% Free)", TIP_JAR_URL, use_container_width=True)
     render_affiliate_banner(); render_amazon_banner()
     if st.button("View My Locked-In Slip", type="primary", use_container_width=True, key="modal_close_btn"):
         st.rerun()
@@ -499,7 +499,7 @@ if not supabase:
     st.error("⚠️ Database not connected. Check 'SUPABASE_URL' and 'SUPABASE_KEY' in Streamlit Secrets.")
 all_fights, all_picks, all_leagues = get_fights(), get_all_picks(), get_leagues()
 fight_lookup = {f["id"]: f for f in all_fights}
-is_admin_view = st.query_params.get("admin") == "true"
+is_admin_view = (st.query_params.get("admin") == "true") or bool(st.session_state.get("admin_mode_open"))
 qp_league = str(st.query_params.get("league", "")).strip().upper()
 qp_code = str(st.query_params.get("code", "")).strip().upper()
 invited_league_obj = all_leagues[qp_league] if (qp_league and qp_league != "GLOBAL" and qp_league in all_leagues and qp_code == all_leagues[qp_league]["invite_code"].upper()) else None
@@ -594,10 +594,8 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
             sq = st.text_input("Type part of your nickname (min 2 letters):", key="find_user_q").strip()
             if len(sq) >= 2:
                 matches = [n for n in sorted({r["Nickname"] for r in get_all_registered_players(all_picks, all_leagues)}) if sq.lower() in n.lower()]
-                if matches:
-                    st.success("Matching nicknames: " + ", ".join(f"**{m}**" for m in matches[:15]))
-                else:
-                    st.info("No matching nicknames found yet.")
+                if matches: st.success("Matching nicknames: " + ", ".join(f"**{m}**" for m in matches[:15]))
+                else: st.info("No matching nicknames found yet.")
         with t_reset:
             with st.form("self_reset_pw_form"):
                 r1, r2 = st.columns(2); rst_user, rst_proof = r1.text_input("Your Exact Nickname").strip(), r2.text_input("Your Personal Recovery Word", type="password").strip()
@@ -613,17 +611,23 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                         supabase.table("picks").update({"pin": new_p}).eq("username", u_rows[0]["username"]).execute()
                         st.success("✅ Password updated! Go to the **🔓 Log In** tab to sign in.")
     st.divider()
-    if st.button("🏆 View Public Leaderboard Without Logging In", use_container_width=True, key="guest_lb_btn"):
+    g_c1, g_c2 = st.columns([3, 1])
+    if g_c1.button("🏆 View Public Leaderboard Without Logging In", use_container_width=True, key="guest_lb_btn"):
         st.query_params["view"] = "leaderboard"; st.session_state["current_page"] = "🏆 Leaderboard"; st.rerun()
+    if g_c2.button("🔐 Promoter Admin", use_container_width=True, key="front_admin_btn"):
+        st.session_state["admin_mode_open"] = True; st.session_state["current_page"] = "🔐 Promoter Admin"; st.rerun()
     components.html("<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input,[role=\"combobox\"]').forEach(i=>{i.setAttribute('readonly','true');i.setAttribute('inputmode','none');if(!i.dataset.kb){i.dataset.kb='1';i.addEventListener('focus',()=>i.blur());}});fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>", height=0)
     st.stop()
 nav_options = ["🥊 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"] + (["🔐 Promoter Admin"] if is_admin_view else [])
 if "next_page" in st.session_state:
     st.session_state["current_page"] = st.session_state.pop("next_page")
+if is_admin_view and not is_logged_in and "current_page" not in st.session_state:
+    st.session_state["current_page"] = "🔐 Promoter Admin"
 if "current_page" not in st.session_state or st.session_state["current_page"] not in nav_options:
-    st.session_state["current_page"] = "🏆 Leaderboard" if (public_choice == "leaderboard" and not is_logged_in) else "🥊 Make Fight Picks"
-if not is_logged_in and public_choice == "leaderboard" and not is_admin_view:
+    st.session_state["current_page"] = "🔐 Promoter Admin" if is_admin_view else ("🏆 Leaderboard" if (public_choice == "leaderboard" and not is_logged_in) else "🥊 Make Fight Picks")
+if not is_logged_in and (public_choice == "leaderboard" or is_admin_view):
     if st.button("← Back to Log In / Create Account", type="primary", key="back_to_auth_btn"):
+        st.session_state["admin_mode_open"] = False
         st.query_params.clear()
         st.rerun()
 selected_page = st.radio("Navigation", nav_options, key="current_page", horizontal=True, label_visibility="collapsed")
