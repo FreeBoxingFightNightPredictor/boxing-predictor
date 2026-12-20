@@ -320,9 +320,17 @@ def format_fight_times(lock_iso):
     except Exception:
         return str(lock_iso).replace("T", " ")[:16] + " UTC"
 
-def is_within_last_7_days(lock_iso):
+def is_within_last_365_days(lock_iso):
     try:
-        return datetime.fromisoformat(str(lock_iso).replace(" ", "T").replace("Z", "+00:00")) >= (datetime.now(timezone.utc) - timedelta(days=7))
+        return datetime.fromisoformat(str(lock_iso).replace(" ", "T").replace("Z", "+00:00")) >= (datetime.now(timezone.utc) - timedelta(days=365))
+    except Exception:
+        return True
+
+def is_current_season(lock_iso):
+    try:
+        uk_now = datetime.now(ZoneInfo("Europe/London"))
+        dt_uk = datetime.fromisoformat(str(lock_iso).replace(" ", "T").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/London"))
+        return dt_uk.year == uk_now.year
     except Exception:
         return True
 
@@ -399,7 +407,7 @@ def compute_player_summary(user_rows, fight_lookup):
     total_pts, exact_cnt, scored_cnt, won_cnt, streak, best_streak = 0, 0, 0, 0, 0, 0
     for p in user_rows:
         f = fight_lookup.get(p["fight_id"])
-        if f and (f.get("status") or "").strip().upper() == "FINISHED":
+        if f and (f.get("status") or "").strip().upper() == "FINISHED" and is_current_season(f.get("lock_time")):
             scored_cnt += 1
             pts, is_ex = calculate_fight_points(p, f)
             total_pts += pts
@@ -670,10 +678,10 @@ if selected_page == "🥊 Make Fight Picks":
                 render_local_invite_kit(league_code, invite_code, key_suffix="picks_page", prize_note=league_info.get("prize_note", ""))
     if league_code == "GLOBAL":
         pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
-        all_available_fights = [f for f in pro_fights if f["status"] in ["FINISHED", "CANCELLED"] and is_within_last_7_days(f["lock_time"])] + [f for f in pro_fights if f["status"] == "OPEN" and not is_locked(f["lock_time"])]
+        all_available_fights = [f for f in pro_fights if f["status"] in ["FINISHED", "CANCELLED"] and is_within_last_365_days(f["lock_time"])] + [f for f in pro_fights if f["status"] == "OPEN" and not is_locked(f["lock_time"])]
     else:
         chosen_pro_ids = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
-        all_available_fights = [f for f in all_fights if (f.get("league_scope") or "").upper() == league_code or f["id"] in chosen_pro_ids]
+        all_available_fights = [f for f in all_fights if ((f.get("league_scope") or "").upper() == league_code or f["id"] in chosen_pro_ids) and is_within_last_365_days(f["lock_time"])]
     if not all_available_fights:
         st.info("No fights on this card yet — build your card on **My Current Picks** (if hosting) or check back soon!")
     else:
@@ -905,7 +913,7 @@ elif selected_page == "📋 My Current Picks":
     if disp_rows:
         p_sum = compute_player_summary(disp_rows, fight_lookup)
         sm1, sm2, sm3, sm4 = st.columns(4)
-        sm1.metric("🏆 Total Points", p_sum["pts"]); sm2.metric("🎯 Exact Calls", p_sum["exact"])
+        sm1.metric("🏆 Season Points", p_sum["pts"]); sm2.metric("🎯 Exact Calls", p_sum["exact"])
         sm3.metric("📈 Win Accuracy", f"{p_sum['acc']}%" if p_sum["scored"] > 0 else "—"); sm4.metric("🔥 Best Streak", f"{p_sum['streak']}x")
     st.subheader("📋 My Current Locked-In Picks")
     top_l, top_r = st.columns([3, 1.2])
@@ -924,7 +932,7 @@ elif selected_page == "📋 My Current Picks":
         uk_tz, slip_groups = ZoneInfo("Europe/London"), {}
         for p in disp_rows:
             f = fight_lookup.get(p["fight_id"])
-            if not f: continue
+            if not f or not is_within_last_365_days(f.get("lock_time")): continue
             try:
                 dt_uk = datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(uk_tz)
                 dk, dl = dt_uk.strftime("%Y-%m-%d"), dt_uk.strftime("%a %d %b")
@@ -932,7 +940,7 @@ elif selected_page == "📋 My Current Picks":
             slip_groups.setdefault(dk, {"label": dl, "items": []})["items"].append((p, f))
         s_keys = sorted(slip_groups.keys())
         today_uk = datetime.now(uk_tz).strftime("%Y-%m-%d")
-        def_dk = today_uk if today_uk in slip_groups else next((k for k in s_keys if k >= today_uk), s_keys[-1])
+        def_dk = today_uk if today_uk in slip_groups else (next((k for k in s_keys if k >= today_uk), s_keys[-1]) if s_keys else "")
         d_opts, d_map = [], {}
         for dk in s_keys:
             lbl = f"📅 {slip_groups[dk]['label']} ({len(slip_groups[dk]['items'])})"
@@ -962,8 +970,9 @@ elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1])
     lh1.subheader("Fight Night & Season Standings")
     if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"): st.rerun()
-    cm1, cm2 = st.columns([1.6, 1.4])
-    tf_opts = ["📅 Last 7 Days", "🏆 All-Time"]
+    cur_yr = datetime.now(ZoneInfo("Europe/London")).year
+    cm1, cm2 = st.columns([1.5, 1.5])
+    tf_opts = [f"🏆 {cur_yr} Season", "📅 Last 7 Days", "🌐 All-Time"]
     t_frame = cm2.segmented_control("Timeframe:", tf_opts, default=tf_opts[0], key="lb_tf_seg") or tf_opts[0]
     if is_logged_in:
         u_lgs = get_user_local_leagues(st.session_state["active_user"], all_picks, all_leagues)
@@ -990,7 +999,9 @@ elif selected_page == "🏆 Leaderboard":
         ek = next((k for k in board if k.lower() == p["username"].lower()), p["username"])
         board.setdefault(ek, {"Player": ek, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best": 0, "_upsets": 0, "_has": True})["_has"] = True
         if f_obj and (f_obj.get("status") or "").strip().upper() == "FINISHED":
-            if t_frame.startswith("📅") and not is_within_last_7_days(str(f_obj.get("lock_time") or "").replace(" ", "T")): continue
+            lk_s = str(f_obj.get("lock_time") or "").replace(" ", "T")
+            if t_frame.startswith("🏆") and not is_current_season(lk_s): continue
+            if t_frame.startswith("📅") and datetime.fromisoformat(lk_s.replace("Z", "+00:00")) < (datetime.now(timezone.utc) - timedelta(days=7)): continue
             pts, ex = calculate_fight_points(p, f_obj)
             board[ek]["Total Points"] += pts; board[ek]["Exact Calls"] += (1 if ex else 0)
             breakdown_rows.append({"Player": ek, "Bout": f"{f_obj['fighter_a']} vs {f_obj['fighter_b']}", "Pick": f"{p['pick_winner']} ({p.get('pick_method', '')})", "Result": f"{f_obj.get('actual_winner')} ({f_obj.get('actual_method', '')})", "Pts": pts})
@@ -1021,12 +1032,13 @@ elif selected_page == "🔐 Promoter Admin":
         uk_tz, today_uk = ZoneInfo("Europe/London"), datetime.now(ZoneInfo("Europe/London")).strftime("%Y-%m-%d")
         f_by_date = {}
         for f in all_fights:
+            if not is_within_last_365_days(f.get("lock_time")): continue
             try: dt_u = datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(uk_tz); dk, dl = dt_u.strftime("%Y-%m-%d"), dt_u.strftime("%a %d %b")
             except Exception: dk = dl = (f.get("lock_time") or "TBC")[:10]
             f_by_date.setdefault(dk, {"label": dl, "fights": []})["fights"].append(f)
         adm_dkeys = sorted(f_by_date.keys())
         def_adk = today_uk if today_uk in f_by_date else (next((k for k in adm_dkeys if k >= today_uk), adm_dkeys[-1]) if adm_dkeys else "")
-        past_ungraded = [f for f in all_fights if (f.get("status") or "").upper() not in ["FINISHED", "CANCELLED"] and is_locked(f.get("lock_time"))]
+        past_ungraded = [f for f in all_fights if is_within_last_365_days(f.get("lock_time")) and (f.get("status") or "").upper() not in ["FINISHED", "CANCELLED"] and is_locked(f.get("lock_time"))]
         with st.expander(f"🏆 1. Grade Fight & Award Bonus Points ({len(past_ungraded)} Past Ungraded)", expanded=True):
             if all_fights:
                 g_flt = st.segmented_control("Filter:", [f"⏳ Past Ungraded ({len(past_ungraded)})", "📅 By Date", f"📋 All ({len(all_fights)})"], default=(f"⏳ Past Ungraded ({len(past_ungraded)})" if past_ungraded else "📅 By Date"), key="adm_g_flt") or "📅 By Date"
