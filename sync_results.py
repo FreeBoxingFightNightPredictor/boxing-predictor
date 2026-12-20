@@ -1,5 +1,6 @@
 import os
 import requests
+from datetime import datetime, timezone, timedelta
 from supabase import create_client
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
@@ -12,7 +13,7 @@ def norm(name):
 
 def fetch_completed_results():
     results = {}
-    # 1. Primary: The Odds API Boxing Scores (last 3 days)
+    # 1. Primary: The Odds API Boxing Scores (daysFrom=3)
     try:
         r = requests.get(
             "https://the-odds-api.com",
@@ -29,65 +30,85 @@ def fetch_completed_results():
                 items = list(s_map.items())
                 winner = "Draw" if items[0][1] == items[1][1] else max(items, key=lambda x: x[1])[0]
                 key = tuple(sorted([norm(ev.get("home_team")), norm(ev.get("away_team"))]))
-                entry = {"winner": winner, "method": "Draw" if winner == "Draw" else "Official Result"}
+                entry = {"status": "FINISHED", "winner": winner, "method": "Draw" if winner == "Draw" else "Official Result"}
                 results[ev["id"]] = entry
                 results[key] = entry
     except Exception as e:
         print("Odds API error:", e)
 
-    # 2. Fast Secondary: ESPN Public Boxing Scoreboard (catches bouts faster + KO/Decision method)
+    # 2. Fast Secondary: ESPN Boxing Scoreboard (catches results + KO/Decision + Cancellations)
     try:
-        er = requests.get(
-            "https://espn.com",
-            timeout=15,
-        )
+        er = requests.get("https://espn.com", timeout=15)
         if er.status_code == 200:
             for ev in er.json().get("events", []):
                 comp = (ev.get("competitions") or [{}])[0]
-                if not comp.get("status", {}).get("type", {}).get("completed"):
-                    continue
+                st_type = comp.get("status", {}).get("type", {})
+                st_name = (st_type.get("name") or "").upper()
                 cands = comp.get("competitors", [])
                 if len(cands) < 2:
                     continue
                 names = [c.get("athlete", {}).get("displayName", "") for c in cands]
+                key = tuple(sorted([norm(names[0]), norm(names[1])]))
+                if any(x in st_name for x in ["CANCEL", "POSTPON", "ABANDON"]):
+                    results.setdefault(key, {"status": "CANCELLED", "winner": "Cancelled", "method": "Cancelled"})
+                    continue
+                if not st_type.get("completed"):
+                    continue
                 win_c = next((c for c in cands if c.get("winner")), None)
                 winner = win_c.get("athlete", {}).get("displayName") if win_c else "Draw"
-                detail = (comp.get("status", {}).get("type", {}).get("detail") or "").upper()
+                detail = (st_type.get("detail") or "").upper()
                 method = "KO/TKO" if any(k in detail for k in ["KO", "TKO", "RTD"]) else ("Draw" if winner == "Draw" else "Decision")
-                key = tuple(sorted([norm(names[0]), norm(names[1])]))
-                if key not in results:
-                    results[key] = {"winner": winner, "method": method}
+                results.setdefault(key, {"status": "FINISHED", "winner": winner, "method": method})
     except Exception as e:
-        print("ESPN fallback error:", e)
+        print("ESPN error:", e)
+
+    # 3. Third Source: TheSportsDB Boxing Events (past 4 days, catches UK/DAZN/Queensberry bouts)
+    for d_off in range(0, 4):
+        day_str = (datetime.now(timezone.utc) - timedelta(days=d_off)).strftime("%Y-%m-%d")
+        try:
+            sr = requests.get(
+                "https://thesportsdb.com",
+                params={"d": day_str, "s": "Fighting"},
+                timeout=15,
+            )
+            if sr.status_code == 200:
+                for ev in (sr.json().get("events") or []):
+                    if (ev.get("strLeague") or "").lower().find("box") == -1 and str(ev.get("idLeague")) != "4443":
+                        continue
+                    fa, fb = ev.get("strHomeTeam") or "", ev.get("strAwayTeam") or ""
+                    if not (fa and fb):
+                        continue
+                    key = tuple(sorted([norm(fa), norm(fb)]))
+                    st_raw = (ev.get("strStatus") or "").upper()
+                    if any(x in st_raw for x in ["CANCEL", "POSTPON", "ABD"]):
+                        results.setdefault(key, {"status": "CANCELLED", "winner": "Cancelled", "method": "Cancelled"})
+                        continue
+                    hs, as_ = ev.get("intHomeScore"), ev.get("intAwayScore")
+                    if hs is not None and as_ is not None:
+                        hi, ai = int(hs), int(as_)
+                        winner = "Draw" if hi == ai else (fa if hi > ai else fb)
+                        results.setdefault(key, {"status": "FINISHED", "winner": winner, "method": "Draw" if winner == "Draw" else "Official Result"})
+        except Exception as e:
+            print("TheSportsDB error:", e)
     return results
 
 def main():
-    open_fights = supabase.table("fights").select("*").neq("status", "FINISHED").execute().data or []
+    open_fights = supabase.table("fights").select("*").not_.in_("status", ["FINISHED", "CANCELLED"]).execute().data or []
     if not open_fights:
-        print("No open fights to grade.")
         return
     completed = fetch_completed_results()
-    print(f"Found {len(completed)} completed entries across feeds.")
     for f in open_fights:
         pair_key = tuple(sorted([norm(f.get("fighter_a")), norm(f.get("fighter_b"))]))
         match = completed.get(f["id"]) or completed.get(pair_key)
         if not match:
             continue
-        w_raw = match["winner"]
-        if norm(w_raw) == norm(f["fighter_a"]):
-            w_final = f["fighter_a"]
-        elif norm(w_raw) == norm(f["fighter_b"]):
-            w_final = f["fighter_b"]
-        elif w_raw == "Draw":
-            w_final = "Draw"
-        else:
+        if match["status"] == "CANCELLED":
+            supabase.table("fights").update({"status": "CANCELLED", "actual_winner": "Cancelled", "actual_method": "Cancelled"}).eq("id", f["id"]).execute()
             continue
-        supabase.table("fights").update({
-            "status": "FINISHED",
-            "actual_winner": w_final,
-            "actual_method": match["method"],
-        }).eq("id", f["id"]).execute()
-        print(f"Auto-graded: {f['fighter_a']} vs {f['fighter_b']} -> {w_final} ({match['method']})")
+        w_raw = match["winner"]
+        w_final = f["fighter_a"] if norm(w_raw) == norm(f["fighter_a"]) else (f["fighter_b"] if norm(w_raw) == norm(f["fighter_b"]) else ("Draw" if w_raw == "Draw" else ""))
+        if w_final:
+            supabase.table("fights").update({"status": "FINISHED", "actual_winner": w_final, "actual_method": match["method"]}).eq("id", f["id"]).execute()
 
 if __name__ == "__main__":
     main()
