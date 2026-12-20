@@ -903,19 +903,14 @@ elif selected_page == "📋 My Current Picks":
     if disp_rows:
         p_sum = compute_player_summary(disp_rows, fight_lookup)
         sm1, sm2, sm3, sm4 = st.columns(4)
-        sm1.metric("🏆 Total Points", p_sum["pts"])
-        sm2.metric("🎯 Exact Calls", p_sum["exact"])
-        sm3.metric("📈 Win Accuracy", f"{p_sum['acc']}%" if p_sum["scored"] > 0 else "—")
-        sm4.metric("🔥 Best Streak", f"{p_sum['streak']}x")
+        sm1.metric("🏆 Total Points", p_sum["pts"]); sm2.metric("🎯 Exact Calls", p_sum["exact"])
+        sm3.metric("📈 Win Accuracy", f"{p_sum['acc']}%" if p_sum["scored"] > 0 else "—"); sm4.metric("🔥 Best Streak", f"{p_sum['streak']}x")
     st.subheader("📋 My Current Locked-In Picks")
     top_l, top_r = st.columns([3, 1.2])
-    if active_lg == "GLOBAL":
-        top_l.info(f"🌍 **Main Pro Fight Predictor** — Active Slip for **{check_user}**")
-    else:
-        top_l.success(f"🏠 Local Predictor: **{active_lg}** — Active Slip for **{check_user}**")
+    if active_lg == "GLOBAL": top_l.info(f"🌍 **Main Pro Fight Predictor** — Active Slip for **{check_user}**")
+    else: top_l.success(f"🏠 Local Predictor: **{active_lg}** — Active Slip for **{check_user}**")
     if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True, key="edit_picks_nav_btn"):
         st.session_state["next_page"] = "🥊 Make Fight Picks"; st.rerun()
-    st.info("🔔 **Tip:** Undercard bouts are sometimes added closer to fight night — check back before ringwalk so you don't miss extra points!")
     if active_lg != "GLOBAL" and league_info.get("prize_note"):
         st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']} *(Handled offline by host)*")
     if active_lg != "GLOBAL" and inv and league_info.get("creator_username", "").lower() != check_user.lower():
@@ -924,32 +919,40 @@ elif selected_page == "📋 My Current Picks":
     if not disp_rows:
         st.info("You haven't locked in picks for this predictor yet — click **Go to Fight Card** above!")
     else:
+        uk_tz, slip_groups = ZoneInfo("Europe/London"), {}
+        for p in disp_rows:
+            f = fight_lookup.get(p["fight_id"])
+            if not f: continue
+            try:
+                dt_uk = datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(uk_tz)
+                dk, dl = dt_uk.strftime("%Y-%m-%d"), dt_uk.strftime("%a %d %b")
+            except Exception: dk = dl = (f.get("lock_time") or "TBC")[:10]
+            slip_groups.setdefault(dk, {"label": dl, "items": []})["items"].append((p, f))
+        s_keys = sorted(slip_groups.keys(), reverse=True)
+        d_opts, d_map = [], {}
+        for dk in s_keys:
+            lbl = f"📅 {slip_groups[dk]['label']} ({len(slip_groups[dk]['items'])})"
+            d_opts.append(lbl); d_map[lbl] = dk
+        all_lbl = f"🗓️ All ({len(disp_rows)})"; d_opts.append(all_lbl); d_map[all_lbl] = "ALL"
+        sel_slip_d = st.pills("📅 Filter My Picks by Fight Night Date:", d_opts, default=d_opts[0], key=f"slip_date_pills_{active_lg}") or d_opts[0]
+        shown_pairs = [pair for dk in s_keys for pair in slip_groups[dk]["items"]] if d_map[sel_slip_d] == "ALL" else slip_groups[d_map[sel_slip_d]]["items"]
         with st.expander("📲 Share My Fight Night Picks (WhatsApp, X, Facebook & Telegram)", expanded=False):
-            s_txt = build_share_slip_text(check_user, active_lg, disp_rows, fight_lookup, inv); st.code(s_txt, language="text")
+            s_txt = build_share_slip_text(check_user, active_lg, [x[0] for x in shown_pairs], fight_lookup, inv); st.code(s_txt, language="text")
             s_lnk = build_local_invite_link(active_lg, inv) if (active_lg != "GLOBAL" and inv) else APP_SHARE_URL
             sx_u, sfb_u, stg_u = build_social_urls(s_txt, s_lnk)
             sc1, sc2, sc3, sc4 = st.columns(4)
             sc1.link_button("📲 WhatsApp", build_whatsapp_url(s_txt), use_container_width=True); sc2.link_button("𝕏 X", sx_u, use_container_width=True)
             sc3.link_button("📘 Facebook", sfb_u, use_container_width=True); sc4.link_button("✈️ Telegram", stg_u, use_container_width=True)
-        for p in disp_rows:
-            f = fight_lookup.get(p["fight_id"])
-            if f:
-                with st.container(border=True):
-                    ci, cs = st.columns([3, 1.5])
-                    ci.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}** — Pick: **{p['pick_winner']}** ({p.get('pick_method', '')})")
-                    if f["status"] == "CANCELLED":
-                        cs.info("🚫 Cancelled / Void (0 pts)")
-                    elif f["status"] == "FINISHED":
-                        cs.success(f"Finished (+{calculate_fight_points(p, f)[0]} pts)")
-                    elif is_locked(f["lock_time"]):
-                        try:
-                            hrs_ago = (datetime.now(timezone.utc) - datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00"))).total_seconds() / 3600
-                        except Exception:
-                            hrs_ago = 0
-                        if hrs_ago >= 8: cs.info("⏳ Awaiting Official Result")
-                        else: cs.warning("🔒 Locked (In Play)")
-                    else:
-                        cs.info("🟢 Open to Edit")
+        for p, f in shown_pairs:
+            with st.container(border=True):
+                ci, cs = st.columns([3, 1.5])
+                ci.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}** — Pick: **{p['pick_winner']}** ({p.get('pick_method', '')})")
+                if f["status"] == "CANCELLED": cs.info("🚫 Cancelled / Void (0 pts)")
+                elif f["status"] == "FINISHED": cs.success(f"Finished (+{calculate_fight_points(p, f)[0]} pts)")
+                elif is_locked(f["lock_time"]):
+                    hrs_ago = (datetime.now(timezone.utc) - datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00"))).total_seconds() / 3600
+                    cs.info("⏳ Awaiting Official Result") if hrs_ago >= 8 else cs.warning("🔒 Locked (In Play)")
+                else: cs.info("🟢 Open to Edit")
 elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1])
     lh1.subheader("Fight Night & Season Standings")
