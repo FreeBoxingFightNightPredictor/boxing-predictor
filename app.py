@@ -816,7 +816,9 @@ elif selected_page == "📋 My Current Picks":
     my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
     user_lgs = get_user_local_leagues(check_user, all_picks, all_leagues)
     stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(check_pw_in)
-    active_lg = st.session_state.get("active_league") or (user_lgs[-1] if user_lgs else "GLOBAL")
+    if "my_picks_active_lg" not in st.session_state:
+        st.session_state["my_picks_active_lg"] = "GLOBAL"
+    active_lg = st.session_state["my_picks_active_lg"]
     opts_lg = ["GLOBAL"] + user_lgs + ([active_lg] if active_lg not in (["GLOBAL"] + user_lgs) else [])
     if len(opts_lg) > 1:
         lbl_lg = [("🌍 Main Pro" if c == "GLOBAL" else f"🏠 {c}") for c in opts_lg]
@@ -824,7 +826,7 @@ elif selected_page == "📋 My Current Picks":
         picked_l = st.pills("🏠 Switch Between Your Predictors:", lbl_lg, default=cur_l, key="user_multi_lg_pills")
         if picked_l and picked_l != cur_l:
             active_lg = "GLOBAL" if picked_l == "🌍 Main Pro" else picked_l.replace("🏠 ", "").strip()
-            st.session_state["active_league"] = active_lg
+            st.session_state["my_picks_active_lg"] = active_lg
             st.rerun()
     league_info = all_leagues.get(active_lg, {})
     inv = league_info.get("invite_code", "")
@@ -843,11 +845,11 @@ elif selected_page == "📋 My Current Picks":
                 if j_mode.startswith("🏠"):
                     lo = all_leagues.get(in_lg)
                     if not lo or in_extra.upper() != lo["invite_code"].upper(): st.error("🔒 Invalid League Name or Invite Code.")
-                    else: record_league_member(in_lg, check_user, all_leagues); st.session_state["active_league"] = in_lg; st.rerun()
+                    else: record_league_member(in_lg, check_user, all_leagues); st.session_state["my_picks_active_lg"] = in_lg; st.rerun()
                 elif is_clean_name(in_lg) and in_lg != "GLOBAL" and in_lg not in all_leagues:
                     nc = generate_invite_code(); cp = in_extra[:80] if (in_extra and is_clean_text(in_extra, 80)) else ""
                     supabase.table("leagues").insert({"league_name": in_lg, "invite_code": nc, "creator_username": check_user, "selected_fights": "", "prize_note": cp, "members": check_user}).execute()
-                    st.session_state["active_league"], st.session_state["just_created_league"] = in_lg, True; st.rerun()
+                    st.session_state["my_picks_active_lg"], st.session_state["just_created_league"] = in_lg, True; st.rerun()
                 else: st.error("⚠️ Invalid or already taken Local Predictor Name.")
     if my_rows and supabase:
         exp_lbl = "🛡️ Security & Recovery Word (Configured ✅)" if has_recovery_set(stored_pw) else "⚠️ Set a Recovery Word (Recommended in case you forget your password)"
@@ -928,13 +930,16 @@ elif selected_page == "📋 My Current Picks":
                 dk, dl = dt_uk.strftime("%Y-%m-%d"), dt_uk.strftime("%a %d %b")
             except Exception: dk = dl = (f.get("lock_time") or "TBC")[:10]
             slip_groups.setdefault(dk, {"label": dl, "items": []})["items"].append((p, f))
-        s_keys = sorted(slip_groups.keys(), reverse=True)
+        s_keys = sorted(slip_groups.keys())
+        today_uk = datetime.now(uk_tz).strftime("%Y-%m-%d")
+        def_dk = today_uk if today_uk in slip_groups else next((k for k in s_keys if k >= today_uk), s_keys[-1])
         d_opts, d_map = [], {}
         for dk in s_keys:
             lbl = f"📅 {slip_groups[dk]['label']} ({len(slip_groups[dk]['items'])})"
             d_opts.append(lbl); d_map[lbl] = dk
         all_lbl = f"🗓️ All ({len(disp_rows)})"; d_opts.append(all_lbl); d_map[all_lbl] = "ALL"
-        sel_slip_d = st.pills("📅 Filter My Picks by Fight Night Date:", d_opts, default=d_opts[0], key=f"slip_date_pills_{active_lg}") or d_opts[0]
+        def_lbl = next((o for o in d_opts if d_map[o] == def_dk), d_opts[0])
+        sel_slip_d = st.pills("📅 Filter My Picks by Fight Night Date:", d_opts, default=def_lbl, key=f"slip_date_pills_{active_lg}") or def_lbl
         shown_pairs = [pair for dk in s_keys for pair in slip_groups[dk]["items"]] if d_map[sel_slip_d] == "ALL" else slip_groups[d_map[sel_slip_d]]["items"]
         with st.expander("📲 Share My Fight Night Picks (WhatsApp, X, Facebook & Telegram)", expanded=False):
             s_txt = build_share_slip_text(check_user, active_lg, [x[0] for x in shown_pairs], fight_lookup, inv); st.code(s_txt, language="text")
@@ -1012,104 +1017,115 @@ elif selected_page == "🔐 Promoter Admin":
     if pwd == ADMIN_PASSWORD and supabase:
         reg_players = get_all_registered_players(all_picks, all_leagues)
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Total Fights", len(all_fights)); m2.metric("Local Predictors", len([k for k in all_leagues if k != "GLOBAL"])); m3.metric("Registered Accounts", len(reg_players)); m4.metric("Total Picks", len(all_picks))
-        with st.expander("➕ 1. Add Missing Pro Fight to Main Card", expanded=False):
+        m1.metric("Fights", len(all_fights)); m2.metric("Leagues", len([k for k in all_leagues if k != "GLOBAL"])); m3.metric("Accounts", len(reg_players)); m4.metric("Picks", len(all_picks))
+        uk_tz, today_uk = ZoneInfo("Europe/London"), datetime.now(ZoneInfo("Europe/London")).strftime("%Y-%m-%d")
+        f_by_date = {}
+        for f in all_fights:
+            try: dt_u = datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(uk_tz); dk, dl = dt_u.strftime("%Y-%m-%d"), dt_u.strftime("%a %d %b")
+            except Exception: dk = dl = (f.get("lock_time") or "TBC")[:10]
+            f_by_date.setdefault(dk, {"label": dl, "fights": []})["fights"].append(f)
+        adm_dkeys = sorted(f_by_date.keys())
+        def_adk = today_uk if today_uk in f_by_date else (next((k for k in adm_dkeys if k >= today_uk), adm_dkeys[-1]) if adm_dkeys else "")
+        past_ungraded = [f for f in all_fights if (f.get("status") or "").upper() not in ["FINISHED", "CANCELLED"] and is_locked(f.get("lock_time"))]
+        with st.expander(f"🏆 1. Grade Fight & Award Bonus Points ({len(past_ungraded)} Past Ungraded)", expanded=True):
+            if all_fights:
+                g_flt = st.segmented_control("Filter:", [f"⏳ Past Ungraded ({len(past_ungraded)})", "📅 By Date", f"📋 All ({len(all_fights)})"], default=(f"⏳ Past Ungraded ({len(past_ungraded)})" if past_ungraded else "📅 By Date"), key="adm_g_flt") or "📅 By Date"
+                if g_flt.startswith("⏳") and past_ungraded: pool = past_ungraded
+                elif g_flt.startswith("📅") and adm_dkeys:
+                    d_opts = [f"📅 {f_by_date[k]['label']} ({len(f_by_date[k]['fights'])})" for k in adm_dkeys]
+                    d_map = {f"📅 {f_by_date[k]['label']} ({len(f_by_date[k]['fights'])})": k for k in adm_dkeys}
+                    def_o = next((o for o in d_opts if d_map[o] == def_adk), d_opts[0])
+                    sel_do = st.pills("Tap Fight Night Date:", d_opts, default=def_o, key="adm_grade_dpills") or def_o
+                    pool = f_by_date[d_map[sel_do]]["fights"]
+                else: pool = all_fights
+                b_opts = [f"{'✅' if f['status']=='FINISHED' else ('🚫' if f['status']=='CANCELLED' else '⏳')} {f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in pool]
+                sel_b = st.pills("Tap Bout to Grade:", b_opts, default=b_opts[0], key="adm_grade_bpills") or b_opts[0]
+                tf = next(f for f in pool if f["id"].startswith(sel_b.split("[")[-1].replace("]", "")))
+                aw = st.segmented_control("Outcome:", [tf["fighter_a"], tf["fighter_b"], "Draw", "🚫 Cancelled / Void"], default=tf["fighter_a"], key="adm_aw") or tf["fighter_a"]
+                if aw.startswith("🚫"):
+                    if st.button("Mark Bout as Cancelled / Void (0 pts)", type="primary", use_container_width=True):
+                        supabase.table("fights").update({"status": "CANCELLED", "actual_winner": "Cancelled", "actual_method": "Cancelled", "actual_round": None}).eq("id", tf["id"]).execute(); st.rerun()
+                else:
+                    am = st.segmented_control("Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="adm_am") or "KO/TKO"
+                    ar = st.pills("Round:", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
+                    if st.button("Save Official Result & Bonus Points", type="primary", use_container_width=True):
+                        supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); st.rerun()
+
+        with st.expander("➕ 2. Add Missing Pro Fight to Main Card", expanded=False):
             with st.form("adm_add_pro_fight_form"):
                 a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
                 ac1, ac2 = st.columns(2); a_fa, a_fb = ac1.text_input("Fighter A (Red Corner)"), ac2.text_input("Fighter B (Blue Corner)")
                 aw1, aw2 = st.columns(2); a_wt, a_ti = aw1.text_input("Weight Division (Optional)"), aw2.text_input("Title Belt(s) (Optional)")
                 ad1, ad2 = st.columns(2); a_dt, a_tm = ad1.date_input("Fight Date"), ad2.time_input("Ringwalk Lock Time (UK)")
-                if st.form_submit_button("➕ Publish Bout to Main Card", type="primary") and a_fa.strip() and a_fb.strip():
-                    lock_iso = datetime.combine(a_dt, a_tm).replace(tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
+                if st.form_submit_button("➕ Publish Bout to Main Card", type="primary", use_container_width=True) and a_fa.strip() and a_fb.strip():
+                    lock_iso = datetime.combine(a_dt, a_tm).replace(tzinfo=uk_tz).astimezone(timezone.utc).isoformat()
                     supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": a_ev.strip(), "fighter_a": a_fa.strip(), "fighter_b": a_fb.strip(), "weight_class": a_wt.strip(), "title_info": a_ti.strip(), "lock_time": lock_iso, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
                     st.success(f"Added **{a_fa} vs {a_fb}**!"); st.rerun()
-        past_ungraded = [f for f in all_fights if (f.get("status") or "").upper() not in ["FINISHED", "CANCELLED"] and is_locked(f.get("lock_time"))]
-        with st.expander(f"🏆 2. Grade Fight & Award Bonus Points ({len(past_ungraded)} Past Bouts Awaiting Result)", expanded=bool(past_ungraded)):
-            if all_fights:
-                g_scope = st.segmented_control("Filter:", [f"⏳ Past Ungraded ({len(past_ungraded)})", f"📋 All Fights ({len(all_fights)})"], default=(f"⏳ Past Ungraded ({len(past_ungraded)})" if past_ungraded else f"📋 All Fights ({len(all_fights)})"), key="adm_g_flt") or ""
-                pool = past_ungraded if (g_scope.startswith("⏳") and past_ungraded) else all_fights
-                sl = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in pool])
-                tf = next(f for f in pool if f["id"].startswith(sl.split("(")[-1].replace(")", "")))
-                aw = st.segmented_control("Official Outcome:", [tf["fighter_a"], tf["fighter_b"], "Draw", "🚫 Cancelled / Void"], default=tf["fighter_a"], key="adm_aw") or tf["fighter_a"]
-                if aw.startswith("🚫"):
-                    if st.button("Mark Bout as Cancelled / Void (0 pts)", type="primary"):
-                        supabase.table("fights").update({"status": "CANCELLED", "actual_winner": "Cancelled", "actual_method": "Cancelled", "actual_round": None}).eq("id", tf["id"]).execute(); st.rerun()
-                else:
-                    am = st.segmented_control("Winning Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="adm_am") or "KO/TKO"
-                    ar = st.pills("Stoppage Round:", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
-                    if st.button("Save Official Result & Bonus Points", type="primary"):
-                        supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); st.rerun()
-        with st.expander("📋 3. Edit TV Broadcaster, Weight Division, Title Belts & Records", expanded=False):
-            if all_fights:
-                fdates = sorted({f["lock_time"][:10] for f in all_fights if f.get("lock_time")}); bc1, bc2, bc3 = st.columns([1.4, 1.8, 1.2])
-                s_dt, s_tv = bc1.selectbox("Date", fdates, key="adm_bulk_dt"), bc2.selectbox("TV Broadcaster", ["DAZN UK", "TNT Sports", "Sky Sports", "Amazon Prime Video UK", "Netflix"], key="adm_bulk_tv")
-                if bc3.button("Apply to Whole Card", type="primary"):
-                    for f in all_fights:
-                        if (f.get("lock_time") or "").startswith(s_dt): supabase.table("fights").update({"event_name": f"Pro Fight Night • 📺 {s_tv}"}).eq("id", f["id"]).execute()
+        with st.expander("📺 3. Edit TV Broadcaster, Weight Division, Titles & Records", expanded=False):
+            if adm_dkeys:
+                ed_opts = [f"📅 {f_by_date[k]['label']}" for k in adm_dkeys]; ed_map = {f"📅 {f_by_date[k]['label']}": k for k in adm_dkeys}
+                def_eo = next((o for o in ed_opts if ed_map[o] == def_adk), ed_opts[0])
+                sel_eo = st.pills("Tap Fight Night Date:", ed_opts, default=def_eo, key="adm_ed_dpills") or def_eo
+                ed_dk = ed_map[sel_eo]
+                s_tv = st.pills("Tap TV Broadcaster for Whole Card:", ["DAZN UK", "TNT Sports", "Sky Sports", "Amazon Prime Video UK", "Netflix"], default="DAZN UK", key="adm_tv_pills") or "DAZN UK"
+                if st.button(f"Apply 📺 {s_tv} to All Bouts on {f_by_date[ed_dk]['label']}", type="primary", use_container_width=True):
+                    for f in f_by_date[ed_dk]["fights"]: supabase.table("fights").update({"event_name": f"Pro Fight Night • 📺 {s_tv}"}).eq("id", f["id"]).execute()
                     st.rerun()
-                rl = st.selectbox("Edit Single Bout", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights]); rf = next(f for f in all_fights if f["id"].startswith(rl.split("(")[-1].replace(")", "")))
-                nev, nwt, nti, nra, nrb = st.text_input("Event / TV", value=rf.get("event_name") or ""), st.text_input("Weight Division", value=rf.get("weight_class") or ""), st.text_input("Title Belt(s)", value=rf.get("title_info") or ""), st.text_input(f"{rf['fighter_a']} Record", value=rf.get("record_a") or ""), st.text_input(f"{rf['fighter_b']} Record", value=rf.get("record_b") or "")
-                if st.button("Save Bout Details"): supabase.table("fights").update({"event_name": nev.strip(), "weight_class": nwt.strip(), "title_info": nti.strip(), "record_a": nra.strip(), "record_b": nrb.strip()}).eq("id", rf["id"]).execute(); st.rerun()
-
-        with st.expander(f"👥 4. All Registered Players ({len(reg_players)} Accounts — Including 0 Picks)", expanded=True):
+                eb_opts = [f"{f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in f_by_date[ed_dk]["fights"]]
+                sel_eb = st.pills("Or Tap Single Bout to Edit Details:", eb_opts, default=eb_opts[0], key="adm_ed_bpills") or eb_opts[0]
+                rf = next(f for f in f_by_date[ed_dk]["fights"] if f["id"].startswith(sel_eb.split("[")[-1].replace("]", "")))
+                nev, nwt, nti = st.text_input("Event / TV", value=rf.get("event_name") or ""), st.text_input("Weight Division", value=rf.get("weight_class") or ""), st.text_input("Title Belt(s)", value=rf.get("title_info") or "")
+                rc1, rc2 = st.columns(2); nra, nrb = rc1.text_input(f"{rf['fighter_a']} Record", value=rf.get("record_a") or ""), rc2.text_input(f"{rf['fighter_b']} Record", value=rf.get("record_b") or "")
+                if st.button("Save Bout Details", use_container_width=True): supabase.table("fights").update({"event_name": nev.strip(), "weight_class": nwt.strip(), "title_info": nti.strip(), "record_a": nra.strip(), "record_b": nrb.strip()}).eq("id", rf["id"]).execute(); st.rerun()
+        with st.expander(f"👥 4. Registered Players ({len(reg_players)}) & Password Reset", expanded=False):
             if reg_players:
                 df_reg = pd.DataFrame(reg_players)
                 st.dataframe(df_reg, use_container_width=True, hide_index=True)
-                st.download_button("📥 Export Registered Players CSV", df_reg.to_csv(index=False).encode("utf-8"), "registered-players.csv", "text/csv", key="exp_reg_csv")
-                del_acct = st.selectbox("Select Player Account to Delete Completely", [r["Nickname"] for r in reg_players], key="adm_del_acct_sel")
-                if st.button("🗑️ Completely Delete Player Account (Frees Nickname)", type="primary", key="adm_del_acct_btn"):
-                    delete_player_completely(del_acct, all_leagues)
-                    st.success(f"Deleted **{del_acct}** completely from the system!")
-                    st.rerun()
-        with st.expander("🔑 5. Reset a Player's Personal Password", expanded=False):
-            u_rst = sorted(list({p["username"] for p in all_picks}))
-            if u_rst:
-                au = st.selectbox("Select Player (With Saved Picks)", u_rst, key="adm_rst_u")
-                ap = st.text_input("Temporary Password (6+ chars)", key="adm_rst_p").strip()
-                if st.button("Update Player Password", key="adm_rst_btn") and len(ap) >= 6:
-                    supabase.table("picks").update({"pin": hash_pw(ap)}).eq("username", au).execute()
-                    st.success("Password reset!")
-                    st.rerun()
-        with st.expander(f"🥊 6. All Fights Created ({len(all_fights)})", expanded=False):
-            if all_fights:
-                df_f = pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "weight_class", "title_info", "league_scope", "status", "lock_time"]]
-                st.dataframe(df_f, use_container_width=True, hide_index=True)
-                st.download_button("📥 Export Fights CSV", df_f.to_csv(index=False).encode("utf-8"), "fights-export.csv", "text/csv", key="exp_f_csv")
-                df_lbl = st.selectbox("Select Fight to Delete", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][:8]})" for f in all_fights], key="adm_del_f_sel")
-                df_obj = next(f for f in all_fights if f["id"].startswith(df_lbl.split("(")[-1].replace(")", "")))
-                if st.button("🗑️ Delete Selected Fight & Its Picks", key="adm_del_f_btn"):
-                    supabase.table("picks").delete().eq("fight_id", df_obj["id"]).execute()
-                    supabase.table("fights").delete().eq("id", df_obj["id"]).execute()
-                    st.rerun()
+                st.download_button("📥 Export Players CSV", df_reg.to_csv(index=False).encode("utf-8"), "registered-players.csv", "text/csv", key="exp_reg_csv", use_container_width=True)
+                sel_u = st.pills("Tap Player Account:", [r["Nickname"] for r in reg_players], default=reg_players[0]["Nickname"], key="adm_u_pills") or reg_players[0]["Nickname"]
+                u_act = st.segmented_control("Action:", ["🔑 Reset Password", "🗑️ Delete Account Completely"], default="🔑 Reset Password", key="adm_u_act") or "🔑 Reset Password"
+                if u_act.startswith("🔑"):
+                    ap = st.text_input("New Temporary Password (6+ chars)", key="adm_rst_p").strip()
+                    if st.button(f"Update Password for {sel_u}", type="primary", use_container_width=True) and len(ap) >= 6:
+                        supabase.table("picks").update({"pin": hash_pw(ap)}).eq("username", sel_u).execute(); st.success("Password reset!"); st.rerun()
+                elif st.button(f"🗑️ Permanently Delete {sel_u}", type="primary", use_container_width=True):
+                    delete_player_completely(sel_u, all_leagues); st.rerun()
 
-        with st.expander(f"🏠 7. All Local Predictors Created ({len([k for k in all_leagues if k != 'GLOBAL'])})", expanded=False):
-            local_keys = sorted([k for k in all_leagues.keys() if k != "GLOBAL"])
-            if local_keys:
-                df_l = pd.DataFrame([all_leagues[k] for k in local_keys])
-                st.dataframe(df_l, use_container_width=True, hide_index=True)
-                st.download_button("📥 Export Leagues CSV", df_l.to_csv(index=False).encode("utf-8"), "leagues-export.csv", "text/csv", key="exp_l_csv")
-                dl_lg = st.selectbox("Select Local Predictor to Delete", local_keys, key="adm_del_lg_sel")
-                if st.button("🗑️ Delete Local Predictor, Its Fights & Picks", key="adm_del_lg_btn"):
-                    supabase.table("picks").delete().eq("league_code", dl_lg).execute()
-                    supabase.table("fights").delete().eq("league_scope", dl_lg).execute()
-                    supabase.table("leagues").delete().eq("league_name", dl_lg).execute()
-                    st.rerun()
-        with st.expander(f"📋 8. All Player Picks Submitted ({len(all_picks)})", expanded=False):
-            if all_picks:
+        with st.expander(f"🗑️ 5. Manage / Delete Fights ({len(all_fights)}) & Local Leagues ({len([k for k in all_leagues if k != 'GLOBAL'])})", expanded=False):
+            m_tab = st.segmented_control("Manage:", ["🥊 Fights", "🏠 Local Leagues", "📋 Individual Picks", "🔄 Reset Season"], default="🥊 Fights", key="adm_m_seg") or "🥊 Fights"
+            if m_tab.startswith("🥊") and adm_dkeys:
+                df_f = pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "league_scope", "status", "lock_time"]]
+                st.download_button("📥 Export Fights CSV", df_f.to_csv(index=False).encode("utf-8"), "fights-export.csv", "text/csv", key="exp_f_csv", use_container_width=True)
+                dd_opts = [f"📅 {f_by_date[k]['label']}" for k in adm_dkeys]; dd_map = {f"📅 {f_by_date[k]['label']}": k for k in adm_dkeys}
+                sel_dd = st.pills("Tap Date:", dd_opts, default=next((o for o in dd_opts if dd_map[o] == def_adk), dd_opts[0]), key="adm_del_dpills") or dd_opts[0]
+                db_opts = [f"{f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in f_by_date[dd_map[sel_dd]]["fights"]]
+                sel_db = st.pills("Tap Bout to Delete:", db_opts, default=db_opts[0], key="adm_del_bpills") or db_opts[0]
+                df_obj = next(f for f in f_by_date[dd_map[sel_dd]]["fights"] if f["id"].startswith(sel_db.split("[")[-1].replace("]", "")))
+                if st.button(f"🗑️ Delete {df_obj['fighter_a']} vs {df_obj['fighter_b']}", type="primary", use_container_width=True):
+                    supabase.table("picks").delete().eq("fight_id", df_obj["id"]).execute(); supabase.table("fights").delete().eq("id", df_obj["id"]).execute(); st.rerun()
+            elif m_tab.startswith("🏠"):
+                lkeys = sorted([k for k in all_leagues.keys() if k != "GLOBAL"])
+                if lkeys:
+                    st.dataframe(pd.DataFrame([all_leagues[k] for k in lkeys]), use_container_width=True, hide_index=True)
+                    dl_lg = st.pills("Tap League to Delete:", lkeys, default=lkeys[0], key="adm_del_lg_pills") or lkeys[0]
+                    if st.button(f"🗑️ Delete League {dl_lg}", type="primary", use_container_width=True):
+                        supabase.table("picks").delete().eq("league_code", dl_lg).execute(); supabase.table("fights").delete().eq("league_scope", dl_lg).execute(); supabase.table("leagues").delete().eq("league_name", dl_lg).execute(); st.rerun()
+            elif m_tab.startswith("📋") and all_picks:
                 f_names = {f["id"]: f"{f['fighter_a']} vs {f['fighter_b']}" for f in all_fights}
                 df_p = pd.DataFrame([{"Player": p["username"], "Predictor": p.get("league_code", "GLOBAL"), "Bout": f_names.get(p["fight_id"], p["fight_id"]), "Pick": p["pick_winner"], "Method": p.get("pick_method", ""), "Round": p.get("pick_round")} for p in all_picks])
                 st.dataframe(df_p, use_container_width=True, hide_index=True)
-                st.download_button("📥 Export Picks CSV", df_p.to_csv(index=False).encode("utf-8"), "picks-export.csv", "text/csv", key="exp_p_csv")
-                p_opts = [f"#{i + 1} | {p['username']} -> {f_names.get(p['fight_id'], p['fight_id'])} ({p['pick_winner']})" for i, p in enumerate(all_picks)]
-                sel_s = st.selectbox("Delete One Specific Pick", p_opts, key="del_one_pick")
-                if st.button("🗑️ Delete This Single Pick", key="adm_del_one_pick_btn"):
-                    tp = all_picks[int(sel_s.split("|")[0].replace("#", "").strip()) - 1]
-                    supabase.table("picks").delete().eq("username", tp["username"]).eq("fight_id", tp["fight_id"]).execute()
-                    st.rerun()
-        with st.expander("🔄 9. Reset Season Leaderboard (Clear All Picks Only)", expanded=False):
-            if st.checkbox("Yes, clear all player picks and reset points to 0", key="confirm_lb_reset") and st.button("Reset Leaderboard Now", type="primary"):
-                supabase.table("picks").delete().neq("username", "").execute()
-                st.rerun()
+                st.download_button("📥 Export Picks CSV", df_p.to_csv(index=False).encode("utf-8"), "picks-export.csv", "text/csv", key="exp_p_csv", use_container_width=True)
+                pu_opts = sorted(list({p["username"] for p in all_picks}))
+                sel_pu = st.pills("Filter Picks by Player:", pu_opts, default=pu_opts[0], key="adm_pu_pills") or pu_opts[0]
+                u_p_list = [p for p in all_picks if p["username"] == sel_pu]
+                up_labels = [f"{f_names.get(p['fight_id'], p['fight_id'])} ({p['pick_winner']}) [{p['fight_id'][:6]}]" for p in u_p_list]
+                sel_up = st.pills("Tap Pick to Delete:", up_labels, default=up_labels[0], key="adm_up_pills") or up_labels[0]
+                if st.button("🗑️ Delete Selected Pick", type="primary", use_container_width=True):
+                    tp = next(p for p in u_p_list if p["fight_id"].startswith(sel_up.split("[")[-1].replace("]", "")))
+                    supabase.table("picks").delete().eq("username", tp["username"]).eq("fight_id", tp["fight_id"]).execute(); st.rerun()
+            elif m_tab.startswith("🔄"):
+                if st.checkbox("Yes, clear all player picks and reset points to 0", key="confirm_lb_reset") and st.button("Reset Leaderboard Now", type="primary", use_container_width=True):
+                    supabase.table("picks").delete().neq("username", "").execute(); st.rerun()
 
 components.html("<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input,[role=\"combobox\"]').forEach(i=>{i.setAttribute('readonly','true');i.setAttribute('inputmode','none');if(!i.dataset.kb){i.dataset.kb='1';i.addEventListener('focus',()=>i.blur());}});fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>", height=0)
 if TIP_JAR_URL:
