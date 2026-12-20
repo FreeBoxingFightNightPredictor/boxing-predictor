@@ -954,8 +954,7 @@ elif selected_page == "📋 My Current Picks":
 elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1])
     lh1.subheader("Fight Night & Season Standings")
-    if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"):
-        st.rerun()
+    if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"): st.rerun()
     cm1, cm2 = st.columns([1.6, 1.4])
     tf_opts = ["📅 Last 7 Days", "🏆 All-Time"]
     t_frame = cm2.segmented_control("Timeframe:", tf_opts, default=tf_opts[0], key="lb_tf_seg") or tf_opts[0]
@@ -977,8 +976,7 @@ elif selected_page == "🏆 Leaderboard":
     board = {m: {"Player": m, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best": 0, "_upsets": 0, "_has": False} for m in (get_league_roster(f_lg, all_leagues, all_picks) if (f_lg and f_lg != "GLOBAL" and f_lg in all_leagues) else [])}
     scoped_picks, breakdown_rows = [], []
     for p in all_picks:
-        p_lg = (p.get("league_code") or "GLOBAL").strip().upper()
-        f_obj = fight_lookup.get(p["fight_id"], {})
+        p_lg, f_obj = (p.get("league_code") or "GLOBAL").strip().upper(), fight_lookup.get(p["fight_id"], {})
         is_global_pro = (f_obj.get("league_scope") or "GLOBAL").strip().upper() == "GLOBAL"
         if not f_lg or (p_lg != f_lg and not (f_lg == "GLOBAL" and is_global_pro)): continue
         scoped_picks.append(p)
@@ -996,13 +994,15 @@ elif selected_page == "🏆 Leaderboard":
     if board:
         rows_out = [{"Player": v["Player"], "Status / Badges": " • ".join((["⏳ Pending"] if not v["_has"] else []) + ([f"🔥 {v['_best']}x Streak"] if v["_best"] >= 3 else []) + (["🎯 Sniper"] if v["Exact Calls"] >= 2 else []) + (["💎 Underdog Hunter"] if v["_upsets"] >= 1 else [])) or "✅ Picks In", "Exact Calls": v["Exact Calls"], "Total Points": v["Total Points"]} for v in board.values()]
         df = pd.DataFrame(rows_out).sort_values(by=["Total Points", "Exact Calls"], ascending=False).reset_index(drop=True)
+        if df.loc[0, "Total Points"] > 0:
+            p_cols = st.columns(min(3, len(df)))
+            for idx, med in enumerate(["🥇 1st", "🥈 2nd", "🥉 3rd"][:len(p_cols)]):
+                if df.loc[idx, "Total Points"] > 0: p_cols[idx].metric(f"{med} Place", df.loc[idx, "Player"], f"{df.loc[idx, 'Total Points']} pts • {df.loc[idx, 'Exact Calls']} exact")
         df.insert(0, "Rank", ["👑 #1 Winner" if i == 0 and df.loc[i, "Total Points"] > 0 else f"#{i + 1}" for i in range(len(df))])
         st.dataframe(df, use_container_width=True, hide_index=True)
         if breakdown_rows:
-            with st.expander("📊 Points Breakdown by Finished Bout", expanded=False):
-                st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
-    else:
-        st.info("No scored picks yet for this predictor/timeframe.")
+            with st.expander("📊 Points Breakdown by Finished Bout", expanded=False): st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
+    else: st.info("No scored picks yet for this predictor/timeframe.")
 
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
@@ -1021,10 +1021,13 @@ elif selected_page == "🔐 Promoter Admin":
                     lock_iso = datetime.combine(a_dt, a_tm).replace(tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
                     supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": a_ev.strip(), "fighter_a": a_fa.strip(), "fighter_b": a_fb.strip(), "weight_class": a_wt.strip(), "title_info": a_ti.strip(), "lock_time": lock_iso, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
                     st.success(f"Added **{a_fa} vs {a_fb}**!"); st.rerun()
-        with st.expander("🏆 2. Grade Fight & Award Bonus Points", expanded=False):
+        past_ungraded = [f for f in all_fights if (f.get("status") or "").upper() != "FINISHED" and is_locked(f.get("lock_time"))]
+        with st.expander(f"🏆 2. Grade Fight & Award Bonus Points ({len(past_ungraded)} Past Bouts Awaiting Result)", expanded=bool(past_ungraded)):
             if all_fights:
-                sl = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in all_fights])
-                tf = next(f for f in all_fights if f["id"].startswith(sl.split("(")[-1].replace(")", "")))
+                g_scope = st.segmented_control("Filter:", [f"⏳ Past Ungraded ({len(past_ungraded)})", f"📋 All Fights ({len(all_fights)})"], default=(f"⏳ Past Ungraded ({len(past_ungraded)})" if past_ungraded else f"📋 All Fights ({len(all_fights)})"), key="adm_g_flt") or ""
+                pool = past_ungraded if (g_scope.startswith("⏳") and past_ungraded) else all_fights
+                sl = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in pool])
+                tf = next(f for f in pool if f["id"].startswith(sl.split("(")[-1].replace(")", "")))
                 aw = st.segmented_control("Official Winner:", [tf["fighter_a"], tf["fighter_b"], "Draw"], default=tf["fighter_a"], key="adm_aw") or tf["fighter_a"]
                 am = st.segmented_control("Winning Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="adm_am") or "KO/TKO"
                 ar = st.pills("Stoppage Round:", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
