@@ -27,7 +27,8 @@ st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="�
 profanity.load_censor_words()
 css_styles = (
     "<style>#MainMenu {visibility: hidden;} header {visibility: hidden;} footer {visibility: hidden;}"
-    "div[data-testid='stVerticalBlockBorderWrapper'] {border-radius: 12px; border-color: rgba(255,255,255,0.15);}"
+    "div[data-testid='stVerticalBlockBorderWrapper'] {border-radius: 14px; border-color: rgba(255,255,255,0.16); padding: 4px;}"
+    "button[kind='pills'], button[kind='segmented_control'] {min-height: 40px !important; font-weight: 700 !important;}"
     ".promo-box {background: linear-gradient(135deg, #1e1e26 0%, #2a1818 100%); border: 1px solid #d97706; border-radius: 10px; padding: 14px 18px; margin: 12px 0;}"
     ".promo-box a {color: #fbbf24; font-weight: 700; text-decoration: none;}"
     ".invite-hero {background: linear-gradient(135deg, #14261c 0%, #1e293b 100%); border: 2px solid #22c55e; border-radius: 12px; padding: 18px 22px; margin-bottom: 16px;}"
@@ -252,7 +253,7 @@ def render_crowd_sentiment(fight, all_picks):
     f_picks = [p for p in all_picks if p["fight_id"] == fight["id"]]
     total = len(f_picks)
     if total == 0:
-        st.caption("📊 **Crowd Sentiment:** Be the first to lock in a pick on this bout!")
+        st.caption("📊 **Crowd Sentiment:** Be the first to tap a winner on this bout!")
         return {"a_pct": 50, "b_pct": 50, "d_pct": 0, "ko_pct": 50, "dec_pct": 50, "total": 0}
     cnt_a = sum(1 for p in f_picks if p["pick_winner"] == fight["fighter_a"])
     cnt_b = sum(1 for p in f_picks if p["pick_winner"] == fight["fighter_b"])
@@ -518,8 +519,8 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
     auth_tab_new, auth_tab_login, auth_tab_help = st.tabs(["🆕 Create New Account", "🔓 Log In to Existing Account", "🔑 Forgot Nickname / Password"])
     with auth_tab_new:
         st.subheader("Create Your Free Player Account")
-        new_mode_opts = ["🌍 Main Pro Fight Predictor (Open to Everyone)", "🏠 Join a Local Predictor (Have a Name & Invite Code)", "➕ Create Your Own Local Predictor (Host Friends / Pub / Gym)"]
-        new_mode = st.radio("Where do you want to start?", new_mode_opts, index=(1 if invited_league_obj else 0), key="reg_mode_radio")
+        new_mode_opts = ["🌍 Main Pro Fight Predictor", "🏠 Join a Local Predictor", "➕ Create Local Predictor"]
+        new_mode = st.segmented_control("Where do you want to start?", new_mode_opts, default=(new_mode_opts[1] if invited_league_obj else new_mode_opts[0]), key="reg_mode_seg") or new_mode_opts[0]
         with st.form("create_new_account_form"):
             n1, n2, n3 = st.columns([1.6, 1.4, 1.5])
             reg_user = n1.text_input("Choose a Unique Nickname", placeholder="e.g. RingKing99").strip()
@@ -651,11 +652,14 @@ if selected_page == "🥊 Make Fight Picks":
     user_lgs = get_user_local_leagues(username, all_picks, all_leagues)
     league_code = st.session_state.get("active_league", "GLOBAL")
     if user_lgs:
-        sw_opts = ["GLOBAL"] + user_lgs + ([league_code] if league_code not in (["GLOBAL"] + user_lgs) else [])
-        picked_view = st.selectbox("🎯 Switch Active Predictor (Your Saved Leagues):", sw_opts, index=sw_opts.index(league_code), key="picks_top_lg_switcher")
-        if picked_view != league_code:
-            st.session_state["active_league"] = picked_view
-            st.session_state["active_invite"] = all_leagues.get(picked_view, {}).get("invite_code", "") if picked_view != "GLOBAL" else ""
+        sw_codes = ["GLOBAL"] + user_lgs + ([league_code] if league_code not in (["GLOBAL"] + user_lgs) else [])
+        sw_labels = [("🌍 Main Pro" if c == "GLOBAL" else f"🏠 {c}") for c in sw_codes]
+        cur_lbl = "🌍 Main Pro" if league_code == "GLOBAL" else f"🏠 {league_code}"
+        picked_lbl = st.pills("🎯 Switch Active Predictor:", sw_labels, default=cur_lbl, key="picks_top_lg_pills")
+        if picked_lbl and picked_lbl != cur_lbl:
+            new_lg = "GLOBAL" if picked_lbl == "🌍 Main Pro" else picked_lbl.replace("🏠 ", "").strip()
+            st.session_state["active_league"] = new_lg
+            st.session_state["active_invite"] = all_leagues.get(new_lg, {}).get("invite_code", "") if new_lg != "GLOBAL" else ""
             st.rerun()
     invite_code = all_leagues.get(league_code, {}).get("invite_code", "") if league_code != "GLOBAL" else ""
     league_info = all_leagues.get(league_code, {})
@@ -664,9 +668,10 @@ if selected_page == "🥊 Make Fight Picks":
         bar_l.info(f"🌍 Playing: **Main Pro Fight Predictor** | Player: **{username}**")
     else:
         bar_l.success(f"🏠 Playing Local Predictor: **{league_code}** ({len(get_league_roster(league_code, all_leagues, all_picks))} players joined) | Player: **{username}**")
-    if bar_r.button("🚪 Log Out / Switch Account", use_container_width=True, key="switch_pred_btn"):
+    if bar_r.button("🚪 Log Out", use_container_width=True, key="switch_pred_btn"):
         st.session_state["profile_confirmed"] = False
         st.rerun()
+
     if league_code != "GLOBAL":
         if league_info.get("prize_note"):
             st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']} *(Handled offline by host)*")
@@ -693,7 +698,7 @@ if selected_page == "🥊 Make Fight Picks":
         for item in all_available_fights:
             try:
                 dt_uk = datetime.fromisoformat(str(item["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(uk_tz)
-                d_key, d_lbl = dt_uk.strftime("%Y-%m-%d"), dt_uk.strftime("%a %d %b %Y")
+                d_key, d_lbl = dt_uk.strftime("%Y-%m-%d"), dt_uk.strftime("%a %d %b")
             except Exception:
                 d_key = d_lbl = (item.get("lock_time") or "TBC")[:10]
             date_groups.setdefault(d_key, {"label": d_lbl, "fights": []})["fights"].append(item)
@@ -704,32 +709,35 @@ if selected_page == "🥊 Make Fight Picks":
         for dk in sorted_d_keys:
             grp = date_groups[dk]
             u_cnt = sum(1 for x in grp["fights"] if x["status"] == "OPEN" and not is_locked(x["lock_time"]) and x["id"] not in user_picks)
-            opt_str = f"📅 {grp['label']} ({len(grp['fights'])} bouts{' • 🆕 ' + str(u_cnt) + ' unpicked' if u_cnt > 0 else ' • ✅ All picked'})"
+            opt_str = f"📅 {grp['label']} ({len(grp['fights'])}{' • 🆕' + str(u_cnt) if u_cnt > 0 else ' • ✅'})"
             date_options.append(opt_str)
             key_by_option[opt_str] = dk
-        all_opt = f"🗓️ Show All Dates ({len(all_available_fights)} total bouts)"
+        all_opt = f"🗓️ All ({len(all_available_fights)})"
         date_options.append(all_opt)
         key_by_option[all_opt] = "ALL"
-        chosen_date_opt = st.selectbox("📅 Choose Fight Night Day & Date:", date_options, index=next((i for i, o in enumerate(date_options) if key_by_option[o] == default_d_key), 0), key=f"date_filter_{league_code}")
+        def_opt = next((o for o in date_options if key_by_option[o] == default_d_key), date_options[0])
+        chosen_date_opt = st.pills("📅 Tap Fight Night Date:", date_options, default=def_opt, key=f"date_pills_{league_code}") or def_opt
         visible_fights = all_available_fights if key_by_option[chosen_date_opt] == "ALL" else date_groups[key_by_option[chosen_date_opt]]["fights"]
-        rows_to_save, UNPICKED_LABEL = [], "— Select Winner (Unpicked) —"
+
+        rows_to_save = []
         open_visible = [vf for vf in visible_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
         h1, h2, h3 = st.columns([2.6, 1.2, 1.2])
-        h1.subheader("Pick Your Winners")
+        h1.subheader("Tap Your Winners")
         if h2.button("🎲 Randomise Open", use_container_width=True, key="rnd_all_btn"):
             for vf in open_visible:
-                st.session_state[f"w_{vf['id']}"] = random.choice([vf["fighter_a"], vf["fighter_b"]])
-                st.session_state[f"m_{vf['id']}"] = random.choice(["KO/TKO", "Decision"])
-                st.session_state[f"r_{vf['id']}"] = random.randint(1, 12)
+                w_choice = random.choice([f"🟥 {vf['fighter_a']}", f"🟦 {vf['fighter_b']}"])
+                st.session_state[f"seg_w_{vf['id']}"] = w_choice
+                st.session_state[f"seg_m_{vf['id']}"] = random.choice(["💥 KO/TKO (+3 pts)", "📋 Decision (+3 pts)"])
+                st.session_state[f"pil_r_{vf['id']}"] = random.randint(1, 12)
             st.rerun()
         if h3.button("🧹 Clear Unsaved", use_container_width=True, key="clr_all_btn"):
             for vf in open_visible:
                 if vf["id"] not in user_picks:
-                    st.session_state[f"w_{vf['id']}"] = UNPICKED_LABEL
+                    st.session_state[f"seg_w_{vf['id']}"] = None
             st.rerun()
         if open_visible:
-            done_cnt = sum(1 for vf in open_visible if st.session_state.get(f"w_{vf['id']}", user_picks.get(vf["id"], {}).get("pick_winner", UNPICKED_LABEL)) != UNPICKED_LABEL)
-            st.progress(done_cnt / len(open_visible), text=f"📊 Card Progress: **{done_cnt} of {len(open_visible)}** open bouts picked on this view")
+            done_cnt = sum(1 for vf in open_visible if st.session_state.get(f"seg_w_{vf['id']}") is not None or vf["id"] in user_picks)
+            st.progress(min(1.0, done_cnt / len(open_visible)), text=f"📊 Card Progress: **{done_cnt} of {len(open_visible)}** open bouts picked on this view")
         for f in visible_fights:
             locked, existing = (f["status"] != "OPEN" or is_locked(f["lock_time"])), user_picks.get(f["id"], {})
             with st.container(border=True):
@@ -754,6 +762,7 @@ if selected_page == "🥊 Make Fight Picks":
                     g_host = "https://" + ".".join(["www", "google", "com"])
                     st.markdown(f"🔎 **Full Bout History:** [🟥 {f['fighter_a']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_a'] + ' boxrec')}) • [🟦 {f['fighter_b']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_b'] + ' boxrec')})")
                     st.caption("💡 Tip: Picking an underdog (<25% crowd backing) who wins earns you the **💎 Underdog Hunter** badge on the Leaderboard!")
+
                 if locked:
                     pts = calculate_fight_points(existing, f)[0] if existing else 0
                     if existing:
@@ -770,28 +779,30 @@ if selected_page == "🥊 Make Fight Picks":
                     else:
                         st.warning("🔒 Ringwalk reached — picks locked!")
                 else:
-                    cw, cm, cr = st.columns([2.2, 1.8, 1])
-                    w_opts = [UNPICKED_LABEL, f["fighter_a"], f["fighter_b"], "Draw"]
-                    pick_w = cw.selectbox("Who Wins?", w_opts, index=(w_opts.index(existing["pick_winner"]) if existing.get("pick_winner") in w_opts else 0), key=f"w_{f['id']}")
-                    if pick_w == UNPICKED_LABEL:
-                        cm.selectbox("Exact Method (+3 pts)", ["— Pick Winner First —"], key=f"md_{f['id']}", disabled=True)
-                        cr.write("—")
-                    else:
-                        m_opts = ["KO/TKO", "Decision"]
-                        pick_m = cm.selectbox("Exact Method (+3 pts)", m_opts, index=(m_opts.index(existing["pick_method"]) if existing.get("pick_method") in m_opts else 0), key=f"m_{f['id']}", disabled=(pick_w == "Draw"))
+                    opt_a, opt_d, opt_b = f"🟥 {f['fighter_a']}", "🤝 Draw", f"🟦 {f['fighter_b']}"
+                    w_pills = [opt_a, opt_d, opt_b]
+                    ex_w = existing.get("pick_winner", "")
+                    def_w = opt_a if ex_w == f["fighter_a"] else (opt_b if ex_w == f["fighter_b"] else (opt_d if ex_w == "Draw" else None))
+                    sel_w_pill = st.segmented_control("1️⃣ Tap Winner (+5 pts):", w_pills, default=def_w, key=f"seg_w_{f['id']}")
+                    if sel_w_pill:
+                        pick_w = "Draw" if sel_w_pill == opt_d else (f["fighter_a"] if sel_w_pill == opt_a else f["fighter_b"])
                         if pick_w == "Draw":
                             pick_m, pick_r = "Draw", None
-                            cr.write("—")
-                        elif pick_m == "KO/TKO":
-                            rd_opts = list(range(1, 13))
-                            pick_r = cr.selectbox("Exact Round (+5 pts)", rd_opts, index=(rd_opts.index(int(existing["pick_round"])) if existing.get("pick_round") in rd_opts else 5), key=f"r_{f['id']}")
+                            st.caption("🤝 **Draw selected** (15 pts if exact!)")
                         else:
-                            pick_r = None
-                            cr.write("Points")
+                            m_pills = ["💥 KO/TKO (+3 pts)", "📋 Decision (+3 pts)"]
+                            def_m = m_pills[1] if existing.get("pick_method") == "Decision" else m_pills[0]
+                            sel_m_pill = st.segmented_control("2️⃣ Tap Method:", m_pills, default=def_m, key=f"seg_m_{f['id']}") or def_m
+                            pick_m = "Decision" if sel_m_pill.startswith("📋") else "KO/TKO"
+                            if pick_m == "KO/TKO":
+                                def_r = int(existing["pick_round"]) if existing.get("pick_round") in list(range(1, 13)) else 6
+                                pick_r = st.pills("3️⃣ Tap Exact Stoppage Round (+5 pts):", list(range(1, 13)), default=def_r, key=f"pil_r_{f['id']}") or def_r
+                            else:
+                                pick_r = None
                         rows_to_save.append({"username": username, "pin": user_pw_packed, "league_code": league_code, "league_pin": invite_code, "fight_id": f["id"], "pick_winner": pick_w, "pick_method": pick_m, "pick_round": pick_r})
-        unpicked_on_card = [vf for vf in open_visible if st.session_state.get(f"w_{vf['id']}", UNPICKED_LABEL) == UNPICKED_LABEL]
-        if unpicked_on_card:
-            st.warning(f"🆕 **{len(unpicked_on_card)} unpicked bout(s) remaining on this date!** Select a winner from the dropdown on any unpicked fight above so you don't miss out on points.")
+        unpicked_cnt = len(open_visible) - len([r for r in rows_to_save if r["fight_id"] in {x["id"] for x in open_visible}])
+        if unpicked_cnt > 0:
+            st.warning(f"🆕 **{unpicked_cnt} unpicked bout(s) remaining on this date!** Tap a fighter pill on any unpicked bout above so you don't miss out on points.")
         if st.button("🔒 Lock In My Fight Card Picks", type="primary", use_container_width=True, key="lock_in_picks_btn", disabled=(len(rows_to_save) == 0)) and supabase:
             supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id").execute()
             record_league_member(league_code, username, all_leagues)
@@ -803,6 +814,7 @@ if selected_page == "🥊 Make Fight Picks":
     if "confirm_popup" in st.session_state:
         pd_pop = st.session_state.pop("confirm_popup")
         show_confirmation_modal(pd_pop["player"], pd_pop["league"], pd_pop["picks"], fight_lookup, pd_pop.get("invite", ""))
+
 elif selected_page == "📋 My Current Picks":
     if not is_logged_in:
         st.query_params.clear()
@@ -819,8 +831,13 @@ elif selected_page == "📋 My Current Picks":
         has_g = any((p.get("league_code") or "GLOBAL").upper() == "GLOBAL" for p in my_rows)
         opts_lg = (["GLOBAL"] if has_g else []) + user_lgs + ([active_lg] if active_lg not in ((["GLOBAL"] if has_g else []) + user_lgs) else [])
         if len(opts_lg) > 1:
-            active_lg = st.selectbox("🏠 Switch Between Your Predictors:", opts_lg, index=opts_lg.index(active_lg), key="user_multi_lg_sel")
-            st.session_state["active_league"] = active_lg
+            lbl_lg = [("🌍 Main Pro" if c == "GLOBAL" else f"🏠 {c}") for c in opts_lg]
+            cur_l = "🌍 Main Pro" if active_lg == "GLOBAL" else f"🏠 {active_lg}"
+            picked_l = st.pills("🏠 Switch Between Your Predictors:", lbl_lg, default=cur_l, key="user_multi_lg_pills")
+            if picked_l and picked_l != cur_l:
+                active_lg = "GLOBAL" if picked_l == "🌍 Main Pro" else picked_l.replace("🏠 ", "").strip()
+                st.session_state["active_league"] = active_lg
+                st.rerun()
     league_info = all_leagues.get(active_lg, {})
     inv = league_info.get("invite_code", "")
     st.session_state["active_invite"] = inv
@@ -838,6 +855,7 @@ elif selected_page == "📋 My Current Picks":
                     st.session_state["active_rec"] = new_rec_val
                     st.success("✅ Recovery Word saved!")
                     st.rerun()
+
     if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
         st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
         roster = get_league_roster(active_lg, all_leagues, all_picks)
@@ -852,7 +870,8 @@ elif selected_page == "📋 My Current Picks":
                 st.rerun()
         with st.expander(f"📲 QR Card (.png), Printable A4 Poster (.pdf) & Social Share for {active_lg}", expanded=True):
             render_local_invite_kit(active_lg, inv, key_suffix="host_tools", prize_note=league_info.get("prize_note", ""))
-        b_choice = st.radio("How do you want to build your fight card?", ["🌍 Choose from Upcoming Pro Fights (Auto-Graded)", "✍️ Create Your Own Custom / Local Bouts"], horizontal=True)
+        b_opts = ["🌍 Pick Pro Fights (Auto-Graded)", "✍️ Add Custom / Local Bouts"]
+        b_choice = st.segmented_control("Build your fight card:", b_opts, default=b_opts[0], key="host_build_seg") or b_opts[0]
         if b_choice.startswith("🌍"):
             pro_open = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] == "OPEN"]
             cur_sel = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
@@ -873,22 +892,24 @@ elif selected_page == "📋 My Current Picks":
         loc_open = [f for f in all_fights if (f.get("league_scope") or "").upper() == active_lg and f["status"] != "FINISHED"]
         if loc_open:
             with st.expander("🏆 Grade Finished Custom Bout", expanded=True):
-                sl_loc = st.selectbox("Select Custom Bout", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][-8:]})" for f in loc_open])
-                tf_loc = next(f for f in loc_open if f["id"].endswith(sl_loc.split("(")[-1].replace(")", "")))
-                lc1, lc2, lc3 = st.columns([2, 2, 1])
-                lw, lm, lr = lc1.selectbox("Winner", [tf_loc["fighter_a"], tf_loc["fighter_b"], "Draw"], key="loc_w"), lc2.selectbox("Method", ["KO/TKO", "Decision", "Draw"], key="loc_m"), lc3.selectbox("Round", list(range(1, 13)), index=2, key="loc_r")
-                if st.button("Publish Custom Result", key="pub_local_btn"):
-                    supabase.table("fights").update({"status": "FINISHED", "actual_winner": lw, "actual_method": lm, "actual_round": lr if lm == "KO/TKO" else None}).eq("id", tf_loc["id"]).execute()
+                sl_loc = st.pills("Tap Custom Bout:", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][-8:]})" for f in loc_open], default=f"{loc_open[0]['fighter_a']} vs {loc_open[0]['fighter_b']} ({loc_open[0]['id'][-8:]})", key="loc_grade_pill")
+                tf_loc = next(f for f in loc_open if f["id"].endswith((sl_loc or loc_open[0]["id"]).split("(")[-1].replace(")", "")))
+                lw = st.segmented_control("Winner:", [tf_loc["fighter_a"], tf_loc["fighter_b"], "Draw"], default=tf_loc["fighter_a"], key="loc_w") or tf_loc["fighter_a"]
+                lm = st.segmented_control("Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="loc_m") or "KO/TKO"
+                lr = st.pills("Round:", list(range(1, 13)), default=3, key="loc_r") if lm == "KO/TKO" else None
+                if st.button("Publish Custom Result", type="primary", key="pub_local_btn"):
+                    supabase.table("fights").update({"status": "FINISHED", "actual_winner": lw, "actual_method": lm, "actual_round": lr}).eq("id", tf_loc["id"]).execute()
                     st.rerun()
         loc_all = [f for f in all_fights if (f.get("league_scope") or "").upper() == active_lg]
         if loc_all:
             with st.expander("🗑️ Delete a Custom Bout", expanded=False):
-                dl_lbl = st.selectbox("Select Bout to Remove", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][-8:]})" for f in loc_all], key="del_loc_sel")
-                dl_f = next(f for f in loc_all if f["id"].endswith(dl_lbl.split("(")[-1].replace(")", "")))
-                if st.button("Delete Selected Bout", key="del_loc_btn"):
+                dl_lbl = st.pills("Tap Bout to Remove:", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][-8:]})" for f in loc_all], key="del_loc_pill")
+                if dl_lbl and st.button("Delete Selected Bout", key="del_loc_btn"):
+                    dl_f = next(f for f in loc_all if f["id"].endswith(dl_lbl.split("(")[-1].replace(")", "")))
                     supabase.table("picks").delete().eq("fight_id", dl_f["id"]).execute(); supabase.table("fights").delete().eq("id", dl_f["id"]).execute()
                     st.rerun()
         st.divider()
+
     disp_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").upper() == active_lg]
     if disp_rows:
         p_sum = compute_player_summary(disp_rows, fight_lookup)
@@ -937,19 +958,23 @@ elif selected_page == "📋 My Current Picks":
                         cs.warning("🔒 Locked (In Play)")
                     else:
                         cs.info("🟢 Open to Edit")
+
 elif selected_page == "🏆 Leaderboard":
     st.subheader("Fight Night & Season Standings")
-    cm1, cm2 = st.columns(2)
-    t_frame = cm2.radio("Timeframe:", ["📅 This Weekend's Fight Night (Last 7 Days)", "🏆 All-Time Season Standings"], horizontal=True)
+    cm1, cm2 = st.columns([1.6, 1.4])
+    tf_opts = ["📅 Last 7 Days", "🏆 All-Time"]
+    t_frame = cm2.segmented_control("Timeframe:", tf_opts, default=tf_opts[0], key="lb_tf_seg") or tf_opts[0]
     if is_logged_in:
         u_lgs = get_user_local_leagues(st.session_state["active_user"], all_picks, all_leagues)
         cur_act = st.session_state.get("active_league", "GLOBAL")
         saved_codes = ["GLOBAL"] + [lg for lg in u_lgs if lg != "GLOBAL"] + ([cur_act] if cur_act not in (["GLOBAL"] + u_lgs) else [])
-        lb_opts = [("🌍 Main Pro Fight Predictor" if c == "GLOBAL" else f"🏠 {c}") for c in saved_codes] + ["🔍 Look Up Another Local Predictor..."]
-        picked_lb = cm1.selectbox("🎯 Choose Which Leaderboard to View:", lb_opts, index=next((i for i, c in enumerate(saved_codes) if c == cur_act), 0), key="logged_in_lb_sel")
-        f_lg = cm1.text_input("Enter Local Predictor Name:", value=qp_league, placeholder="e.g. REDLIONPUB").strip().upper() if picked_lb.startswith("🔍") else ("GLOBAL" if picked_lb.startswith("🌍") else picked_lb.replace("🏠 ", "").strip().upper())
+        lb_opts = [("🌍 Main Pro" if c == "GLOBAL" else f"🏠 {c}") for c in saved_codes] + ["🔍 Search Other"]
+        def_lb = lb_opts[next((i for i, c in enumerate(saved_codes) if c == cur_act), 0)]
+        picked_lb = cm1.pills("🎯 Tap Leaderboard:", lb_opts, default=def_lb, key="logged_in_lb_pills") or def_lb
+        f_lg = cm1.text_input("Enter Local Predictor Name:", value=qp_league, placeholder="e.g. REDLIONPUB").strip().upper() if picked_lb.startswith("🔍") else ("GLOBAL" if picked_lb == "🌍 Main Pro" else picked_lb.replace("🏠 ", "").strip().upper())
     else:
-        b_mode = cm1.radio("Which Predictor?", ["🌍 Main Pro Fight Predictor", "🏠 A Local Predictor"], horizontal=True)
+        b_opts = ["🌍 Main Pro", "🏠 Local Predictor"]
+        b_mode = cm1.segmented_control("Which Predictor?", b_opts, default=b_opts[0], key="guest_lb_seg") or b_opts[0]
         f_lg = cm1.text_input("Enter Local Predictor Name:", value=(qp_league if qp_league != "GLOBAL" else ""), placeholder="e.g. REDLIONPUB").strip().upper() if b_mode.startswith("🏠") else "GLOBAL"
     if f_lg and f_lg != "GLOBAL" and f_lg in all_leagues and all_leagues[f_lg].get("prize_note"):
         st.info(f"🏆 **{f_lg} Prize / Bragging Rights:** {all_leagues[f_lg]['prize_note']} *(Handled offline by host)*")
@@ -958,19 +983,20 @@ elif selected_page == "🏆 Leaderboard":
     scoped_picks, breakdown_rows = [], []
     for p in all_picks:
         p_lg = (p.get("league_code") or "GLOBAL").strip().upper()
-        if not f_lg or p_lg != f_lg: continue
+        f_obj = fight_lookup.get(p["fight_id"], {})
+        is_global_pro = (f_obj.get("league_scope") or "GLOBAL").strip().upper() == "GLOBAL"
+        if not f_lg or (p_lg != f_lg and not (f_lg == "GLOBAL" and is_global_pro)): continue
         scoped_picks.append(p)
         ek = next((k for k in board if k.lower() == p["username"].lower()), p["username"])
         board.setdefault(ek, {"Player": ek, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best": 0, "_upsets": 0, "_has": True})["_has"] = True
-        f = fight_lookup.get(p["fight_id"])
-        if f and (f.get("status") or "").strip().upper() == "FINISHED":
-            if t_frame.startswith("📅") and not is_within_last_7_days(str(f.get("lock_time") or "").replace(" ", "T")): continue
-            pts, ex = calculate_fight_points(p, f)
+        if f_obj and (f_obj.get("status") or "").strip().upper() == "FINISHED":
+            if t_frame.startswith("📅") and not is_within_last_7_days(str(f_obj.get("lock_time") or "").replace(" ", "T")): continue
+            pts, ex = calculate_fight_points(p, f_obj)
             board[ek]["Total Points"] += pts; board[ek]["Exact Calls"] += (1 if ex else 0)
-            breakdown_rows.append({"Player": ek, "Bout": f"{f['fighter_a']} vs {f['fighter_b']}", "Pick": f"{p['pick_winner']} ({p.get('pick_method', '')})", "Result": f"{f.get('actual_winner')} ({f.get('actual_method', '')})", "Pts": pts})
+            breakdown_rows.append({"Player": ek, "Bout": f"{f_obj['fighter_a']} vs {f_obj['fighter_b']}", "Pick": f"{p['pick_winner']} ({p.get('pick_method', '')})", "Result": f"{f_obj.get('actual_winner')} ({f_obj.get('actual_method', '')})", "Pts": pts})
             if pts > 0:
                 board[ek]["_streak"] += 1; board[ek]["_best"] = max(board[ek]["_best"], board[ek]["_streak"])
-                if crowd_pct.get(f["id"], {}).get(p["pick_winner"], 1.0) < 0.25: board[ek]["_upsets"] += 1
+                if crowd_pct.get(f_obj["id"], {}).get(p["pick_winner"], 1.0) < 0.25: board[ek]["_upsets"] += 1
             else: board[ek]["_streak"] = 0
     if board:
         rows_out = [{"Player": v["Player"], "Status / Badges": " • ".join((["⏳ Pending"] if not v["_has"] else []) + ([f"🔥 {v['_best']}x Streak"] if v["_best"] >= 3 else []) + (["🎯 Sniper"] if v["Exact Calls"] >= 2 else []) + (["💎 Underdog Hunter"] if v["_upsets"] >= 1 else [])) or "✅ Picks In", "Exact Calls": v["Exact Calls"], "Total Points": v["Total Points"]} for v in board.values()]
@@ -1004,9 +1030,11 @@ elif selected_page == "🔐 Promoter Admin":
             if all_fights:
                 sl = st.selectbox("Select Fight", [f"{f['fighter_a']} vs {f['fighter_b']} [{f['status']}] ({f['id'][:8]})" for f in all_fights])
                 tf = next(f for f in all_fights if f["id"].startswith(sl.split("(")[-1].replace(")", "")))
-                aw, am, ar = st.selectbox("Official Winner", [tf["fighter_a"], tf["fighter_b"], "Draw"]), st.selectbox("Winning Method", ["KO/TKO", "Decision", "Draw"]), st.selectbox("Stoppage Round", list(range(1, 13)), index=6)
+                aw = st.segmented_control("Official Winner:", [tf["fighter_a"], tf["fighter_b"], "Draw"], default=tf["fighter_a"], key="adm_aw") or tf["fighter_a"]
+                am = st.segmented_control("Winning Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="adm_am") or "KO/TKO"
+                ar = st.pills("Stoppage Round:", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
                 if st.button("Save Official Result & Bonus Points", type="primary"):
-                    supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar if am == "KO/TKO" else None}).eq("id", tf["id"]).execute(); st.rerun()
+                    supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); st.rerun()
         with st.expander("📋 3. Edit TV Broadcaster, Weight Division, Title Belts & Records", expanded=False):
             if all_fights:
                 fdates = sorted({f["lock_time"][:10] for f in all_fights if f.get("lock_time")}); bc1, bc2, bc3 = st.columns([1.4, 1.8, 1.2])
