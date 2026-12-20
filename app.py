@@ -916,8 +916,7 @@ elif selected_page == "📋 My Current Picks":
     else:
         top_l.success(f"🏠 Local Predictor: **{active_lg}** — Active Slip for **{check_user}**")
     if top_r.button("✏️ Go to Fight Card / Edit Picks", type="primary", use_container_width=True, key="edit_picks_nav_btn"):
-        st.session_state["next_page"] = "🥊 Make Fight Picks"
-        st.rerun()
+        st.session_state["next_page"] = "🥊 Make Fight Picks"; st.rerun()
     st.info("🔔 **Tip:** Undercard bouts are sometimes added closer to fight night — check back before ringwalk so you don't miss extra points!")
     if active_lg != "GLOBAL" and league_info.get("prize_note"):
         st.info(f"🏆 **Group Prize / Bragging Rights:** {league_info['prize_note']} *(Handled offline by host)*")
@@ -928,15 +927,12 @@ elif selected_page == "📋 My Current Picks":
         st.info("You haven't locked in picks for this predictor yet — click **Go to Fight Card** above!")
     else:
         with st.expander("📲 Share My Fight Night Picks (WhatsApp, X, Facebook & Telegram)", expanded=False):
-            s_txt = build_share_slip_text(check_user, active_lg, disp_rows, fight_lookup, inv)
-            st.code(s_txt, language="text")
+            s_txt = build_share_slip_text(check_user, active_lg, disp_rows, fight_lookup, inv); st.code(s_txt, language="text")
             s_lnk = build_local_invite_link(active_lg, inv) if (active_lg != "GLOBAL" and inv) else APP_SHARE_URL
             sx_u, sfb_u, stg_u = build_social_urls(s_txt, s_lnk)
             sc1, sc2, sc3, sc4 = st.columns(4)
-            sc1.link_button("📲 WhatsApp", build_whatsapp_url(s_txt), use_container_width=True)
-            sc2.link_button("𝕏 X", sx_u, use_container_width=True)
-            sc3.link_button("📘 Facebook", sfb_u, use_container_width=True)
-            sc4.link_button("✈️ Telegram", stg_u, use_container_width=True)
+            sc1.link_button("📲 WhatsApp", build_whatsapp_url(s_txt), use_container_width=True); sc2.link_button("𝕏 X", sx_u, use_container_width=True)
+            sc3.link_button("📘 Facebook", sfb_u, use_container_width=True); sc4.link_button("✈️ Telegram", stg_u, use_container_width=True)
         for p in disp_rows:
             f = fight_lookup.get(p["fight_id"])
             if f:
@@ -946,7 +942,12 @@ elif selected_page == "📋 My Current Picks":
                     if f["status"] == "FINISHED":
                         cs.success(f"Finished (+{calculate_fight_points(p, f)[0]} pts)")
                     elif is_locked(f["lock_time"]):
-                        cs.warning("🔒 Locked (In Play)")
+                        try:
+                            hrs_ago = (datetime.now(timezone.utc) - datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00"))).total_seconds() / 3600
+                        except Exception:
+                            hrs_ago = 0
+                        if hrs_ago >= 8: cs.info("⏳ Awaiting Official Result")
+                        else: cs.warning("🔒 Locked (In Play)")
                     else:
                         cs.info("🟢 Open to Edit")
 
