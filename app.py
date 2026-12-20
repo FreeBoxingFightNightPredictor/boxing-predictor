@@ -951,7 +951,10 @@ elif selected_page == "📋 My Current Picks":
                     else:
                         cs.info("🟢 Open to Edit")
 elif selected_page == "🏆 Leaderboard":
-    st.subheader("Fight Night & Season Standings")
+    lh1, lh2 = st.columns([3, 1.1])
+    lh1.subheader("Fight Night & Season Standings")
+    if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"):
+        st.rerun()
     cm1, cm2 = st.columns([1.6, 1.4])
     tf_opts = ["📅 Last 7 Days", "🏆 All-Time"]
     t_frame = cm2.segmented_control("Timeframe:", tf_opts, default=tf_opts[0], key="lb_tf_seg") or tf_opts[0]
