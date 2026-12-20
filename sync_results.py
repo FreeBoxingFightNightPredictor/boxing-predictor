@@ -12,6 +12,7 @@ def norm(name):
 
 def fetch_completed_results():
     results = {}
+    # 1. Primary: The Odds API Boxing Scores (last 3 days)
     try:
         r = requests.get(
             "https://the-odds-api.com",
@@ -34,8 +35,12 @@ def fetch_completed_results():
     except Exception as e:
         print("Odds API error:", e)
 
+    # 2. Fast Secondary: ESPN Public Boxing Scoreboard (catches bouts faster + KO/Decision method)
     try:
-        er = requests.get("https://espn.com", timeout=15)
+        er = requests.get(
+            "https://espn.com",
+            timeout=15,
+        )
         if er.status_code == 200:
             for ev in er.json().get("events", []):
                 comp = (ev.get("competitions") or [{}])[0]
@@ -59,8 +64,10 @@ def fetch_completed_results():
 def main():
     open_fights = supabase.table("fights").select("*").neq("status", "FINISHED").execute().data or []
     if not open_fights:
+        print("No open fights to grade.")
         return
     completed = fetch_completed_results()
+    print(f"Found {len(completed)} completed entries across feeds.")
     for f in open_fights:
         pair_key = tuple(sorted([norm(f.get("fighter_a")), norm(f.get("fighter_b"))]))
         match = completed.get(f["id"]) or completed.get(pair_key)
