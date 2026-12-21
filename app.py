@@ -473,6 +473,23 @@ def render_concierge_setup_box(key_prefix="front"):
                         except Exception: pass
                     send_admin_alert_email(f"🥊 Free Custom Predictor Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nContact: {req_contact}\nLeague: {safe_lg}\nDate/Time (UK): {dt_str}\nPrize: {req_prize}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nBouts:\n{req_bouts}")
                     st.success("🎉 **Request Sent!** We've received your fight card details and will build your Custom Predictor, QR Poster & Host Login for free and message you back shortly.")
+@st.cache_data(ttl=60, show_spinner=False)
+def load_data():
+    if not supabase:
+        return [], {}, []
+    try:
+        f_res = supabase.table("fights").select("*").order("lock_time").execute()
+        l_res = supabase.table("leagues").select("*").execute()
+        p_res = supabase.table("picks").select("*").execute()
+        fights = f_res.data or []
+        leagues = {row["league_name"].strip().upper(): row for row in (l_res.data or []) if row.get("league_name")}
+        picks = p_res.data or []
+        return fights, leagues, picks
+    except Exception:
+        return [], {}, []
+
+def clear_db_cache():
+    load_data.clear()
 all_fights, all_leagues, all_picks = load_data()
 fight_lookup = {f["id"]: f for f in all_fights}
 qp = st.query_params
