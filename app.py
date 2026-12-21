@@ -102,18 +102,35 @@ def unpack_pin_and_recovery(stored_val):
     return s, ""
 
 def has_recovery_set(stored_val):
-    return bool(unpack_pin_and_recovery(stored_val)[1])
+    candidates = stored_val if isinstance(stored_val, (list, set, tuple)) else [stored_val]
+    return any(bool(unpack_pin_and_recovery(c)[1]) for c in candidates if c)
 
 def check_recovery_word(raw_rec, stored_val):
-    _, saved_rec_h = unpack_pin_and_recovery(stored_val)
-    if not saved_rec_h or not raw_rec.strip():
+    if not raw_rec.strip():
         return False
+    candidates = stored_val if isinstance(stored_val, (list, set, tuple)) else [stored_val]
     cand_h = hashlib.sha256(f"box_rec_2026_{raw_rec.strip().lower()}".encode("utf-8")).hexdigest()[:16]
-    return cand_h == saved_rec_h
+    for c in candidates:
+        _, saved_rec_h = unpack_pin_and_recovery(c)
+        if saved_rec_h and cand_h == saved_rec_h:
+            return True
+    return False
 
 def check_pw(raw_pw, stored_val):
-    saved_pw_h, _ = unpack_pin_and_recovery(stored_val)
-    return hash_pw(raw_pw) == saved_pw_h or raw_pw.strip() == saved_pw_h
+    if not stored_val:
+        return True
+    candidates = [c for c in (stored_val if isinstance(stored_val, (list, set, tuple)) else [stored_val]) if str(c or "").strip()]
+    if not candidates:
+        return True
+    clean_in = raw_pw.strip()
+    h_cur = hash_pw(clean_in)
+    h_full = hashlib.sha256(f"box_salt_2026_{clean_in}".encode("utf-8")).hexdigest()
+    h_unsalted = hashlib.sha256(clean_in.encode("utf-8")).hexdigest()
+    for item in candidates:
+        saved_pw_h, _ = unpack_pin_and_recovery(item)
+        if saved_pw_h and saved_pw_h in (h_cur, h_full, h_unsalted, h_unsalted[:24], clean_in):
+            return True
+    return False
 
 def generate_invite_code():
     return "BOX-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
@@ -137,20 +154,56 @@ def find_existing_nickname(nickname, all_picks, all_leagues):
     target = (nickname or "").strip().lower()
     if not target:
         return None, None
+    canonical = None
+    pins = []
     for p in all_picks:
         u = (p.get("username") or "").strip()
         if u.lower() == target:
-            return u, p.get("pin", "")
+            canonical = canonical or u
+            if p.get("pin") and p["pin"] not in pins:
+                pins.append(p["pin"])
     for lg in all_leagues.values():
         for m in (lg.get("members") or "").split(","):
             ms = m.strip()
             if ms.startswith("AUTH:"):
                 parts = ms.split(":", 2)
                 if len(parts) == 3 and parts[1].strip().lower() == target:
-                    return parts[1].strip(), parts[2]
+                    canonical = canonical or parts[1].strip()
+                    if parts[2] and parts[2] not in pins:
+                        pins.append(parts[2])
             elif ms and not ms.startswith("BANNED:") and ms.lower() == target:
-                return ms, ""
+                canonical = canonical or ms
+    if canonical:
+        return canonical, pins
     return None, None
+
+def update_user_credentials_everywhere(username, packed_pin, all_leagues):
+    if not supabase or not username or not packed_pin:
+        return
+    u_clean = username.strip()
+    u_low = u_clean.lower()
+    try:
+        supabase.table("picks").update({"pin": packed_pin}).ilike("username", u_clean).execute()
+    except Exception:
+        pass
+    for lg_code, lg in all_leagues.items():
+        if (lg.get("invite_code") or "") == "REQ-PENDING":
+            continue
+        cur_m = [x.strip() for x in (lg.get("members") or "").split(",") if x.strip()]
+        changed = False
+        new_m = []
+        for m in cur_m:
+            if m.lower() == u_low or m.lower().startswith(f"auth:{u_low}:"):
+                new_m.append(f"AUTH:{u_clean}:{packed_pin}")
+                changed = True
+            else:
+                new_m.append(m)
+        if changed:
+            try:
+                supabase.table("leagues").update({"members": ",".join(new_m)}).eq("league_name", lg_code).execute()
+            except Exception:
+                pass
+    clear_db_cache()
 
 def get_all_registered_players(all_picks, all_leagues):
     players = {}
@@ -210,8 +263,14 @@ def record_league_member(league_code, username, all_leagues, packed_pw=""):
     lg = all_leagues.get(league_code)
     if not lg: return
     cur_m = [x.strip() for x in (lg.get("members") or "").split(",") if x.strip()]
+    existing_auth = next((x for x in cur_m if x.lower().startswith(f"auth:{username.lower()}:")), "")
     kept = [x for x in cur_m if not (x.lower() == username.lower() or x.lower().startswith(f"auth:{username.lower()}:"))]
-    kept.append(f"AUTH:{username}:{packed_pw}" if packed_pw else username)
+    if packed_pw:
+        kept.append(f"AUTH:{username}:{packed_pw}")
+    elif existing_auth:
+        kept.append(existing_auth)
+    else:
+        kept.append(username)
     try:
         supabase.table("leagues").update({"members": ",".join(kept)}).eq("league_name", league_code).execute()
         clear_db_cache()
@@ -646,11 +705,15 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
             log_pw = l_c2.text_input("Your Personal Password", type="password", placeholder="Enter your password").strip()
             log_btn = st.form_submit_button("🔓 Log In & View Fight Card", type="primary", use_container_width=True)
         if log_btn:
-            canonical_u, saved_pw = find_existing_nickname(log_user, all_picks, all_leagues)
+            canonical_u, saved_pins = find_existing_nickname(log_user, all_picks, all_leagues)
             if not canonical_u: st.error("⚠️ Nickname not found. Check spelling or use the **🆕 Create New Account** tab.")
-            elif len(log_pw) < 6 or (saved_pw and not check_pw(log_pw, saved_pw)): st.error("🔒 Incorrect password for this nickname.")
+            elif not log_pw or not check_pw(log_pw, saved_pins): st.error("🔒 Incorrect password for this nickname.")
             else:
-                if invited_league_obj: record_league_member(qp_league, canonical_u, all_leagues)
+                existing_rec = next((unpack_pin_and_recovery(x)[1] for x in (saved_pins or []) if unpack_pin_and_recovery(x)[1]), "")
+                upgraded_pin = f"{hash_pw(log_pw)}|{existing_rec}" if existing_rec else hash_pw(log_pw)
+                if not saved_pins or all(unpack_pin_and_recovery(x)[0] != hash_pw(log_pw) for x in saved_pins):
+                    update_user_credentials_everywhere(canonical_u, upgraded_pin, all_leagues)
+                if invited_league_obj: record_league_member(qp_league, canonical_u, all_leagues, upgraded_pin)
                 final_lg = qp_league if invited_league_obj else "GLOBAL"
                 final_inv = all_leagues.get(final_lg, {}).get("invite_code", "") if final_lg != "GLOBAL" else ""
                 st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = canonical_u, log_pw, final_lg, final_inv, True
@@ -668,17 +731,16 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                 r1, r2 = st.columns(2); rst_user, rst_proof = r1.text_input("Your Exact Nickname").strip(), r2.text_input("Your Personal Recovery Word", type="password").strip()
                 r3, r4 = st.columns(2); rst_new_pw, rst_new_rec = r3.text_input("New Personal Password (6+ chars)", type="password").strip(), r4.text_input("New Recovery Word (Optional)").strip()
                 if st.form_submit_button("Reset Password Now", type="primary"):
-                    u_rows = [p for p in all_picks if p["username"].lower() == rst_user.lower()]
-                    _, auth_pin = find_existing_nickname(rst_user, all_picks, all_leagues)
-                    cur_pin = u_rows[0].get("pin", "") if u_rows else (auth_pin or "")
-                    if not rst_user or not cur_pin: st.error("⚠️ Nickname not found — email admin to reset.")
+                    canon_rst, all_pins = find_existing_nickname(rst_user, all_picks, all_leagues)
+                    if not canon_rst or not all_pins: st.error("⚠️ Nickname not found — email admin to reset.")
                     elif len(rst_new_pw) < 6: st.error("⚠️ New password must be 6+ characters.")
-                    elif not has_recovery_set(cur_pin): st.error("🔒 No Recovery Word set. Email **freeboxingfightnightpredictor@gmail.com** to request a reset.")
-                    elif not check_recovery_word(rst_proof, cur_pin): st.error("🔒 Incorrect Recovery Word.")
+                    elif not has_recovery_set(all_pins): st.error("🔒 No Recovery Word set. Email **freeboxingfightnightpredictor@gmail.com** to request a reset.")
+                    elif not check_recovery_word(rst_proof, all_pins): st.error("🔒 Incorrect Recovery Word.")
                     elif supabase:
-                        new_p = pack_pin_and_recovery(rst_new_pw, rst_new_rec) if rst_new_rec else f"{hash_pw(rst_new_pw)}|{unpack_pin_and_recovery(cur_pin)[1]}"
-                        if u_rows: supabase.table("picks").update({"pin": new_p}).eq("username", u_rows[0]["username"]).execute()
-                        clear_db_cache(); st.success("✅ Password updated! Go to the **🔓 Log In** tab to sign in.")
+                        old_rec = next((unpack_pin_and_recovery(x)[1] for x in all_pins if unpack_pin_and_recovery(x)[1]), "")
+                        new_p = pack_pin_and_recovery(rst_new_pw, rst_new_rec) if rst_new_rec else f"{hash_pw(rst_new_pw)}|{old_rec}"
+                        update_user_credentials_everywhere(canon_rst, new_p, all_leagues)
+                        st.success("✅ Password updated across all your leagues! Go to the **🔓 Log In** tab to sign in.")
     render_concierge_setup_box(key_prefix="front_door")
     st.divider()
     g_c1, g_c2 = st.columns([3, 1])
@@ -870,7 +932,7 @@ elif selected_page == "📋 My Current Picks":
     check_user, check_pw_in = st.session_state["active_user"], st.session_state["active_pw"]
     my_rows = [p for p in all_picks if p["username"].lower() == check_user.lower()]
     user_lgs = get_user_local_leagues(check_user, all_picks, all_leagues)
-    stored_pw = my_rows[0].get("pin") if my_rows else hash_pw(check_pw_in)
+    _, all_user_pins = find_existing_nickname(check_user, all_picks, all_leagues)
     if "my_picks_active_lg" not in st.session_state: st.session_state["my_picks_active_lg"] = "GLOBAL"
     active_lg = st.session_state["my_picks_active_lg"]
     opts_lg = ["GLOBAL"] + user_lgs + ([active_lg] if active_lg not in (["GLOBAL"] + user_lgs) else [])
@@ -896,24 +958,25 @@ elif selected_page == "📋 My Current Picks":
             jc1, jc2 = st.columns(2); in_lg = jc1.text_input("Local Predictor Name", placeholder="e.g. REDLIONPUB").strip().upper()
             in_extra = jc2.text_input("Invite Code (if joining) or Prize Note (if creating)", placeholder="BOX-XXXXXX or £20 Bar Tab").strip()
             if st.form_submit_button("Confirm", type="primary") and supabase:
+                packed_now = pack_pin_and_recovery(check_pw_in, st.session_state.get("active_rec", ""))
                 if j_mode.startswith("🏠"):
                     lo = all_leagues.get(in_lg)
                     if not lo or in_extra.upper() != lo["invite_code"].upper(): st.error("🔒 Invalid League Name or Invite Code.")
-                    else: record_league_member(in_lg, check_user, all_leagues); st.session_state["my_picks_active_lg"] = in_lg; st.rerun()
+                    else: record_league_member(in_lg, check_user, all_leagues, packed_now); st.session_state["my_picks_active_lg"] = in_lg; st.rerun()
                 elif is_clean_name(in_lg) and in_lg != "GLOBAL" and in_lg not in all_leagues:
                     nc = generate_invite_code(); cp = in_extra[:80] if (in_extra and is_clean_text(in_extra, 80)) else ""
-                    supabase.table("leagues").insert({"league_name": in_lg, "invite_code": nc, "creator_username": check_user, "selected_fights": "", "prize_note": pack_prize_and_logo(cp, encode_logo_to_b64(in_logo)), "members": check_user}).execute()
+                    supabase.table("leagues").insert({"league_name": in_lg, "invite_code": nc, "creator_username": check_user, "selected_fights": "", "prize_note": pack_prize_and_logo(cp, encode_logo_to_b64(in_logo)), "members": f"AUTH:{check_user}:{packed_now}"}).execute()
                     clear_db_cache(); st.session_state["my_picks_active_lg"], st.session_state["just_created_league"] = in_lg, True; st.rerun()
                 else: st.error("⚠️ Invalid or already taken Local Predictor Name.")
     render_concierge_setup_box(key_prefix="in_app")
-    if my_rows and supabase:
-        exp_lbl = "🛡️ Security & Recovery Word (Configured ✅)" if has_recovery_set(stored_pw) else "⚠️ Set a Recovery Word (Recommended in case you forget your password)"
+    if supabase:
+        exp_lbl = "🛡️ Security & Recovery Word (Configured ✅)" if has_recovery_set(all_user_pins) else "⚠️ Set a Recovery Word (Recommended in case you forget your password)"
         with st.expander(exp_lbl, expanded=False):
             with st.form("update_rec_word_form"):
                 new_rec_val = st.text_input("Memorable Recovery Word / Clue", placeholder="e.g. name of your first gym or favourite fighter").strip()
                 if st.form_submit_button("Save Recovery Word") and len(new_rec_val) >= 2:
-                    supabase.table("picks").update({"pin": pack_pin_and_recovery(check_pw_in, new_rec_val)}).eq("username", my_rows[0]["username"]).execute()
-                    clear_db_cache(); st.session_state["active_rec"] = new_rec_val; st.success("✅ Recovery Word saved!"); st.rerun()
+                    update_user_credentials_everywhere(check_user, pack_pin_and_recovery(check_pw_in, new_rec_val), all_leagues)
+                    st.session_state["active_rec"] = new_rec_val; st.success("✅ Recovery Word saved across all leagues!"); st.rerun()
 
     if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
         st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
@@ -967,7 +1030,6 @@ elif selected_page == "📋 My Current Picks":
             st.caption("Removes this Local Predictor and your group picks from your page. Your Main Pro account and picks stay safe.")
             if st.checkbox(f"Yes, remove {active_lg} from my page", key=f"chk_lv_lg_{active_lg}") and st.button(f"🚪 Leave & Remove {active_lg}", type="primary", use_container_width=True, key=f"btn_lv_lg_{active_lg}"):
                 leave_or_delete_local_league(active_lg, check_user, all_leagues); st.session_state["my_picks_active_lg"], st.session_state["active_league"], st.session_state["active_invite"] = "GLOBAL", "GLOBAL", ""; st.rerun()
-
 
     disp_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").strip().upper() == active_lg]
     if disp_rows:
@@ -1026,7 +1088,6 @@ elif selected_page == "📋 My Current Picks":
                     if cs.button("✏️ Open to Edit", key=f"edit_pick_btn_{active_lg}_{f['id']}", use_container_width=True):
                         b_dk, _, _ = get_tiered_date_bucket(f.get("lock_time"))
                         st.session_state["active_league"], st.session_state["jump_date_bucket"], st.session_state["edit_target_fight"], st.session_state["next_page"] = active_lg, b_dk, f["id"], "🥊 Make Fight Picks"; st.rerun()
-
 
 elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1]); lh1.subheader("Fight Night & Season Standings")
@@ -1101,7 +1162,6 @@ elif selected_page == "🏆 Leaderboard":
         if breakdown_rows:
             with st.expander("📊 Points Breakdown by Finished Bout", expanded=False): st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else: st.info("No scored picks yet for this predictor/timeframe.")
-
 
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
@@ -1188,7 +1248,6 @@ elif selected_page == "🔐 Promoter Admin":
                     ar = st.pills("Round:", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
                     if st.button("Save Official Result & Bonus Points", type="primary", use_container_width=True): supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); clear_db_cache(); st.rerun()
 
-
         with st.expander("➕ 2. Add Missing Pro / Custom Fight", expanded=False):
             with st.form("adm_add_pro_fight_form"):
                 a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
@@ -1221,7 +1280,9 @@ elif selected_page == "🔐 Promoter Admin":
                 u_act = st.segmented_control("Action:", ["🔑 Reset Password", "🗑️ Delete Account Completely"], default="🔑 Reset Password", key="adm_u_act") or "🔑 Reset Password"
                 if u_act.startswith("🔑"):
                     ap = st.text_input("New Temporary Password (6+ chars)", key="adm_rst_p").strip()
-                    if st.button(f"Update Password for {sel_u}", type="primary", use_container_width=True) and len(ap) >= 6: supabase.table("picks").update({"pin": hash_pw(ap)}).eq("username", sel_u).execute(); clear_db_cache(); st.success("Password reset!"); st.rerun()
+                    if st.button(f"Update Password for {sel_u}", type="primary", use_container_width=True) and len(ap) >= 6:
+                        update_user_credentials_everywhere(sel_u, hash_pw(ap), all_leagues)
+                        st.success(f"Password reset across all leagues for **{sel_u}**!"); st.rerun()
                 elif st.button(f"🗑️ Permanently Delete {sel_u}", type="primary", use_container_width=True): delete_player_completely(sel_u, all_leagues); st.rerun()
         with st.expander(f"🗑️ 5. Manage / Delete Fights ({len(all_fights)}) & Local Leagues ({len([k for k in all_leagues if k != 'GLOBAL' and all_leagues[k].get('invite_code') != 'REQ-PENDING'])})", expanded=False):
             m_tab = st.segmented_control("Manage:", ["🥊 Fights", "🏠 Local Leagues", "📋 Individual Picks", "🔄 Reset Season"], default="🥊 Fights", key="adm_m_seg") or "🥊 Fights"
