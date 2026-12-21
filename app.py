@@ -61,12 +61,13 @@ supabase = init_supabase()
 def send_admin_alert_email(subject, body_text):
     if not NOTIFY_EMAIL or not GMAIL_APP_PASSWORD:
         return False, "Missing NOTIFY_EMAIL or GMAIL_APP_PASSWORD in Streamlit Secrets."
+    smtp_host = ".".join(["smtp", "gmail", "com"])
     try:
         msg = MIMEText(body_text, "plain", "utf-8")
         msg["Subject"] = subject
         msg["From"] = NOTIFY_EMAIL
         msg["To"] = NOTIFY_EMAIL
-        with smtplib.SMTP_SSL("https://gmail.com", 465, timeout=8) as srv:
+        with smtplib.SMTP_SSL(smtp_host, 465, timeout=8) as srv:
             srv.login(NOTIFY_EMAIL, GMAIL_APP_PASSWORD.replace(" ", ""))
             srv.send_message(msg)
         return True, "Test email sent!"
@@ -487,6 +488,7 @@ def compute_player_summary(rows, fight_lookup):
             if fp > 0: wins += 1; streak += 1; best = max(best, streak)
             else: streak = 0
     return {"pts": pts, "exact": exact, "wins": wins, "scored": scored, "acc": round(100 * wins / scored) if scored else 0, "streak": best}
+
 def render_crowd_sentiment(fight, all_picks):
     fp = [p for p in all_picks if p["fight_id"] == fight["id"]]
     tot = len(fp)
@@ -539,6 +541,7 @@ def render_concierge_setup_box(key_prefix="front"):
                         except Exception: pass
                     send_admin_alert_email(f"🥊 Free Custom Predictor Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nContact: {req_contact}\nLeague: {safe_lg}\nDate/Time (UK): {dt_str}\nPrize: {req_prize}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nBouts:\n{req_bouts}")
                     st.success("🎉 **Request Sent!** We've received your fight card details and will build your Custom Predictor, QR Poster & Host Login for free and message you back shortly.")
+
 @st.cache_data(ttl=60, show_spinner=False)
 def load_data():
     if not supabase:
@@ -607,6 +610,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                 reg_lg = rc1.text_input("New Local Predictor Name", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
                 reg_prize = rc2.text_input("🏆 Offline Prize Note (Optional)", placeholder="e.g. £20 Bar Tab • Handled offline by host").strip()
             reg_btn = st.form_submit_button("🥊 Create Account & Enter Fight Card", type="primary", use_container_width=True)
+
         if reg_btn:
             taken_name, _ = find_existing_nickname(reg_user, all_picks, all_leagues)
             packed_reg = pack_pin_and_recovery(reg_pw, reg_rec)
@@ -661,6 +665,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                 matches = [n for n in sorted({r["Nickname"] for r in get_all_registered_players(all_picks, all_leagues)}) if sq.lower() in n.lower()]
                 if matches: st.success("Matching nicknames: " + ", ".join(f"**{m}**" for m in matches[:15]))
                 else: st.info("No matching nicknames found yet.")
+
         with t_reset:
             with st.form("self_reset_pw_form"):
                 r1, r2 = st.columns(2); rst_user, rst_proof = r1.text_input("Your Exact Nickname").strip(), r2.text_input("Your Personal Recovery Word", type="password").strip()
@@ -696,6 +701,7 @@ if not is_logged_in and (public_choice == "leaderboard" or is_admin_view):
         st.session_state["admin_mode_open"] = False; st.query_params.clear(); st.rerun()
 selected_page = st.radio("Navigation", nav_options, key="current_page", horizontal=True, label_visibility="collapsed")
 st.divider()
+
 if selected_page == "🥊 Make Fight Picks":
     if not is_logged_in: st.query_params.clear(); st.rerun()
     username = st.session_state["active_user"]
@@ -1107,7 +1113,10 @@ elif selected_page == "🔐 Promoter Admin":
         m1.metric("Fights", len(all_fights)); m2.metric("Leagues", len([k for k in all_leagues if k != "GLOBAL" and all_leagues[k].get("invite_code") != "REQ-PENDING"])); m3.metric("Accounts", len(reg_players)); m4.metric("Picks", len(all_picks))
         if st.button("📩 Send Test Admin Email", key="test_adm_email_btn"):
             ok, info = send_admin_alert_email("🥊 Test Alert — Boxing Predictor", "Your Streamlit Gmail alerts are working!")
-            st.success(info) if ok else st.error(f"Email failed: {info}")
+            if ok:
+                st.success(info)
+            else:
+                st.error(f"Email failed: {info}")
         uk_tz, today_uk = ZoneInfo("Europe/London"), f"D-{datetime.now(ZoneInfo('Europe/London')).strftime('%Y-%m-%d')}"
         f_by_date = {}
         for f in all_fights:
