@@ -875,7 +875,6 @@ if selected_page == "🥊 Make Fight Picks":
         if invite_code:
             with st.expander(f"📲 Invite Friends to {league_code} (QR Card, A4 Poster, WhatsApp & Social)", expanded=False):
                 render_local_invite_kit(league_code, invite_code, key_suffix="picks_page", prize_note=lg_prize, logo_b64=lg_logo)
-
     if league_code == "GLOBAL":
         pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
         all_available_fights = [f for f in pro_fights if f["status"] in ["FINISHED", "CANCELLED"]] + [f for f in pro_fights if f["status"] == "OPEN" and not is_locked(f["lock_time"])]
@@ -919,7 +918,6 @@ if selected_page == "🥊 Make Fight Picks":
         chosen_date_opt = st.pills("📅 Tap Fight Night Date / Archive:", date_options, default=def_opt, key=f"date_pills_{league_code}") or def_opt
         visible_fights = all_available_fights if key_by_option[chosen_date_opt] == "ALL" else date_groups[key_by_option[chosen_date_opt]]["fights"]
         edit_focus_id = st.session_state.pop("edit_target_fight", None)
-
         rows_to_save = []
         open_visible = [vf for vf in visible_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
         h1, h2, h3, h4 = st.columns([2.1, 1.3, 1.1, 1.1])
@@ -952,9 +950,11 @@ if selected_page == "🥊 Make Fight Picks":
                 u_pill = "<span class='badge-pill' style='background:#451a03; color:#f5d076; border:1px solid #d4af37; margin-right:6px;'>🆕 UNPICKED</span>" if (not locked and not existing) else ""
                 tb2.markdown(f"<div style='text-align:right;'>{u_pill}{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
                 st.markdown(f"<div style='margin:4px 0 6px 0; font-size:21px; font-weight:800;'><span style='background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle;'>RED</span> {f['fighter_a']} <span style='color:#d4af37; font-size:15px; margin:0 6px;'>VS</span> <span style='background:#1e3a8a; color:#93c5fd; border:1px solid #3b82f6; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle;'>BLUE</span> {f['fighter_b']}</div>", unsafe_allow_html=True)
-                w_cls, t_inf = (f.get("weight_class") or "").strip(), (f.get("title_info") or "").strip()
+                raw_w_cls = (f.get("weight_class") or "").strip()
+                clean_w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", raw_w_cls, flags=re.IGNORECASE).strip()
+                t_inf = (f.get("title_info") or "").strip()
                 r_badge = f"<span class='badge-pill' style='background:#161b29; color:#f5d076; border:1px solid #8c6d1f; margin-right:6px;'>⏱️ {max_r} Rounds</span>"
-                w_badge = f"<span class='badge-pill' style='background:#161b29; color:#e2e8f0; border:1px solid #334155; margin-right:6px;'>⚖️ {w_cls}</span>" if w_cls else ""
+                w_badge = f"<span class='badge-pill' style='background:#161b29; color:#e2e8f0; border:1px solid #334155; margin-right:6px;'>⚖️ {clean_w_cls}</span>" if clean_w_cls else ""
                 t_badge = f"<span class='badge-pill' style='background:#2b2108; color:#f5d076; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else ""
                 st.markdown(f"<div style='margin-bottom:6px;'>{r_badge}{w_badge}{t_badge}</div>", unsafe_allow_html=True)
                 if league_code != "GLOBAL" and f["id"] in global_picks_map:
@@ -968,7 +968,6 @@ if selected_page == "🥊 Make Fight Picks":
                     t3.metric("💥 Crowd Method", f"{c_stats['ko_pct']}% KO / {c_stats['dec_pct']}% Dec", f"{c_stats['total']} picks")
                     g_host = "https://" + ".".join(["www", "google", "com"])
                     st.markdown(f"🔎 **Full Bout History:** [🟥 {f['fighter_a']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_a'] + ' boxrec')}) • [🟦 {f['fighter_b']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_b'] + ' boxrec')})")
-
                 if locked:
                     pts = calculate_fight_points(existing, f)[0] if existing else 0
                     if existing:
@@ -1014,7 +1013,6 @@ if selected_page == "🥊 Make Fight Picks":
         render_affiliate_banner()
     if "confirm_popup" in st.session_state:
         pd_pop = st.session_state.pop("confirm_popup"); show_confirmation_modal(pd_pop["player"], pd_pop["league"], pd_pop["picks"], fight_lookup, pd_pop.get("invite", ""), pd_pop.get("logo", ""))
-
 elif selected_page == "📋 My Current Picks":
     if not is_logged_in: st.query_params.clear(); st.rerun()
     if "confirm_popup" in st.session_state:
@@ -1067,7 +1065,6 @@ elif selected_page == "📋 My Current Picks":
                 if st.form_submit_button("Save Recovery Word") and len(new_rec_val) >= 2:
                     update_user_credentials_everywhere(check_user, pack_pin_and_recovery(check_pw_in, new_rec_val), all_leagues)
                     st.session_state["active_rec"] = new_rec_val; st.success("✅ Recovery Word saved across all leagues!"); st.rerun()
-
     if active_lg != "GLOBAL" and league_info.get("creator_username", "").lower() == check_user.lower() and supabase:
         st.subheader(f"🛠️ Build & Manage Your Local Predictor ({active_lg})")
         roster = get_league_roster(active_lg, all_leagues, all_picks)
@@ -1358,13 +1355,27 @@ elif selected_page == "🔐 Promoter Admin":
             if adm_dkeys:
                 ed_opts = [f_by_date[k]['label'] for k in adm_dkeys]; ed_map = {f_by_date[k]['label']: k for k in adm_dkeys}
                 sel_eo = st.pills("Tap Fight Night Date / Archive:", ed_opts, default=next((o for o in ed_opts if ed_map[o] == def_adk), ed_opts[0]), key="adm_ed_dpills") or ed_opts[0]
-                ed_dk = ed_map[sel_eo]; s_tv = st.pills("Tap TV Broadcaster for Whole Card:", ["DAZN UK", "TNT Sports", "Sky Sports", "Amazon Prime Video UK", "Netflix"], default="DAZN UK", key="adm_tv_pills") or "DAZN UK"
+                ed_dk = ed_map[sel_eo]
+                card_bouts = f_by_date[ed_dk]["fights"]
+                b_labels = {f"{f['fighter_a']} vs {f['fighter_b']} ({get_scheduled_rounds(f)} Rds) [{f['id'][:6]}]": f for f in card_bouts}
+                sel_bulk = st.multiselect("⏱️ Bulk Set Rounds (Select bouts to update together):", list(b_labels.keys()), key=f"bulk_rds_ms_{ed_dk}")
+                bk_c1, bk_c2 = st.columns([1.6, 1.4])
+                bulk_rds_val = bk_c1.pills("Rounds:", [12, 10, 8, 6, 4], default=10, key=f"bulk_rds_val_{ed_dk}") or 10
+                if bk_c2.button(f"Apply {bulk_rds_val} Rounds to Selected ({len(sel_bulk)})", type="primary", use_container_width=True, disabled=(len(sel_bulk) == 0), key=f"apply_bulk_rds_{ed_dk}"):
+                    for lbl in sel_bulk:
+                        bf = b_labels[lbl]
+                        clean_w = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", bf.get("weight_class") or "", flags=re.IGNORECASE).strip()
+                        new_w = f"{bulk_rds_val} Rounds • {clean_w}" if clean_w else f"{bulk_rds_val} Rounds"
+                        supabase.table("fights").update({"weight_class": new_w}).eq("id", bf["id"]).execute()
+                    clear_db_cache(); st.success(f"Updated {len(sel_bulk)} bout(s) to {bulk_rds_val} Rounds!"); st.rerun()
+                st.divider()
+                s_tv = st.pills("Tap TV Broadcaster for Whole Card:", ["DAZN UK", "TNT Sports", "Sky Sports", "Amazon Prime Video UK", "Netflix"], default="DAZN UK", key="adm_tv_pills") or "DAZN UK"
                 if st.button(f"Apply 📺 {s_tv} to All Bouts on {f_by_date[ed_dk]['label']}", type="primary", use_container_width=True):
-                    for f in f_by_date[ed_dk]["fights"]: supabase.table("fights").update({"event_name": f"Pro Fight Night • 📺 {s_tv}"}).eq("id", f["id"]).execute()
+                    for f in card_bouts: supabase.table("fights").update({"event_name": f"Pro Fight Night • 📺 {s_tv}"}).eq("id", f["id"]).execute()
                     clear_db_cache(); st.rerun()
-                eb_opts = [f"{f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in f_by_date[ed_dk]["fights"]]
+                eb_opts = [f"{f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in card_bouts]
                 sel_eb = st.pills("Or Tap Single Bout to Edit Details:", eb_opts, default=eb_opts[0], key="adm_ed_bpills") or eb_opts[0]
-                rf = next(f for f in f_by_date[ed_dk]["fights"] if f["id"].startswith(sel_eb.split("[")[-1].replace("]", "")))
+                rf = next(f for f in card_bouts if f["id"].startswith(sel_eb.split("[")[-1].replace("]", "")))
                 nrds = st.pills("Scheduled Rounds:", [12, 10, 8, 6, 4], default=get_scheduled_rounds(rf), key=f"adm_ed_rds_{rf['id']}") or 12
                 clean_old_wt = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", rf.get("weight_class") or "", flags=re.IGNORECASE).strip()
                 nev, nwt, nti = st.text_input("Event / TV", value=rf.get("event_name") or ""), st.text_input("Weight Division", value=clean_old_wt), st.text_input("Title Belt(s)", value=rf.get("title_info") or "")
