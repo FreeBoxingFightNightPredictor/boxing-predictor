@@ -48,7 +48,7 @@ SUPABASE_URL = st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
 APP_SHARE_URL = st.secrets.get("APP_SHARE_URL", os.environ.get("APP_SHARE_URL", "https://streamlit.app"))
-TIP_JAR_URL = st.secrets.get("TIP_JAR_URL", os.environ.get("TIP_JAR_URL", ""))
+TIP_JAR_URL = st.secrets.get("TIP_JAR_URL", st.secrets.get("TIP_URL", st.secrets.get("STRIPE_TIP_URL", st.secrets.get("KOFI_URL", os.environ.get("TIP_JAR_URL", "")))))
 AFFILIATE_URL = st.secrets.get("AFFILIATE_URL", os.environ.get("AFFILIATE_URL", ""))
 AFFILIATE_TEXT = st.secrets.get("AFFILIATE_TEXT", os.environ.get("AFFILIATE_TEXT", "🔥 Fight Night Free Bets & Boosted Boxing Odds (18+ T&Cs Apply)"))
 AMAZON_GEAR_URL = st.secrets.get("AMAZON_GEAR_URL", st.secrets.get("AMAZON_URL", st.secrets.get("AMAZON_AFFILIATE_URL", st.secrets.get("AMAZON_LINK", os.environ.get("AMAZON_GEAR_URL", "")))))
@@ -130,11 +130,22 @@ def send_admin_alert_email(subject, body_text):
 
 def render_affiliate_banner():
     if AFFILIATE_URL:
-        st.markdown(f"<div style='background:linear-gradient(90deg,#111520,#1c1917);border:1px solid #d4af37;border-radius:10px;padding:10px 14px;margin:10px 0;text-align:center;'><a href='{AFFILIATE_URL}' target='_blank' style='color:#f5d076;font-weight:700;text-decoration:none;'>{AFFILIATE_TEXT} 👉</a></div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='background:linear-gradient(90deg,#111520,#1c1917);border:1px solid #d4af37;border-radius:10px;padding:10px 14px;margin:10px 0;text-align:center;'><a href='{AFFILIATE_URL}' target='_blank' rel='nofollow sponsored noopener' style='color:#f5d076;font-weight:700;text-decoration:none;'>{AFFILIATE_TEXT} 👉</a><div style='font-size:11px;color:#94a3b8;margin-top:3px;'>Ad / Partner Link • 18+ Please Gamble Responsibly (GambleAware.org)</div></div>", unsafe_allow_html=True)
 
 def render_amazon_banner():
     if AMAZON_GEAR_URL:
-        st.markdown(f"<div style='background:linear-gradient(90deg,#18181b,#291d0e);border:1px solid #b48a28;border-radius:10px;padding:10px 14px;margin:8px 0;text-align:center;'><a href='{AMAZON_GEAR_URL}' target='_blank' style='color:#fde68a;font-weight:700;text-decoration:none;'>{AMAZON_GEAR_TEXT} 👉</a></div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='background:linear-gradient(90deg,#18181b,#291d0e);border:1px solid #b48a28;border-radius:10px;padding:10px 14px;margin:8px 0;text-align:center;'><a href='{AMAZON_GEAR_URL}' target='_blank' rel='nofollow sponsored noopener' style='color:#fde68a;font-weight:700;text-decoration:none;'>{AMAZON_GEAR_TEXT} 👉</a><div style='font-size:11px;color:#cbd5e1;margin-top:4px;'>Ad • As an Amazon Associate I earn from qualifying purchases.</div></div>", unsafe_allow_html=True)
+
+def render_tip_and_footer():
+    render_amazon_banner()
+    if TIP_JAR_URL:
+        st.divider()
+        tc1, tc2 = st.columns([3, 1.2])
+        tc1.markdown("🥊 **Enjoying the Free Boxing Predictor?** Help keep the servers & live odds running every fight night!")
+        tc2.link_button("🎤 Tip the Promoter", TIP_JAR_URL, use_container_width=True)
+    st.divider()
+    st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org • As an Amazon Associate I earn from qualifying purchases.")
+    st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@gmail.com)")
 
 def hash_pw(raw_pw):
     return hashlib.sha256(f"box_salt_2026_{raw_pw.strip()}".encode("utf-8")).hexdigest()[:24]
@@ -812,7 +823,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
         st.query_params["view"] = "leaderboard"; st.session_state["current_page"] = "🏆 Leaderboard"; st.rerun()
     if g_c2.button("🔐 Promoter Admin", use_container_width=True, key="front_admin_btn"):
         st.session_state["admin_mode_open"] = True; st.session_state["current_page"] = "🔐 Promoter Admin"; st.rerun()
-    render_amazon_banner()
+    render_tip_and_footer()
     components.html("<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input,[role=\"combobox\"]').forEach(i=>{i.setAttribute('readonly','true');i.setAttribute('inputmode','none');if(!i.dataset.kb){i.dataset.kb='1';i.addEventListener('focus',()=>i.blur());}});fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>", height=0)
     st.stop()
 nav_options = ["🥊 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"] + (["🔐 Promoter Admin"] if is_admin_view else [])
@@ -1392,9 +1403,4 @@ elif selected_page == "🔐 Promoter Admin":
                 if st.checkbox("Yes, clear all player picks and reset points to 0", key="confirm_lb_reset") and st.button("Reset Leaderboard Now", type="primary", use_container_width=True): supabase.table("picks").delete().neq("username", "").execute(); clear_db_cache(); st.rerun()
 
 components.html("<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input,[role=\"combobox\"]').forEach(i=>{i.setAttribute('readonly','true');i.setAttribute('inputmode','none');if(!i.dataset.kb){i.dataset.kb='1';i.addEventListener('focus',()=>i.blur());}});fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>", height=0)
-render_amazon_banner()
-if TIP_JAR_URL:
-    st.divider(); tc1, tc2 = st.columns([3, 1.2]); tc1.markdown("🥊 **Enjoying the Free Boxing Predictor?** Help keep the servers & live odds running every fight night!"); tc2.link_button("🎤 Tip the Promoter", TIP_JAR_URL, use_container_width=True)
-st.divider()
-st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org • As an Amazon Associate I earn from qualifying purchases.")
-st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@gmail.com)")
+render_tip_and_footer()
