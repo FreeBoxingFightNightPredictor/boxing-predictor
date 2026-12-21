@@ -490,6 +490,45 @@ def load_data():
 
 def clear_db_cache():
     load_data.clear()
+def get_all_registered_players(all_picks, all_leagues):
+    players = {}
+    for p in all_picks:
+        u = (p.get("username") or "").strip()
+        if not u: continue
+        k = u.lower()
+        players.setdefault(k, {"Nickname": u, "Picks": 0, "Predictors": set(), "Recovery Set": "No"})
+        players[k]["Picks"] += 1
+        players[k]["Predictors"].add((p.get("league_code") or "GLOBAL").strip().upper())
+        if has_recovery_set(p.get("pin", "")):
+            players[k]["Recovery Set"] = "Yes ✅"
+    for lg_code, lg in all_leagues.items():
+        if lg_code == "GLOBAL" or (lg.get("invite_code") or "") == "REQ-PENDING": continue
+        for m in (lg.get("members") or "").split(","):
+            m = m.strip()
+            if m.startswith("AUTH:"):
+                parts = m.split(":", 2)
+                if len(parts) == 3:
+                    u = parts[1].strip()
+                    players.setdefault(u.lower(), {"Nickname": u, "Picks": 0, "Predictors": set(), "Recovery Set": "Yes ✅" if has_recovery_set(parts[2]) else "No"})["Predictors"].add(lg_code)
+            elif m and not m.startswith("BANNED:"):
+                players.setdefault(m.lower(), {"Nickname": m, "Picks": 0, "Predictors": set(), "Recovery Set": "No"})["Predictors"].add(lg_code)
+    return [{"Nickname": v["Nickname"], "Picks": v["Picks"], "Predictors": ", ".join(sorted(v["Predictors"])) or "GLOBAL", "Recovery Set": v["Recovery Set"]} for v in sorted(players.values(), key=lambda x: x["Nickname"].lower())]
+
+def delete_player_completely(target_user, all_leagues):
+    if not supabase or not target_user: return
+    t_low = target_user.strip().lower()
+    supabase.table("picks").delete().ilike("username", target_user.strip()).execute()
+    for lg_code, lg in all_leagues.items():
+        if lg_code == "GLOBAL": continue
+        kept = []
+        for m in (lg.get("members") or "").split(","):
+            ms = m.strip()
+            if not ms: continue
+            name_part = ms.split(":", 2)[1].strip() if (ms.startswith("AUTH:") or ms.startswith("BANNED:")) and ":" in ms else ms
+            if name_part.lower() != t_low:
+                kept.append(ms)
+        supabase.table("leagues").update({"members": ",".join(kept)}).eq("league_name", lg_code).execute()
+    clear_db_cache()
 all_fights, all_leagues, all_picks = load_data()
 fight_lookup = {f["id"]: f for f in all_fights}
 qp = st.query_params
