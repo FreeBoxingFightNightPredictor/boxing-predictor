@@ -910,26 +910,42 @@ elif selected_page == "🏆 Leaderboard":
             if pts > 0:
                 board[ek]["_streak"] += 1; board[ek]["_best"] = max(board[ek]["_best"], board[ek]["_streak"])
                 if crowd_pct.get(f_obj["id"], {}).get(p["pick_winner"], 1.0) < 0.25: board[ek]["_upsets"] += 1
-            else: board[ek]["_streak"] = 0
     if board:
-        rows_out = [{"Player": v["Player"], "Status / Badges": " • ".join((["⏳ Pending"] if not v["_has"] else []) + ([f"🔥 {v['_best']}x Streak"] if v["_best"] >= 3 else []) + (["🎯 Sniper"] if v["Exact Calls"] >= 2 else []) + (["💎 Underdog Hunter"] if v["_upsets"] >= 1 else [])) or "✅ Picks In", "Winners": v["Winners"], "Exact Calls": v["Exact Calls"], "Total Points": v["Total Points"]} for v in board.values()]
+        rows_out = []
+        for v in board.values():
+            badges = ([] if v["_has"] else ["⏳ Pending"]) + ([f"🔥 {v['_best']}x Streak"] if v["_best"] >= 3 else []) + (["🎯 Sniper"] if v["Exact Calls"] >= 2 else []) + (["💎 Underdog Hunter"] if v["_upsets"] >= 1 else [])
+            rows_out.append({"Player": v["Player"], "Status / Badges": " • ".join(badges) or "✅ Picks In", "Winners": v["Winners"], "Exact Calls": v["Exact Calls"], "Total Points": v["Total Points"]})
         df = pd.DataFrame(rows_out).sort_values(by=["Total Points", "Exact Calls", "Winners", "Player"], ascending=[False, False, False, True]).reset_index(drop=True)
         scores_t = [tuple(df.loc[i, ["Total Points", "Exact Calls", "Winners"]]) for i in range(len(df))]
         ranks = [("👑 Joint #1" if scores_t.count(sc) > 1 else "👑 #1 Winner") if (scores_t.index(sc) == 0 and sc[0] > 0) else (f"T-#{scores_t.index(sc)+1}" if scores_t.count(sc) > 1 else f"#{scores_t.index(sc)+1}") for sc in scores_t]
-        if df.loc[0, "Total Points"] > 0:
-            p_cols = st.columns(min(3, len(df)))
-            for idx, med in enumerate(["🥇 1st", "🥈 2nd", "🥉 3rd"][:len(p_cols)]):
-                if df.loc[idx, "Total Points"] > 0: p_cols[idx].metric(f"{med} ({ranks[idx]})", df.loc[idx, "Player"], f"{df.loc[idx, 'Total Points']} pts • {df.loc[idx, 'Exact Calls']} exact")
-        df.insert(0, "Rank", ranks); st.dataframe(df, use_container_width=True, hide_index=True)
+        df.insert(0, "Rank", ranks)
+        lb_view = st.segmented_control("Layout:", ["📱 Mobile Cards", "📊 Compact Table"], default="📱 Mobile Cards", key="lb_layout_seg") or "📱 Mobile Cards"
+        if lb_view.startswith("📱"):
+            cur_u_low = st.session_state.get("active_user", "").strip().lower()
+            for i in range(len(df)):
+                r_row = df.iloc[i]
+                is_me = bool(cur_u_low and r_row["Player"].strip().lower() == cur_u_low)
+                rk_str = str(r_row["Rank"])
+                rk_bg = "#78350f" if "#1" in rk_str else ("#1e3a8a" if rk_str.endswith("#2") else ("#3f2e21" if rk_str.endswith("#3") else "#1e293b"))
+                rk_fg = "#fde68a" if "#1" in rk_str else ("#93c5fd" if rk_str.endswith("#2") else ("#fdba74" if rk_str.endswith("#3") else "#e2e8f0"))
+                you_tag = "<span class='badge-pill' style='background:#14532d; color:#86efac; border:1px solid #22c55e; margin-left:6px;'>⭐ YOU</span>" if is_me else ""
+                with st.container(border=True):
+                    c_left, c_right = st.columns([2.6, 1.1])
+                    c_left.markdown(f"<div style='display:flex; align-items:center; flex-wrap:wrap; gap:6px;'><span class='badge-pill' style='background:{rk_bg}; color:{rk_fg}; margin:0; font-size:13px;'>{rk_str}</span><span style='font-size:18px; font-weight:800;'>{r_row['Player']}</span>{you_tag}</div>", unsafe_allow_html=True)
+                    c_left.caption(f"🎯 **{r_row['Exact Calls']}** Exact  •  ✅ **{r_row['Winners']}** Winners  •  {r_row['Status / Badges']}")
+                    c_right.markdown(f"<div style='text-align:right; line-height:1.1;'><div style='font-size:22px; font-weight:900; color:#fbbf24;'>{r_row['Total Points']}</div><div style='font-size:11px; color:#9ca3af; font-weight:700;'>PTS</div></div>", unsafe_allow_html=True)
+        else:
+            st.dataframe(df, use_container_width=True, hide_index=True)
         st.caption("⚖️ **Tie-Breaker Order:** 1. Total Points → 2. Exact Calls → 3. Correct Winners (still level = shared joint rank).")
         lb_title = "Main Pro Predictor" if f_lg == "GLOBAL" else f_lg
         top_lines = [f"🏆 {lb_title} Standings ({t_frame}):"] + [f"{df.loc[i, 'Rank']} {df.loc[i, 'Player']} — {df.loc[i, 'Total Points']} pts ({df.loc[i, 'Exact Calls']} exact)" for i in range(min(10, len(df)))]
         share_lb_url = build_local_invite_link(f_lg, all_leagues[f_lg]["invite_code"]) if (f_lg != "GLOBAL" and f_lg in all_leagues) else APP_SHARE_URL
         st.link_button("📲 Share Top 10 Standings on WhatsApp", build_whatsapp_url("\n".join(top_lines + ["", f"Play 100% Free 👉 {share_lb_url}"])), use_container_width=True)
         if breakdown_rows:
-            with st.expander("📊 Points Breakdown by Finished Bout", expanded=False): st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
-    else: st.info("No scored picks yet for this predictor/timeframe.")
-
+            with st.expander("📊 Points Breakdown by Finished Bout", expanded=False):
+                st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
+    else:
+        st.info("No scored picks yet for this predictor/timeframe.")
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
     pwd = st.text_input("Admin Password", type="password")
