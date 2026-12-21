@@ -426,9 +426,10 @@ def leave_or_delete_local_league(league_name, username, all_leagues):
     clear_db_cache()
 
 def render_concierge_setup_box(key_prefix="front"):
-    with st.expander("🥊 Coach, Gym or Pub? Let Us Build Your Custom Predictor For You!", expanded=False):
-        st.markdown("Short on time? **Tip the Cutman**, drop your fight card details below, and we'll build your branded **Local Predictor**, **QR Card**, and **Printable A4 Poster** and send your invite link straight over!")
-        if TIP_JAR_URL: st.link_button("🩹 Step 1: Tip the Cutman First", TIP_JAR_URL, type="primary", use_container_width=True)
+    with st.expander("🥊 Coach, Gym or Pub? Let Us Build Your Custom Predictor For Free!", expanded=False):
+        st.markdown("Short on time? Drop your fight card details below and we'll build your branded **Local Predictor**, **QR Card**, and **Printable A4 Poster** **100% free** and send your invite link straight over! *(Optional: if you'd like to support the site, you can leave a tip for the Cutman.)*")
+        if TIP_JAR_URL:
+            st.link_button("🩹 Optional: Tip the Cutman", TIP_JAR_URL, use_container_width=True)
         with st.form(f"concierge_req_form_{key_prefix}"):
             c1, c2 = st.columns(2)
             req_org = c1.text_input("Your Name / Gym / Pub", placeholder="e.g. Coach Dave • Witham ABC").strip()
@@ -436,19 +437,25 @@ def render_concierge_setup_box(key_prefix="front"):
             c3, c4 = st.columns(2)
             req_lg_name = c3.text_input("Desired Predictor Name", placeholder="e.g. WITHAMABC").strip().upper()
             req_date = c4.text_input("Event Date & Ringwalk Time", placeholder="e.g. Sat 28 Mar, 7:00 PM UK").strip()
-            req_bouts = st.text_area("Fight Card / Bouts & Prize Note", placeholder="List the bouts (Fighter A vs Fighter B) + any offline prize note...", height=95).strip()
-            tipped_chk = st.checkbox("✅ I've tipped the Cutman (or will tip once confirmed)", key=f"tip_chk_{key_prefix}")
-            if st.form_submit_button("📩 Send Custom Build Request", type="primary", use_container_width=True):
-                if len(req_org) < 2 or len(req_contact) < 5 or len(req_bouts) < 5: st.error("⚠️ Please fill in your **Name/Gym**, **Contact (Email/WhatsApp)**, and **Fight Card details**.")
+            req_bouts = st.text_area("Fight Card / Bouts & Prize Note", placeholder="List the bouts (Fighter A vs Fighter B) + any offline prize note...", height=100).strip()
+            tipped_chk = st.checkbox("🩹 Optional: I've left a tip for the Cutman (not required — happy to build it free!)", key=f"tip_chk_{key_prefix}")
+            if st.form_submit_button("📩 Send Free Custom Build Request", type="primary", use_container_width=True):
+                if len(req_org) < 2 or len(req_contact) < 5 or len(req_bouts) < 5:
+                    st.error("⚠️ Please fill in your **Name/Gym**, **Contact (Email/WhatsApp)**, and **Fight Card details**.")
                 else:
-                    safe_lg = re.sub(r"[^A-Z0-9_-]", "", req_lg_name)[:16] or f"REQ-{uuid.uuid4().hex[:6].upper()}"
-                    if safe_lg in all_leagues: safe_lg = f"{safe_lg[:11]}_{uuid.uuid4().hex[:4].upper()}"
-                    summary_txt = f"Contact: {req_contact} | Date: {req_date} | Tipped: {'Yes' if tipped_chk else 'No'} | Bouts: {req_bouts}"
+                    clean_code = f"REQ-{uuid.uuid4().hex[:6].upper()}"
+                    safe_lg = re.sub(r"[^A-Z0-9_-]", "", req_lg_name)[:16] or clean_code
+                    if safe_lg in all_leagues:
+                        safe_lg = f"{safe_lg[:11]}_{uuid.uuid4().hex[:4].upper()}"
+                    summary_txt = f"Contact: {req_contact} | Date: {req_date} | Tipped: {'Yes' if tipped_chk else 'Free Request'} | Bouts: {req_bouts}"
                     if supabase:
-                        try: supabase.table("leagues").insert({"league_name": safe_lg, "invite_code": "REQ-PENDING", "creator_username": req_org[:30], "selected_fights": "", "prize_note": summary_txt[:240], "members": ""}).execute(); clear_db_cache()
-                        except Exception: pass
-                    send_admin_alert_email(f"🩹 Custom Predictor Build Request: {req_org} ({safe_lg})", f"New Concierge Build Request!\n\nOrganiser / Gym: {req_org}\nContact: {req_contact}\nDesired League Name: {safe_lg}\nEvent Date/Time: {req_date}\nTipped Cutman: {'Yes' if tipped_chk else 'Not yet'}\n\nFight Card & Notes:\n{req_bouts}")
-                    st.success("🎉 **Request Sent!** We've received your fight card details and will build your Custom Predictor & QR Poster and message you back shortly.")
+                        try:
+                            supabase.table("leagues").insert({"league_name": safe_lg, "invite_code": "REQ-PENDING", "creator_username": req_org[:30], "selected_fights": "", "prize_note": summary_txt[:240], "members": ""}).execute()
+                            clear_db_cache()
+                        except Exception:
+                            pass
+                    send_admin_alert_email(f"🥊 Free Custom Predictor Build Request: {req_org} ({safe_lg})", f"New Concierge Build Request!\n\nOrganiser / Gym: {req_org}\nContact: {req_contact}\nDesired League Name: {safe_lg}\nEvent Date/Time: {req_date}\nOptional Tip: {'Yes' if tipped_chk else 'Free Request'}\n\nFight Card & Notes:\n{req_bouts}")
+                    st.success("🎉 **Request Sent!** We've received your fight card details and will build your Custom Predictor & QR Poster for free and message you back shortly.")
 @st.cache_data(ttl=30, show_spinner=False)
 def get_fights():
     return (supabase.table("fights").select("*").order("lock_time", desc=False).execute().data or []) if supabase else []
