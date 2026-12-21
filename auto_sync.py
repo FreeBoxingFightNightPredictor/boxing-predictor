@@ -43,21 +43,22 @@ def extract_weight_and_titles(row_text):
         title_str = f"{belt_lbl} {'Interim ' if 'interim' in low else ''}World Title" if any(b in belts for b in ["WBA", "WBC", "IBF", "WBO", "The Ring"]) else f"{belt_lbl} Title"
     return weight_found, title_str
 
-def parse_wiki_date(cell_text):
+def parse_wiki_date(cell_text, cur_year):
     clean = re.sub(r"\[[^\]]+\]", "", cell_text).strip()
     for fmt in ("%d %B %Y", "%B %d, %Y", "%d %b %Y"):
         try:
-            return datetime.strptime(f"{clean} 2026" if "2026" not in clean else clean, fmt).replace(hour=21, minute=0, tzinfo=timezone.utc)
+            return datetime.strptime(f"{clean} {cur_year}" if str(cur_year) not in clean else clean, fmt).replace(hour=21, minute=0, tzinfo=timezone.utc)
         except Exception:
             pass
     return None
 
 def fetch_wiki_schedule_rows():
     schedule_rows = []
+    cur_year = datetime.now(timezone.utc).year
     url = "https://" + WIKI_HOST + "/w/api.php"
     headers = {"User-Agent": "FreeBoxingPredictorBot/1.0 (freeboxingfightnightpredictor@gmail.com)"}
     try:
-        res = requests.get(url, params={"action": "parse", "page": "2026_in_boxing", "prop": "text", "format": "json"}, headers=headers, timeout=15)
+        res = requests.get(url, params={"action": "parse", "page": f"{cur_year}_in_boxing", "prop": "text", "format": "json"}, headers=headers, timeout=15)
         if res.status_code != 200:
             return schedule_rows
         html = res.json().get("parse", {}).get("text", {}).get("*", "")
@@ -67,7 +68,7 @@ def fetch_wiki_schedule_rows():
             if len(cells) < 3:
                 continue
             row_joined = " | ".join(cells)
-            dt_found = next((parse_wiki_date(c) for c in cells[:2] if parse_wiki_date(c)), None)
+            dt_found = next((parse_wiki_date(c, cur_year) for c in cells[:2] if parse_wiki_date(c, cur_year)), None)
             if dt_found:
                 last_dt = dt_found
             tv_found = next((lbl for kw, lbl in [("dazn", "DAZN UK"), ("tnt sports", "TNT Sports"), ("sky sports", "Sky Sports"), ("prime video", "Prime Video"), ("amazon", "Prime Video"), ("espn", "ESPN / Sky Sports"), ("netflix", "Netflix"), ("bbc", "BBC Sport"), ("channel 5", "Channel 5"), ("itv", "ITV")] if kw in row_joined.lower()), "")
@@ -101,8 +102,9 @@ def calc_implied_pct(dec_odds):
 def sync_upcoming_odds(existing_map, schedule_rows):
     res = requests.get("https://" + ODDS_HOST + "/v4/sports/boxing_boxing/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
     print(f"Odds API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
-    now_utc, cutoff_utc = datetime.now(timezone.utc), datetime.now(timezone.utc) - timedelta(hours=2)
-    card_broadcasters, parsed_events, seen_pairs = {}, [], set()
+    cutoff_utc = datetime.now(timezone.utc) - timedelta(hours=2)
+    existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
+    card_broadcasters, parsed_events = {}, []
     if res.status_code == 200:
         for ev in (res.json() or []):
             fid, fa, fb, commence = ev.get("id"), (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip(), ev.get("commence_time")
@@ -118,18 +120,20 @@ def sync_upcoming_odds(existing_map, schedule_rows):
             if "📺" in ev_enr:
                 card_broadcasters[date_key] = ev_enr
             parsed_events.append((ev, fid, fa, fb, commence, date_key, ev_enr, w_enr, t_enr))
-            seen_pairs.add(frozenset([normalize_name(fa), normalize_name(fb)]))
     upserted = 0
     for ev, fid, fa, fb, commence, date_key, ev_enr, w_enr, t_enr in parsed_events:
         prices_a = [float(o["price"]) for bm in ev.get("bookmakers", []) for m in bm.get("markets", []) if m.get("key") == "h2h" for o in m.get("outcomes", []) if o.get("name") == fa and o.get("price")]
         prices_b = [float(o["price"]) for bm in ev.get("bookmakers", []) for m in bm.get("markets", []) if m.get("key") == "h2h" for o in m.get("outcomes", []) if o.get("name") == fb and o.get("price")]
-        old_row = existing_map.get(fid, {})
-        if old_row.get("status") == "FINISHED":
+        pair_k = frozenset([normalize_name(fa), normalize_name(fb)])
+        old_row = existing_map.get(fid) or existing_by_pair.get(pair_k) or {}
+        if old_row.get("status") in ["FINISHED", "CANCELLED"]:
             continue
+        target_id = old_row.get("id") or fid
         old_ev = old_row.get("event_name") or ""
         final_event = old_ev if (old_ev and any(k in old_ev.lower() for k in ["dazn", "sky", "tnt", "prime", "matchroom", "queensberry", "boxxer", "netflix"])) else (ev_enr if "📺" in ev_enr else card_broadcasters.get(date_key, ev_enr))
-        payload = {"id": fid, "event_name": final_event, "fighter_a": fa, "fighter_b": fb, "lock_time": commence, "status": old_row.get("status") or "OPEN", "league_scope": old_row.get("league_scope") or "GLOBAL", "odds_a": (calc_implied_pct(sum(prices_a) / len(prices_a)) if prices_a else "") or old_row.get("odds_a") or "", "odds_b": (calc_implied_pct(sum(prices_b) / len(prices_b)) if prices_b else "") or old_row.get("odds_b") or "", "record_a": old_row.get("record_a") or "", "record_b": old_row.get("record_b") or "", "weight_class": old_row.get("weight_class") or w_enr, "title_info": old_row.get("title_info") or t_enr}
+        payload = {"id": target_id, "event_name": final_event, "fighter_a": old_row.get("fighter_a") or fa, "fighter_b": old_row.get("fighter_b") or fb, "lock_time": commence, "status": old_row.get("status") or "OPEN", "league_scope": old_row.get("league_scope") or "GLOBAL", "odds_a": (calc_implied_pct(sum(prices_a) / len(prices_a)) if prices_a else "") or old_row.get("odds_a") or "", "odds_b": (calc_implied_pct(sum(prices_b) / len(prices_b)) if prices_b else "") or old_row.get("odds_b") or "", "record_a": old_row.get("record_a") or "", "record_b": old_row.get("record_b") or "", "weight_class": old_row.get("weight_class") or w_enr, "title_info": old_row.get("title_info") or t_enr}
         supabase.table("fights").upsert(payload, on_conflict="id").execute()
+        existing_map[target_id] = payload
         upserted += 1
     print(f"Synced {upserted} Odds API fights.")
 def sync_wiki_undercards(existing_map, schedule_rows):
@@ -156,20 +160,10 @@ def sync_wiki_undercards(existing_map, schedule_rows):
         added += 1
     print(f"Imported {added} extra schedule bouts from Wikipedia.")
 
-def sync_finished_scores(existing_map, schedule_rows):
-    res = requests.get("https://" + ODDS_HOST + "/v4/sports/boxing_boxing/scores", params={"apiKey": ODDS_API_KEY, "daysFrom": 3}, timeout=20)
-    graded = 0
-    if res.status_code == 200:
-        for ev in (res.json() or []):
-            old_row, scores = existing_map.get(ev.get("id")), ev.get("scores") or []
-            if ev.get("completed") and old_row and old_row.get("status") != "FINISHED" and len(scores) >= 2:
-                s0_n, s0_v, s1_n, s1_v = scores[0]["name"], int(float(scores[0]["score"])), scores[1]["name"], int(float(scores[1]["score"]))
-                winner = s0_n if s0_v > s1_v else (s1_n if s1_v > s0_v else "Draw")
-                supabase.table("fights").update({"status": "FINISHED", "actual_winner": winner, "actual_method": old_row.get("actual_method") or "Official Result"}).eq("id", ev["id"]).execute()
-                graded += 1
-    now_utc = datetime.now(timezone.utc)
+def sync_wiki_results(existing_map, schedule_rows):
+    now_utc, graded = datetime.now(timezone.utc), 0
     for fid, row in existing_map.items():
-        if row.get("status") == "FINISHED" or (row.get("league_scope") or "GLOBAL") != "GLOBAL":
+        if row.get("status") in ["FINISHED", "CANCELLED"] or (row.get("league_scope") or "GLOBAL") != "GLOBAL":
             continue
         try:
             if datetime.fromisoformat(row["lock_time"].replace("Z", "+00:00")) > now_utc:
@@ -182,10 +176,12 @@ def sync_finished_scores(existing_map, schedule_rows):
             if len(fa_n) >= 5 and len(fb_n) >= 5 and f" {fa_n} " in txt and f" {fb_n} " in txt and " def " in txt:
                 winner = row["fighter_a"] if txt.find(f" {fa_n} ") < txt.find(" def ") else row["fighter_b"]
                 method = "KO/TKO" if any(k in txt for k in [" ko ", " tko ", " rtd "]) else ("Decision" if any(k in txt for k in [" ud ", " sd ", " md ", " pts "]) else "Official Result")
-                supabase.table("fights").update({"status": "FINISHED", "actual_winner": winner, "actual_method": method}).eq("id", fid).execute()
+                rd_m = re.search(r"\b(?:ko|tko|rtd)\s+0?([1-9]|1[0-2])\b", txt)
+                rd_num = int(rd_m.group(1)) if (method == "KO/TKO" and rd_m) else None
+                supabase.table("fights").update({"status": "FINISHED", "actual_winner": winner, "actual_method": method, "actual_round": rd_num}).eq("id", fid).execute()
                 graded += 1
                 break
-    print(f"Auto-graded {graded} completed fights.")
+    print(f"Auto-graded {graded} completed fights from Wikipedia.")
 
 if __name__ == "__main__":
     if supabase and ODDS_API_KEY:
@@ -193,4 +189,4 @@ if __name__ == "__main__":
         schedule_rows = fetch_wiki_schedule_rows()
         sync_upcoming_odds(existing_map, schedule_rows)
         sync_wiki_undercards(existing_map, schedule_rows)
-        sync_finished_scores(existing_map, schedule_rows)
+        sync_wiki_results(existing_map, schedule_rows)
