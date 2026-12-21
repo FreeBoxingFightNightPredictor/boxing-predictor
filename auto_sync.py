@@ -74,6 +74,7 @@ def fetch_wiki_schedule_rows():
     cur_year = datetime.now(timezone.utc).year
     url = "https://" + WIKI_HOST + "/w/api.php"
     headers = {"User-Agent": "FreeBoxingPredictorBot/1.0 (freeboxingfightnightpredictor@gmail.com)"}
+    event_pages = []
     try:
         res = requests.get(url, params={"action": "parse", "page": f"{cur_year}_in_boxing", "prop": "text", "format": "json"}, headers=headers, timeout=15)
         if res.status_code != 200:
@@ -81,7 +82,8 @@ def fetch_wiki_schedule_rows():
         html = res.json().get("parse", {}).get("text", {}).get("*", "")
         last_dt, last_venue, last_tv = None, "", ""
         for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
-            cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL | re.IGNORECASE)]
+            raw_cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL | re.IGNORECASE)
+            cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in raw_cells]
             if len(cells) < 3:
                 continue
             row_joined = " | ".join(cells)
@@ -94,9 +96,30 @@ def fetch_wiki_schedule_rows():
             ven_found = next((re.sub(r"\[[^\]]+\]", "", c).strip() for c in cells if any(v in c.lower() for v in ["arena", "stadium", "hall", "centre", "center", "garden", "kingdom", "riyadh", "london", "manchester", "las vegas", "new york"]) and len(c) <= 65 and "vs" not in c.lower()), "")
             if ven_found:
                 last_venue = ven_found
+            for rc in raw_cells:
+                if "vs" in rc.lower():
+                    for slug in re.findall(r'href="/wiki/([^"#]+)"', rc):
+                        if ":" not in slug and slug not in [p[0] for p in event_pages]:
+                            event_pages.append((slug, last_dt, tv_found or last_tv, ven_found or last_venue))
             weight_cls, title_info = extract_weight_and_titles(row_joined)
             bout_cell = next((c for c in cells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
             schedule_rows.append({"text": f" {normalize_name(row_joined)} ", "bout": bout_cell, "dt": last_dt, "broadcaster": tv_found or last_tv, "venue": ven_found or last_venue, "weight": weight_cls, "title": title_info})
+        for slug, ev_dt, ev_tv, ev_ven in event_pages[:15]:
+            try:
+                ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "format": "json"}, headers=headers, timeout=12)
+                if ev_res.status_code != 200:
+                    continue
+                ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "")
+                for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_html, flags=re.DOTALL | re.IGNORECASE):
+                    ecells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", erow, flags=re.DOTALL | re.IGNORECASE)]
+                    ejoined = " | ".join(ecells)
+                    if not re.search(r"\b(vs\.?|def\.?)\b", ejoined, flags=re.IGNORECASE):
+                        continue
+                    ew, et = extract_weight_and_titles(ejoined)
+                    ebout = next((c for c in ecells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
+                    schedule_rows.insert(0, {"text": f" {normalize_name(ejoined)} ", "bout": ebout, "dt": ev_dt, "broadcaster": ev_tv, "venue": ev_ven, "weight": ew, "title": et})
+            except Exception:
+                continue
     except Exception as e:
         print(f"Wiki schedule lookup skipped: {e}")
     return schedule_rows
