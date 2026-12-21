@@ -1040,7 +1040,10 @@ elif selected_page == "📋 My Current Picks":
                     cs.success(f"Finished (+{calculate_fight_points(p, f)[0]} pts)")
                 elif is_locked(f["lock_time"]):
                     hrs_ago = (datetime.now(timezone.utc) - datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00"))).total_seconds() / 3600
-                    cs.info("⏳ Awaiting Official Result") if hrs_ago >= 8 else cs.warning("🔒 Locked (In Play)")
+                    if hrs_ago >= 8:
+                        cs.info("⏳ Awaiting Official Result")
+                    else:
+                        cs.warning("🔒 Locked (In Play)")
                 else:
                     cs.info("🟢 Open to Edit")
 elif selected_page == "🏆 Leaderboard":
