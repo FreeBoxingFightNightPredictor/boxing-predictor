@@ -60,17 +60,18 @@ def init_supabase() -> Client | None:
 supabase = init_supabase()
 def send_admin_alert_email(subject, body_text):
     if not NOTIFY_EMAIL or not GMAIL_APP_PASSWORD:
-        return
+        return False, "Missing NOTIFY_EMAIL or GMAIL_APP_PASSWORD in Streamlit Secrets."
     try:
         msg = MIMEText(body_text, "plain", "utf-8")
         msg["Subject"] = subject
         msg["From"] = NOTIFY_EMAIL
         msg["To"] = NOTIFY_EMAIL
-        with smtplib.SMTP_SSL("https://gmail.com", 465, timeout=6) as srv:
-            srv.login(NOTIFY_EMAIL, GMAIL_APP_PASSWORD)
+        with smtplib.SMTP_SSL("https://gmail.com", 465, timeout=8) as srv:
+            srv.login(NOTIFY_EMAIL, GMAIL_APP_PASSWORD.replace(" ", ""))
             srv.send_message(msg)
-    except Exception:
-        pass
+        return True, "Test email sent!"
+    except Exception as e:
+        return False, str(e)
 
 def render_affiliate_banner():
     if AFFILIATE_URL:
@@ -1104,6 +1105,9 @@ elif selected_page == "🔐 Promoter Admin":
         reg_players = get_all_registered_players(all_picks, all_leagues)
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Fights", len(all_fights)); m2.metric("Leagues", len([k for k in all_leagues if k != "GLOBAL" and all_leagues[k].get("invite_code") != "REQ-PENDING"])); m3.metric("Accounts", len(reg_players)); m4.metric("Picks", len(all_picks))
+        if st.button("📩 Send Test Admin Email", key="test_adm_email_btn"):
+            ok, info = send_admin_alert_email("🥊 Test Alert — Boxing Predictor", "Your Streamlit Gmail alerts are working!")
+            st.success(info) if ok else st.error(f"Email failed: {info}")
         uk_tz, today_uk = ZoneInfo("Europe/London"), f"D-{datetime.now(ZoneInfo('Europe/London')).strftime('%Y-%m-%d')}"
         f_by_date = {}
         for f in all_fights:
