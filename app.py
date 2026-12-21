@@ -871,7 +871,7 @@ elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1]); lh1.subheader("Fight Night & Season Standings")
     if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"): clear_db_cache(); st.rerun()
     cur_yr = datetime.now(ZoneInfo("Europe/London")).year
-    past_yrs = sorted({datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/London")).year for f in all_fights if f.get("lock_time")} - {cur_yr}, reverse=True)
+    past_yrs = sorted({datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/London")).year for f in all_fights if f.get("lock_time") and datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/London")).year < cur_yr}, reverse=True)
     cm1, cm2 = st.columns([1.5, 1.5])
     tf_opts = [f"🏆 {cur_yr} Season"] + [f"📁 {y} Archive" for y in past_yrs] + ["📅 Last 7 Days", "🌐 All-Time"]
     t_frame = cm2.segmented_control("Timeframe:", tf_opts, default=tf_opts[0], key="lb_tf_seg") or tf_opts[0]
