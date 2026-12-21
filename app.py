@@ -933,6 +933,8 @@ if selected_page == "🥊 Make Fight Picks":
         done_cnt = sum(1 for vf in open_visible if st.session_state.get(f"seg_w_{league_code}_{vf['id']}") is not None or vf["id"] in user_picks) if open_visible else 0
         if open_visible: st.progress(min(1.0, done_cnt / len(open_visible)), text=f"📊 **{league_code} Card Progress:** **{done_cnt} of {len(open_visible)}** open bouts picked")
         shown_fights = [vf for vf in visible_fights if vf["id"] not in user_picks and vf["status"] == "OPEN" and not is_locked(vf["lock_time"])] if f_view.startswith("🆕") else visible_fights
+        if f_view.startswith("🆕") and not shown_fights:
+            st.success("🎉 **All open bouts on this date are already picked!** Tap **All** above if you want to review or edit any pick.")
         for f in shown_fights:
             locked, existing = (f["status"] != "OPEN" or is_locked(f["lock_time"])), user_picks.get(f["id"], {})
             with st.container(border=True):
@@ -956,7 +958,6 @@ if selected_page == "🥊 Make Fight Picks":
                     t3.metric("💥 Crowd Method", f"{c_stats['ko_pct']}% KO / {c_stats['dec_pct']}% Dec", f"{c_stats['total']} picks")
                     g_host = "https://" + ".".join(["www", "google", "com"])
                     st.markdown(f"🔎 **Full Bout History:** [🟥 {f['fighter_a']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_a'] + ' boxrec')}) • [🟦 {f['fighter_b']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_b'] + ' boxrec')})")
-
                 if locked:
                     pts = calculate_fight_points(existing, f)[0] if existing else 0
                     if existing:
@@ -989,9 +990,9 @@ if selected_page == "🥊 Make Fight Picks":
                                 pick_r = st.pills("3️⃣ Tap Exact Stoppage Round (+5 pts):", list(range(1, 13)), default=def_r, key=f"pil_r_{league_code}_{f['id']}") or def_r
                             else: pick_r = None
                         rows_to_save.append({"username": username, "pin": user_pw_packed, "league_code": league_code, "league_pin": invite_code, "fight_id": f["id"], "pick_winner": pick_w, "pick_method": pick_m, "pick_round": pick_r})
-        unpicked_cnt = len(open_visible) - len([r for r in rows_to_save if r["fight_id"] in {x["id"] for x in open_visible}])
+        unpicked_cnt = max(0, len(open_visible) - done_cnt)
         if unpicked_cnt > 0: st.warning(f"🆕 **{unpicked_cnt} unpicked bout(s) remaining on this date!** Tap a fighter pill on any unpicked bout above so you don't miss out on points.")
-        if open_visible: st.caption(f"✅ Ready to lock in **{len(rows_to_save)}** of **{len(open_visible)}** open bouts on this card.")
+        if open_visible and rows_to_save: st.caption(f"✅ Ready to lock in **{len(rows_to_save)}** of **{len(open_visible)}** open bouts on this card.")
         if st.button(f"🔒 Lock In My {league_code} Picks", type="primary", use_container_width=True, key="lock_in_picks_btn", disabled=(len(rows_to_save) == 0)) and supabase:
             supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id,league_code").execute()
             record_league_member(league_code, username, all_leagues, user_pw_packed); clear_db_cache()
