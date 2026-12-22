@@ -592,6 +592,11 @@ def build_local_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
     return urllib.parse.urlunparse((parsed.scheme or "https", parsed.netloc, parsed.path or "/", "", q, ""))
 
+def build_tv_display_link(league_code):
+    parsed = urllib.parse.urlparse(APP_SHARE_URL)
+    q = urllib.parse.urlencode({"view": "tv", "league": league_code})
+    return urllib.parse.urlunparse((parsed.scheme or "https", parsed.netloc, parsed.path or "/", "", q, ""))
+
 def build_host_magic_link(league_code, host_user, host_pw):
     parsed = urllib.parse.urlparse(APP_SHARE_URL)
     q = urllib.parse.urlencode({"league": league_code, "host": host_user, "key": host_pw})
