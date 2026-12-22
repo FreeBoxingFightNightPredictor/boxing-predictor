@@ -592,9 +592,9 @@ def build_local_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
     return urllib.parse.urlunparse((parsed.scheme or "https", parsed.netloc, parsed.path or "/", "", q, ""))
 
-def build_tv_display_link(league_code):
+def build_host_magic_link(league_code, host_user, host_pw):
     parsed = urllib.parse.urlparse(APP_SHARE_URL)
-    q = urllib.parse.urlencode({"view": "tv", "league": league_code})
+    q = urllib.parse.urlencode({"league": league_code, "host": host_user, "key": host_pw})
     return urllib.parse.urlunparse((parsed.scheme or "https", parsed.netloc, parsed.path or "/", "", q, ""))
 
 def generate_qr_png_bytes(url, logo_b64=""):
@@ -1173,6 +1173,20 @@ if public_choice == "tv":
     components.html("<script>setTimeout(()=>window.parent.location.reload(), 30000);</script>", height=0)
     st.stop()
 
+qp_host = qp.get("host", "").strip()
+qp_key = qp.get("key", "").strip()
+if qp_league and qp_host and qp_key and qp_league in all_leagues and not st.session_state.get("profile_confirmed"):
+    _, host_pins = find_existing_nickname(qp_host, all_picks, all_leagues)
+    if host_pins and check_pw(qp_key, host_pins):
+        st.session_state["active_user"] = qp_host
+        st.session_state["active_pw"] = qp_key
+        st.session_state["active_league"] = qp_league
+        st.session_state["active_invite"] = all_leagues[qp_league].get("invite_code", "")
+        st.session_state["my_picks_active_lg"] = qp_league
+        st.session_state["profile_confirmed"] = True
+        st.session_state["next_page"] = "📋 My Current Picks"
+        st.query_params.clear()
+        st.rerun()
 
 invited_league_obj = all_leagues.get(qp_league) if (qp_league and qp_league != "GLOBAL" and qp_league in all_leagues and qp_code == all_leagues[qp_league].get("invite_code", "").upper()) else None
 if invited_league_obj and not st.session_state.get("profile_confirmed"):
@@ -1831,7 +1845,21 @@ elif selected_page == "🔐 Promoter Admin":
             bk = st.session_state["adm_built_kit"]
             st.success(f"🎉 **{bk['league']}** is LIVE with **{bk['count']} bout(s)**! Organiser Email: **{bk['contact']}**")
             st.info(f"🔑 **Host Access Created:** Nickname: **`{bk['host_user']}`**  |  Access Code: **`{bk['host_pw']}`**  |  Group Code: **`{bk['code']}`**")
-            host_handoff = f"Subject: Your {bk['league']} Fight Night Predictor & Sponsor Poster\n\nHi there,\n\nYour custom Fight Night Predictor for {bk['league']} is all built and ready for your event.\n\nI've attached your Printable A4 QR Poster to this email — anyone at the venue can scan it with their phone camera to enter for free.\n\nHost Access Details (to add or grade bouts, auto-sync Pro Fight Nights, update sponsors, and manage your schedule anytime):\n• Host Nickname: {bk['host_user']}\n• Host Access Code: {bk['host_pw']}\n• Group Invite Code: {bk['code']}\n\nTo open it anytime, visit uk-boxing-predictor.streamlit.app (or scan the attached A4 QR poster with your phone camera).\n\nBest of luck with the show!\nRingside Boxing Predictor"
+            magic_host_url = build_host_magic_link(bk["league"], bk["host_user"], bk["host_pw"])
+            host_handoff = (
+                f"Hi there,\n\n"
+                f"Your custom Fight Night Predictor for {bk['league']} is all built and ready for your event!\n\n"
+                f"1-Tap Host Dashboard Link (logs you straight into your control panel to add/grade bouts, auto-sync Pro Fight Nights, or update sponsors):\n"
+                f"{magic_host_url}\n\n"
+                f"Manual Login Backup:\n"
+                f"• Website: {APP_SHARE_URL}\n"
+                f"• Host Nickname: {bk['host_user']}\n"
+                f"• Host Access Code: {bk['host_pw']}\n"
+                f"• Player Group Invite Code: {bk['code']}\n\n"
+                f"I've also attached your Printable A4 QR Poster to this email — anyone at the venue can scan it with their phone camera to enter for free.\n\n"
+                f"Best of luck with the show!\n"
+                f"Ringside Boxing Predictor"
+            )
             st.markdown("**📧 Spam-Safe Email Handoff Template (Copy & Paste into Gmail with the A4 Poster PDF attached):**")
             st.code(host_handoff, language="text")
             render_local_invite_kit(bk["league"], bk["code"], key_suffix="adm_auto_built", prize_note=bk.get("prize", ""), logo_b64=bk.get("logo", ""), spon_txt=bk.get("spon", ""), slogo_b64=bk.get("slogo", ""))
