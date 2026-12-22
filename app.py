@@ -1130,6 +1130,26 @@ qp_league = qp.get("league", "").strip().upper()
 qp_code = qp.get("code", "").strip().upper()
 public_choice = qp.get("view", "").strip().lower()
 
+def get_tv_state_signature(tv_lg):
+    if not supabase:
+        return ""
+    try:
+        f_rows = supabase.table("fights").select("id,status,actual_winner,actual_method,actual_round").execute().data or []
+        p_rows = supabase.table("picks").select("username,fight_id,league_code,pick_winner,pick_method,pick_round").execute().data or []
+        finished_sig = sorted(
+            f"{r['id']}:{r.get('status')}:{r.get('actual_winner')}:{r.get('actual_method')}:{r.get('actual_round')}"
+            for r in f_rows
+        )
+        picks_sig = sorted(
+            f"{r.get('username')}:{r.get('fight_id')}:{r.get('league_code')}:{r.get('pick_winner')}:{r.get('pick_method')}:{r.get('pick_round')}"
+            for r in p_rows
+            if (r.get("league_code") or "GLOBAL").strip().upper() == tv_lg or tv_lg == "GLOBAL"
+        )
+        raw = "|".join(finished_sig) + "||" + "|".join(picks_sig)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    except Exception:
+        return ""
+
 if public_choice == "tv":
     tv_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
     tv_info = all_leagues.get(tv_lg, {})
@@ -1175,7 +1195,18 @@ if public_choice == "tv":
         if tv_prize:
             st.info(f"🏆 **Prize:** {tv_prize}")
     st.caption(f"🔄 Live Venue Display • Auto-refreshes every 30 seconds • Last updated {datetime.now(ZoneInfo('Europe/London')).strftime('%H:%M:%S')} UK")
-    components.html("<script>setTimeout(()=>window.parent.location.reload(), 30000);</script>", height=0)
+    if "tv_last_sig" not in st.session_state:
+        st.session_state["tv_last_sig"] = get_tv_state_signature(tv_lg)
+
+    @st.fragment(run_every=8)
+    def watch_tv_points_changes():
+        latest_sig = get_tv_state_signature(tv_lg)
+        if latest_sig and latest_sig != st.session_state.get("tv_last_sig"):
+            st.session_state["tv_last_sig"] = latest_sig
+            clear_db_cache()
+            st.rerun()
+
+    watch_tv_points_changes()
     st.stop()
 
 qp_host = qp.get("host", "").strip()
