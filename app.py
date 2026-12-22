@@ -1037,7 +1037,7 @@ VENUE_OFFER_HTML = """
 def render_concierge_setup_box(key_prefix="front", show_banner_above=False):
     if show_banner_above:
         st.markdown(VENUE_OFFER_HTML, unsafe_allow_html=True)
-    with st.expander("📩 Request Your Free Club, Gym or Pub Predictor + Sponsor Poster Setup", expanded=False):
+    with st.expander("📩 Request Your Free Club, Gym or Pub Predictor + Sponsor Poster Setup (Delivered by Email)", expanded=False):
         if not show_banner_above:
             st.markdown(VENUE_OFFER_HTML, unsafe_allow_html=True)
         if TIP_JAR_URL:
@@ -1050,7 +1050,7 @@ def render_concierge_setup_box(key_prefix="front", show_banner_above=False):
         with st.form(f"concierge_req_form_{key_prefix}"):
             c1, c2 = st.columns(2)
             req_org = c1.text_input("Your Name / Club / Gym / Pub", placeholder="e.g. Coach Dave • Witham ABC").strip()
-            req_contact = c2.text_input("Email or WhatsApp Number", placeholder="e.g. secretary@club.co.uk or 07700 900123").strip()
+            req_email = c2.text_input("Your Email Address (For Poster & Host Access Delivery)", placeholder="e.g. secretary@club.co.uk").strip()
             c3, c4 = st.columns(2)
             req_lg_name = c3.text_input("Desired Predictor Name", placeholder="e.g. WITHAMABC").strip().upper()
             req_prize = c4.text_input("Offline Prize Note (Optional)", placeholder="e.g. Free Pint / Club Merch • Handled offline").strip()
@@ -1060,23 +1060,23 @@ def render_concierge_setup_box(key_prefix="front", show_banner_above=False):
             req_time = d2.time_input("Default Lock Time (UK)", value=datetime.strptime("19:00", "%H:%M").time(), key=f"req_tm_{key_prefix}")
             req_bouts = st.text_area("Fight Card or Multi-Date Schedule (1 bout per line — optional: YYYY-MM-DD HH:MM | Fighter A vs Fighter B)", placeholder="Tommy Fury vs Darren Till\n2026-12-28 20:00 | Liam Smith vs Josh Kelly\n2027-01-16 19:30 | Jack Catterall vs Regis Prograis", height=115).strip()
             tipped_chk = st.checkbox("🎤 Optional: I've left a tip for the Promoter (not required — happy to build it free!)", key=f"tip_chk_{key_prefix}")
-            if st.form_submit_button("📩 Request My Free Club / Venue Setup", type="primary", use_container_width=True):
-                if len(req_org) < 2 or len(req_contact) < 5 or len(req_bouts) < 5:
-                    st.error("⚠️ Please fill in your **Name/Club**, **Contact (Email/WhatsApp)**, and at least one **Fighter A vs Fighter B** bout.")
+            if st.form_submit_button("📩 Request My Free Setup by Email", type="primary", use_container_width=True):
+                if len(req_org) < 2 or "@" not in req_email or "." not in req_email or len(req_bouts) < 5:
+                    st.error("⚠️ Please fill in your **Name/Club**, a valid **Email Address**, and at least one **Fighter A vs Fighter B** bout.")
                 else:
                     clean_code = f"REQ-{uuid.uuid4().hex[:6].upper()}"
                     safe_lg = re.sub(r"[^A-Z0-9_-]", "", req_lg_name)[:16] or clean_code
                     if safe_lg in all_leagues: safe_lg = f"{safe_lg[:11]}_{uuid.uuid4().hex[:4].upper()}"
                     dt_str = f"{req_date.isoformat()} {req_time.strftime('%H:%M')}"
-                    packed_req = f"CONTACT:{req_contact}||DT:{dt_str}||PRIZE:{req_prize[:60]}||SPON:{req_spon_txt[:80]}||TIP:{'Yes' if tipped_chk else 'Free'}||BOUTS:{req_bouts}"
+                    packed_req = f"CONTACT:{req_email}||DT:{dt_str}||PRIZE:{req_prize[:60]}||SPON:{req_spon_txt[:80]}||TIP:{'Yes' if tipped_chk else 'Free'}||BOUTS:{req_bouts}"
                     stored_note = pack_league_branding(packed_req, encode_logo_to_b64(req_logo), "", encode_logo_to_b64(req_slogo))
                     if supabase:
                         try:
                             supabase.table("leagues").insert({"league_name": safe_lg, "invite_code": "REQ-PENDING", "creator_username": req_org[:30], "selected_fights": "", "prize_note": stored_note, "members": ""}).execute()
                             clear_db_cache()
                         except Exception: pass
-                    send_admin_alert_email(f"🥊 Free Club/Venue Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nContact: {req_contact}\nLeague: {safe_lg}\nDefault Date/Time (UK): {dt_str}\nPrize: {req_prize}\nSponsor: {req_spon_txt}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nSchedule / Bouts:\n{req_bouts}")
-                    st.success("🎉 **Request Sent!** We'll build your Custom Predictor, Sponsor A4 Poster & Host Access for free shortly. *(Tip: If you entered an email, please check your **Spam/Junk** folder in 10–15 mins and mark us as **Not Spam**, or include your WhatsApp number for instant delivery!)*")
+                    send_admin_alert_email(f"🥊 Free Club/Venue Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nEmail: {req_email}\nLeague: {safe_lg}\nDefault Date/Time (UK): {dt_str}\nPrize: {req_prize}\nSponsor: {req_spon_txt}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nSchedule / Bouts:\n{req_bouts}")
+                    st.success("🎉 **Request Sent!** We'll email your Custom Predictor, Sponsor A4 Poster & Host Access details shortly. *(Tip: Please check your **Spam/Junk** folder in 10–15 mins and mark `freeboxingfightnightpredictor@gmail.com` as **Not Spam** so you don't miss it!)*")
 
 @st.cache_data(ttl=30, show_spinner=False)
 def load_data():
@@ -1344,10 +1344,10 @@ if selected_page == "🥊 Make Fight Picks":
         pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
         all_available_fights = [f for f in pro_fights if f["status"] in ["FINISHED", "CANCELLED"]] + [f for f in pro_fights if f["status"] == "OPEN" and not is_locked(f["lock_time"])]
     else:
-        chosen_pro_ids = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
-        all_available_fights = [f for f in all_fights if ((f.get("league_scope") or "").upper() == league_code or f["id"] in chosen_pro_ids)]
-    if not all_available_fights:
-        st.info("No fights on this card yet — build your card or schedule on **My Current Picks** (if hosting) or check back soon!")
+        sel_tokens = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
+        chosen_pro_ids = {x for x in sel_tokens if not x.startswith("DATE:")}
+        synced_dates = {x.replace("DATE:", "", 1) for x in sel_tokens if x.startswith("DATE:")}
+        all_available_fights = [f for f in all_fights if ((f.get("league_scope") or "").upper() == league_code or f["id"] in chosen_pro_ids or ((f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and get_tiered_date_bucket(f.get("lock_time"))[0] in synced_dates))]
     else:
         user_picks = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == league_code}
         global_picks_map = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == "GLOBAL"}
@@ -1571,15 +1571,24 @@ elif selected_page == "📋 My Current Picks":
                 supabase.table("leagues").update({"prize_note": pack_league_branding(clean_p, final_logo, clean_sp, final_slogo, extra_sp_list, clean_hf)}).eq("league_name", active_lg).execute(); clear_db_cache(); st.rerun()
         with st.expander(f"📲 QR Card (.png), Sponsor A4 Poster (.pdf), TV Mode & Social Share for {active_lg}", expanded=True):
             render_local_invite_kit(active_lg, inv, key_suffix="host_tools", prize_note=act_prize, logo_b64=act_logo, spon_txt=act_spon, slogo_b64=act_slogo, extra_sponsors=act_ex_sp)
-        b_opts = ["🌍 Pick Pro Fights (Auto-Graded)", "📅 Add Single Bout or Multi-Date Schedule"]
+        b_opts = ["🌍 Pro Fights (Auto-Sync Date or Pick)", "📅 Add Single Bout or Multi-Date Schedule"]
         b_choice = st.segmented_control("Build or add more fights:", b_opts, default=b_opts[0], key="host_build_seg") or b_opts[0]
         if b_choice.startswith("🌍"):
             pro_open = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] == "OPEN"]
-            cur_sel = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
+            cur_tokens = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
+            cur_ids = {x for x in cur_tokens if not x.startswith("DATE:")}
+            cur_dates = {x.replace("DATE:", "", 1) for x in cur_tokens if x.startswith("DATE:")}
+            pro_dates = {}
+            for pf in pro_open:
+                dk, dl, _ = get_tiered_date_bucket(pf.get("lock_time"))
+                if dk.startswith("D-"): pro_dates.setdefault(dk, {"label": dl, "count": 0})["count"] += 1
             with st.form("select_pro_fights_form"):
-                new_sel = [pf["id"] for pf in pro_open if st.checkbox(f"**{pf['fighter_a']} vs {pf['fighter_b']}** ({format_fight_times(pf['lock_time'])})", value=(pf["id"] in cur_sel), key=f"chk_{pf['id']}")]
-                if st.form_submit_button("✅ Save Selected Pro Fights to My Card", type="primary"):
-                    supabase.table("leagues").update({"selected_fights": ",".join(new_sel)}).eq("league_name", active_lg).execute(); clear_db_cache(); st.rerun()
+                st.markdown("**📅 Auto-Sync Full Fight Night Date(s)** *(Includes all bouts on that date + any undercards added later automatically!)*")
+                new_dates = [f"DATE:{dk}" for dk in sorted(pro_dates.keys()) if st.checkbox(f"🔄 **Full Card: {pro_dates[dk]['label']}** ({pro_dates[dk]['count']} bouts listed • auto-adds new undercards)", value=(dk in cur_dates), key=f"chk_dt_{active_lg}_{dk}")]
+                st.divider(); st.markdown("**🥊 Or Pick Individual Pro Bouts**")
+                new_sel = [pf["id"] for pf in pro_open if st.checkbox(f"**{pf['fighter_a']} vs {pf['fighter_b']}** ({format_fight_times(pf['lock_time'])})", value=(pf["id"] in cur_ids), key=f"chk_{active_lg}_{pf['id']}")]
+                if st.form_submit_button("✅ Save Fight Card & Auto-Sync Settings", type="primary", use_container_width=True):
+                    supabase.table("leagues").update({"selected_fights": ",".join(new_dates + [fid for fid in new_sel if fid not in new_dates])}).eq("league_name", active_lg).execute(); clear_db_cache(); st.success("✅ Saved! Any undercards added to your synced date(s) will appear automatically."); st.rerun()
         else:
             with st.form("private_league_add_fight"):
                 ev_n = st.text_input("Event / Show Name", value=f"{active_lg} Fight Night", placeholder="e.g. Friday Night Club Show")
@@ -1789,15 +1798,13 @@ elif selected_page == "🔐 Promoter Admin":
         past_ungraded = [f for f in all_fights if (f.get("status") or "").upper() not in ["FINISHED", "CANCELLED"] and is_locked(f.get("lock_time"))]
         if "adm_built_kit" in st.session_state:
             bk = st.session_state["adm_built_kit"]
-            st.success(f"🎉 **{bk['league']}** is LIVE with **{bk['count']} bout(s)**! Contact: **{bk['contact']}**")
+            st.success(f"🎉 **{bk['league']}** is LIVE with **{bk['count']} bout(s)**! Organiser Email: **{bk['contact']}**")
             st.info(f"🔑 **Host Access Created:** Nickname: **`{bk['host_user']}`**  |  Access Code: **`{bk['host_pw']}`**  |  Group Code: **`{bk['code']}`**")
-            host_handoff = f"Hi there,\n\nYour custom Fight Night Predictor for {bk['league']} is all built and ready for your event.\n\nHost Access Details (to add or grade bouts, update sponsors, and manage your schedule anytime):\n• Host Nickname: {bk['host_user']}\n• Host Access Code: {bk['host_pw']}\n• Group Invite Code: {bk['code']}\n\nTo open it anytime, visit uk-boxing-predictor.streamlit.app (or scan the attached A4 QR poster with your phone camera).\n\nBest of luck with the show!\nRingside Boxing Predictor"
+            host_handoff = f"Subject: Your {bk['league']} Fight Night Predictor & Sponsor Poster\n\nHi there,\n\nYour custom Fight Night Predictor for {bk['league']} is all built and ready for your event.\n\nI've attached your Printable A4 QR Poster to this email — anyone at the venue can scan it with their phone camera to enter for free.\n\nHost Access Details (to add or grade bouts, auto-sync Pro Fight Nights, update sponsors, and manage your schedule anytime):\n• Host Nickname: {bk['host_user']}\n• Host Access Code: {bk['host_pw']}\n• Group Invite Code: {bk['code']}\n\nTo open it anytime, visit uk-boxing-predictor.streamlit.app (or scan the attached A4 QR poster with your phone camera).\n\nBest of luck with the show!\nRingside Boxing Predictor"
+            st.markdown("**📧 Spam-Safe Email Handoff Template (Copy & Paste into Gmail with the A4 Poster PDF attached):**")
             st.code(host_handoff, language="text")
-            wa_handoff_full = f"{host_handoff}\n\nDirect Tap-to-Enter Link:\n{build_local_invite_link(bk['league'], bk['code'])}\n\nVenue Big-Screen TV Display:\n{build_tv_display_link(bk['league'])}"
-            st.link_button("📲 Send Full Handoff + Direct Links via WhatsApp", build_whatsapp_url(wa_handoff_full), use_container_width=True)
             render_local_invite_kit(bk["league"], bk["code"], key_suffix="adm_auto_built", prize_note=bk.get("prize", ""), logo_b64=bk.get("logo", ""), spon_txt=bk.get("spon", ""), slogo_b64=bk.get("slogo", ""))
             if st.button("✖ Close Poster & Login Kit", key="close_adm_kit_btn"): st.session_state.pop("adm_built_kit", None); st.rerun()
-        pending_reqs = [v for v in all_leagues.values() if (v.get("invite_code") or "") == "REQ-PENDING"]
         if pending_reqs:
             with st.expander(f"🎤 1-Click Auto-Build Requests ({len(pending_reqs)} Waiting)", expanded=True):
                 for rq in pending_reqs:
