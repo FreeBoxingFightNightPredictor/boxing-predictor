@@ -57,66 +57,74 @@ def parse_wiki_date(cell_text, cur_year):
 
 def fetch_espn_bouts():
     espn_bouts = []
+    seen_ids = set()
     now_utc = datetime.now(timezone.utc)
-    start_s = (now_utc - timedelta(days=2)).strftime("%Y%m%d")
-    end_s = (now_utc + timedelta(days=45)).strftime("%Y%m%d")
     url = f"https://{ESPN_HOST}/apis/site/v2/sports/boxing/scoreboard"
-    try:
-        res = requests.get(url, params={"dates": f"{start_s}-{end_s}", "limit": 100}, timeout=15)
-        if res.status_code != 200:
-            return espn_bouts
-        for ev in (res.json().get("events") or []):
-            ev_title = (ev.get("name") or ev.get("shortName") or "Pro Fight Night").strip()
-            for comp in (ev.get("competitions") or []):
-                fighters = comp.get("competitors") or []
-                if len(fighters) < 2:
-                    continue
-                fa = (fighters[0].get("athlete", {}).get("displayName") or fighters[0].get("team", {}).get("displayName") or "").strip()
-                fb = (fighters[1].get("athlete", {}).get("displayName") or fighters[1].get("team", {}).get("displayName") or "").strip()
-                if len(fa) < 3 or len(fb) < 3:
-                    continue
-                rec_a = next((r.get("summary", "") for r in (fighters[0].get("records") or []) if r.get("summary")), "")
-                rec_b = next((r.get("summary", "") for r in (fighters[1].get("records") or []) if r.get("summary")), "")
-                dt_raw = comp.get("date") or ev.get("date") or ""
-                try:
-                    dt_obj = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
-                except Exception:
-                    continue
-                venue_name = (comp.get("venue") or {}).get("fullName") or ""
-                bcasts = [b.get("names", [""])[0] for b in (comp.get("broadcasts") or []) if b.get("names")]
-                tv_str = f"📺 {bcasts[0]}" if bcasts else ""
-                ev_parts = [p for p in [venue_name or ev_title, tv_str] if p]
-                notes = " ".join(n.get("headline", "") for n in (comp.get("notes") or []))
-                w_cls, t_inf = extract_weight_and_titles(f"{notes} {ev_title}")
-                st_type = (comp.get("status") or {}).get("type") or {}
-                is_done = bool(st_type.get("completed"))
-                winner_name, method_str, round_num = "", "", None
-                if is_done:
-                    w_obj = next((c for c in fighters if c.get("winner")), None)
-                    if w_obj:
-                        winner_name = (w_obj.get("athlete", {}).get("displayName") or "").strip()
-                    elif st_type.get("description", "").lower() in ["draw", "majority draw", "split draw"]:
-                        winner_name = "Draw"
-                    det = (st_type.get("detail") or st_type.get("shortDetail") or "").upper()
-                    if any(k in det for k in ["KO", "TKO", "RTD"]):
-                        method_str = "KO/TKO"
-                        rm = re.search(r"(?:R|RD|ROUND)\s*0?([1-9]|1[0-2])", det)
-                        round_num = int(rm.group(1)) if rm else None
-                    elif any(k in det for k in ["UD", "SD", "MD", "DEC", "PTS"]):
-                        method_str = "Decision"
-                    else:
-                        method_str = "Official Result"
-                espn_bouts.append({
-                    "id": f"espn-{comp.get('id') or hashlib.md5(f'{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}",
-                    "event_name": " • ".join(ev_parts) if ev_parts else "Pro Fight Night",
-                    "fighter_a": fa, "fighter_b": fb,
-                    "record_a": rec_a, "record_b": rec_b,
-                    "weight_class": w_cls, "title_info": t_inf,
-                    "lock_time": dt_obj.isoformat(),
-                    "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num
-                })
-    except Exception as e:
-        print(f"ESPN boxing sync skipped: {e}")
+    headers = {"User-Agent": "Mozilla/5.0"}
+    for wk in range(6):
+        s_dt = now_utc - timedelta(days=2) + timedelta(days=wk * 7)
+        e_dt = s_dt + timedelta(days=7)
+        try:
+            res = requests.get(url, params={"dates": f"{s_dt.strftime('%Y%m%d')}-{e_dt.strftime('%Y%m%d')}", "limit": 100}, headers=headers, timeout=15)
+            if res.status_code != 200:
+                continue
+            for ev in (res.json().get("events") or []):
+                ev_title = (ev.get("name") or ev.get("shortName") or "Pro Fight Night").strip()
+                for comp in (ev.get("competitions") or []):
+                    cid = str(comp.get("id") or "")
+                    if cid and cid in seen_ids:
+                        continue
+                    fighters = comp.get("competitors") or []
+                    if len(fighters) < 2:
+                        continue
+                    fa = (fighters[0].get("athlete", {}).get("displayName") or fighters[0].get("team", {}).get("displayName") or "").strip()
+                    fb = (fighters[1].get("athlete", {}).get("displayName") or fighters[1].get("team", {}).get("displayName") or "").strip()
+                    if len(fa) < 3 or len(fb) < 3:
+                        continue
+                    if cid:
+                        seen_ids.add(cid)
+                    rec_a = next((r.get("summary", "") for r in (fighters[0].get("records") or []) if r.get("summary")), "")
+                    rec_b = next((r.get("summary", "") for r in (fighters[1].get("records") or []) if r.get("summary")), "")
+                    dt_raw = comp.get("date") or ev.get("date") or ""
+                    try:
+                        dt_obj = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
+                    except Exception:
+                        continue
+                    venue_name = (comp.get("venue") or {}).get("fullName") or ""
+                    bcasts = [b.get("names", [""])[0] for b in (comp.get("broadcasts") or []) if b.get("names")]
+                    tv_str = f"📺 {bcasts[0]}" if bcasts else ""
+                    ev_parts = [p for p in [venue_name or ev_title, tv_str] if p]
+                    notes = " ".join(n.get("headline", "") for n in (comp.get("notes") or []))
+                    w_cls, t_inf = extract_weight_and_titles(f"{notes} {ev_title}")
+                    st_type = (comp.get("status") or {}).get("type") or {}
+                    is_done = bool(st_type.get("completed"))
+                    winner_name, method_str, round_num = "", "", None
+                    if is_done:
+                        w_obj = next((c for c in fighters if c.get("winner")), None)
+                        if w_obj:
+                            winner_name = (w_obj.get("athlete", {}).get("displayName") or "").strip()
+                        elif st_type.get("description", "").lower() in ["draw", "majority draw", "split draw"]:
+                            winner_name = "Draw"
+                        det = (st_type.get("detail") or st_type.get("shortDetail") or "").upper()
+                        if any(k in det for k in ["KO", "TKO", "RTD"]):
+                            method_str = "KO/TKO"
+                            rm = re.search(r"(?:R|RD|ROUND)\s*0?([1-9]|1[0-2])", det)
+                            round_num = int(rm.group(1)) if rm else None
+                        elif any(k in det for k in ["UD", "SD", "MD", "DEC", "PTS"]):
+                            method_str = "Decision"
+                        else:
+                            method_str = "Official Result"
+                    espn_bouts.append({
+                        "id": f"espn-{cid or hashlib.md5(f'{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}",
+                        "event_name": " • ".join(ev_parts) if ev_parts else "Pro Fight Night",
+                        "fighter_a": fa, "fighter_b": fb,
+                        "record_a": rec_a, "record_b": rec_b,
+                        "weight_class": w_cls, "title_info": t_inf,
+                        "lock_time": dt_obj.isoformat(),
+                        "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num
+                    })
+        except Exception as e:
+            print(f"ESPN week {wk} sync skipped: {e}")
     return espn_bouts
 
 def fetch_sportsdb_bouts():
@@ -231,7 +239,7 @@ def calc_implied_pct(dec_odds):
         return ""
 
 def sync_upcoming_odds(existing_map, schedule_rows):
-    res = requests.get(f"https://{ODDS_HOST}/v4/sports/boxing_boxing/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
+    res = requests.get(f"https://{ODDS_HOST}/v4/sports/boxing_boxing/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us,eu,au", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
     print(f"Odds API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
     cutoff_utc = datetime.now(timezone.utc) - timedelta(hours=2)
     existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
