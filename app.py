@@ -882,7 +882,7 @@ is_admin_view = bool(st.session_state.get("admin_mode_open"))
 
 hero_logo_b64 = get_default_brand_logo_b64()
 st.markdown(f"""<div class="hero-banner"><img src="data:image/png;base64,{hero_logo_b64}" class="hero-logo" alt="Ringside Predictor Logo"/><div class="hero-text"><h1>RINGSIDE <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p><span class="hero-badge-red">100% FREE ENTRY</span><span class="hero-badge">🏠 PRIVATE CLUB & PUB LEAGUES</span><span class="hero-badge">🏆 LIVE STANDINGS</span></div></div>""", unsafe_allow_html=True)
-with st.expander("📖 How to Play, Points & Private Club Leagues", expanded=(not is_logged_in)):
+with st.expander("📖 How to Play, Points & Private Club Leagues", expanded=False):
     st.markdown("1. **Create a Free Account** below (Nickname + Password) or **Log In**.\n2. **Tap Your Picks:** **+5 pts** Winner • **+3 pts** Method (KO/TKO or Decision) • **+5 pts** KO Round Band (**Early 1–4**, **Mid 5–8**, **Late 9–12**) • **15 pts** Exact Draw • **🔥 2X Main Events** score double!\n3. **Private Leagues:** Host a league for your boxing club, gym, or pub with your **Logo**, **QR Card**, and **Printable A4 Poster**.")
 
 if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
