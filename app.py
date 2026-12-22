@@ -11,7 +11,6 @@ from PIL import Image, ImageDraw
 from supabase import create_client, Client
 
 st.set_page_config(page_title="Ringside Club • Boxing Fight Night Predictor", page_icon="logo.png" if os.path.exists("logo.png") else "🥊", layout="wide")
-
 st.markdown("""
 <style>
 @import url('https://googleapis.com');
@@ -39,7 +38,6 @@ div[data-testid="stRadio"] label:has(input:checked) {
     color: #ffffff !important; border-color: #d4af37 !important;
     box-shadow: 0 4px 16px rgba(212, 175, 55, 0.2);
 }
-
 div[data-testid="stButton"] button[kind="primary"], div[data-testid="stFormSubmitButton"] button[kind="primary"] {
     background: linear-gradient(135deg, #881337 0%, #7f1d1d 100%) !important;
     color: #ffffff !important; border: 1px solid #d4af37 !important;
@@ -86,7 +84,6 @@ div[data-testid="stButton"] button[kind="secondary"] {
     .hero-badge { display: none !important; }
     .hero-badge-red { font-size: 0.62rem; padding: 1px 7px; margin-top: 3px; }
 }
-
 .invite-hero {
     background: linear-gradient(135deg, #0b111c 0%, #121726 65%, #21190c 100%);
     border: 1px solid #d4af37; border-radius: 14px; padding: 14px 18px; margin-bottom: 12px;
@@ -116,7 +113,6 @@ div[data-testid="stButton"] button[kind="secondary"] {
 div[data-baseweb="select"] input, [role="combobox"] { caret-color: transparent !important; }
 </style>
 """, unsafe_allow_html=True)
-
 DEFAULT_APP_HOST = ".".join(["uk-boxing-predictor", "streamlit", "app"])
 DEFAULT_APP_URL = urllib.parse.urlunparse(("https", DEFAULT_APP_HOST, "", "", "", ""))
 SUPABASE_URL = st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))
@@ -173,7 +169,6 @@ def get_default_brand_logo_b64():
     draw.ellipse([36 * S, 36 * S, W - 36 * S, H - 36 * S], fill="#0d1017")
     gm.ellipse([18 * S, 18 * S, W - 18 * S, H - 18 * S], outline=255, width=7 * S)
     gm.ellipse([35 * S, 35 * S, W - 35 * S, H - 35 * S], outline=255, width=2 * S)
-
     dist_sq = ((x_idx - cx) / (125.0 * S)) ** 2 + ((y_idx - 148 * S) / (105.0 * S)) ** 2
     glow_alpha = np.clip((1.0 - dist_sq) * 70, 0, 70).astype(np.uint8)
     glow_layer = Image.new("RGBA", (W, H), (136, 19, 55, 0))
@@ -203,7 +198,6 @@ def get_default_brand_logo_b64():
     canvas = Image.composite(gold_tex, canvas, gold_mask).resize((256, 256), Image.Resampling.LANCZOS)
     buf = io.BytesIO(); canvas.save(buf, format="PNG", optimize=True)
     return base64.b64encode(buf.getvalue()).decode("ascii")
-
 def send_admin_alert_email(subject, body_text):
     if not NOTIFY_EMAIL or not GMAIL_APP_PASSWORD:
         return False, "Missing NOTIFY_EMAIL or GMAIL_APP_PASSWORD in Streamlit Secrets."
@@ -238,7 +232,6 @@ def render_tip_and_footer():
     st.divider()
     st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org • As an Amazon Associate I earn from qualifying purchases.")
     st.markdown("📩 **Questions, Club/Pub Partnerships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@gmail.com)")
-
 def hash_pw(raw_pw):
     return hashlib.sha256(f"box_salt_2026_{raw_pw.strip()}".encode("utf-8")).hexdigest()[:24]
 
@@ -454,6 +447,7 @@ def leave_or_delete_local_league(league_code, username, all_leagues):
                 kept.append(ms)
         supabase.table("leagues").update({"members": ",".join(kept)}).eq("league_name", league_code).execute()
     clear_db_cache()
+
 def get_user_local_leagues(username, all_picks, all_leagues):
     u_low = (username or "").strip().lower()
     if not u_low: return []
@@ -656,6 +650,7 @@ def render_unpicked_reminder_box(league_code, invite_code, unpicked_names, key_p
         st.caption(f"Still awaiting picks from: **{names_str}**")
         st.code(rem_msg, language="text")
         st.link_button("📲 Send Reminder on WhatsApp", build_whatsapp_url(rem_msg), use_container_width=True)
+
 ROUND_GROUP_MAP = {2: "Early (Rds 1–4)", 6: "Mid (Rds 5–8)", 10: "Late (Rds 9–12)"}
 ROUND_GROUP_PILLS = ["⚡ Early (Rds 1–4)", "🔥 Mid (Rds 5–8)", "🏁 Late (Rds 9–12)"]
 
@@ -780,6 +775,7 @@ def format_fight_times(lock_time_str):
         if dt_utc.tzinfo is None: dt_utc = dt_utc.replace(tzinfo=timezone.utc)
         return f"{dt_utc.astimezone(ZoneInfo('Europe/London')).strftime('%a %d %b, %I:%M %p')} UK"
     except Exception: return str(lock_time_str)
+
 def generate_podium_recap_png_bytes(league_title, timeframe_lbl, df_standings, total_players, logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     W, H = 1080, 1080
     cx = W // 2
@@ -1151,6 +1147,7 @@ if public_choice == "tv":
     components.html("<script>setTimeout(()=>window.parent.location.reload(), 30000);</script>", height=0)
     st.stop()
 
+
 invited_league_obj = all_leagues.get(qp_league) if (qp_league and qp_league != "GLOBAL" and qp_league in all_leagues and qp_code == all_leagues[qp_league].get("invite_code", "").upper()) else None
 if invited_league_obj and not st.session_state.get("profile_confirmed"):
     st.session_state["active_league"], st.session_state["active_invite"] = qp_league, qp_code
@@ -1202,6 +1199,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                 reg_prize = rc2.text_input("🏆 Offline Prize Note (Optional)", placeholder="e.g. £20 Bar Tab • Handled offline by host").strip()
                 reg_spon = st.text_input("🤝 Local Sponsor Name & 1-Line Promo Shoutout (Optional)", placeholder="e.g. Sponsored by Smith & Co Scaffolding — Ringside Banners & Posters").strip()
             reg_btn = st.form_submit_button("🥊 Create Account & Enter Fight Card", type="primary", use_container_width=True)
+
 
         if reg_btn:
             taken_name, _ = find_existing_nickname(reg_user, all_picks, all_leagues)
@@ -1290,6 +1288,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
     render_tip_and_footer()
     components.html("<script>const p=window.parent.document;const fix=()=>p.querySelectorAll('div[data-baseweb=\"select\"] input,[role=\"combobox\"]').forEach(i=>{i.setAttribute('readonly','true');i.setAttribute('inputmode','none');if(!i.dataset.kb){i.dataset.kb='1';i.addEventListener('focus',()=>i.blur());}});fix();new MutationObserver(fix).observe(p.body,{childList:true,subtree:true});</script>", height=0)
     st.stop()
+
 nav_options = ["🥊 Make Fight Picks", "📋 My Current Picks", "🏆 Leaderboard"] + (["🔐 Promoter Admin"] if is_admin_view else [])
 if "next_page" in st.session_state: st.session_state["current_page"] = st.session_state.pop("next_page")
 if is_admin_view and not is_logged_in and "current_page" not in st.session_state: st.session_state["current_page"] = "🔐 Promoter Admin"
@@ -1300,6 +1299,8 @@ if not is_logged_in and (public_choice == "leaderboard" or is_admin_view):
         st.session_state["admin_mode_open"] = False; st.query_params.clear(); st.rerun()
 selected_page = st.radio("Navigation", nav_options, key="current_page", horizontal=True, label_visibility="collapsed")
 st.divider()
+
+
 if selected_page == "🥊 Make Fight Picks":
     if not is_logged_in: st.query_params.clear(); st.rerun()
     username = st.session_state["active_user"]
@@ -1340,6 +1341,7 @@ if selected_page == "🥊 Make Fight Picks":
             with st.expander(f"📲 Invite Friends & TV Display Link for {league_code} (QR Card, Sponsor A4 Poster, WhatsApp & Social)", expanded=False):
                 render_local_invite_kit(league_code, invite_code, key_suffix="picks_page", prize_note=lg_prize, logo_b64=lg_logo, spon_txt=lg_spon, slogo_b64=lg_slogo, extra_sponsors=lg_ex_sp)
 
+
     if league_code == "GLOBAL":
         pro_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"]
         all_available_fights = [f for f in pro_fights if f["status"] in ["FINISHED", "CANCELLED"]] + [f for f in pro_fights if f["status"] == "OPEN" and not is_locked(f["lock_time"])]
@@ -1351,8 +1353,6 @@ if selected_page == "🥊 Make Fight Picks":
 
     if not all_available_fights:
         st.info("No fights on this card yet — build your card or auto-sync a Pro Fight Night date on **My Current Picks** (if hosting)!")
-    else:
-        user_picks = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == league_code}
     else:
         user_picks = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == league_code}
         global_picks_map = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == "GLOBAL"}
@@ -1810,6 +1810,7 @@ elif selected_page == "🔐 Promoter Admin":
             st.code(host_handoff, language="text")
             render_local_invite_kit(bk["league"], bk["code"], key_suffix="adm_auto_built", prize_note=bk.get("prize", ""), logo_b64=bk.get("logo", ""), spon_txt=bk.get("spon", ""), slogo_b64=bk.get("slogo", ""))
             if st.button("✖ Close Poster & Login Kit", key="close_adm_kit_btn"): st.session_state.pop("adm_built_kit", None); st.rerun()
+        pending_reqs = [lg for lg in all_leagues.values() if lg.get("invite_code") == "REQ-PENDING"]
         if pending_reqs:
             with st.expander(f"🎤 1-Click Auto-Build Requests ({len(pending_reqs)} Waiting)", expanded=True):
                 for rq in pending_reqs:
@@ -1922,7 +1923,7 @@ elif selected_page == "🔐 Promoter Admin":
                 lkeys = sorted([k for k in all_leagues.keys() if k != "GLOBAL" and all_leagues[k].get("invite_code") not in ["REQ-PENDING", "CHAT-WALL"]])
                 if lkeys:
                     st.dataframe(pd.DataFrame([{"League": k, "Host": all_leagues[k].get("creator_username"), "Code": all_leagues[k].get("invite_code"), "Prize": unpack_league_branding(all_leagues[k].get("prize_note", ""))[0], "Sponsor 1": unpack_league_branding(all_leagues[k].get("prize_note", ""))[2]} for k in lkeys]), use_container_width=True, hide_index=True)
-                    dl_lg = st.pills("Tap League to Manage / Edit Branding, Hall of Fame & Sponsors:", lkeys, default=lkeys[0], key="adm_del_lg_pills") or lkeys[0]
+                    dl_lg = st.pills("Tap League to Manage / Edit Branding, Hall of Fame & Sponsors:", lkeys, default=lkeys[0], key="adm_del_lg_pills") or lkeys
                     lg_pr, lg_lg, lg_sp, lg_slg, lg_ex, lg_hf = unpack_league_branding(all_leagues[dl_lg].get("prize_note", ""))
                     ex2_a = lg_ex[0] if len(lg_ex) >= 1 else {"text": "", "logo": ""}
                     ex3_a = lg_ex[1] if len(lg_ex) >= 2 else {"text": "", "logo": ""}
