@@ -1348,6 +1348,11 @@ if selected_page == "🥊 Make Fight Picks":
         chosen_pro_ids = {x for x in sel_tokens if not x.startswith("DATE:")}
         synced_dates = {x.replace("DATE:", "", 1) for x in sel_tokens if x.startswith("DATE:")}
         all_available_fights = [f for f in all_fights if ((f.get("league_scope") or "").upper() == league_code or f["id"] in chosen_pro_ids or ((f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and get_tiered_date_bucket(f.get("lock_time"))[0] in synced_dates))]
+
+    if not all_available_fights:
+        st.info("No fights on this card yet — build your card or auto-sync a Pro Fight Night date on **My Current Picks** (if hosting)!")
+    else:
+        user_picks = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == league_code}
     else:
         user_picks = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == league_code}
         global_picks_map = {p["fight_id"]: p for p in existing_user_rows if (p.get("league_code") or "GLOBAL").strip().upper() == "GLOBAL"}
