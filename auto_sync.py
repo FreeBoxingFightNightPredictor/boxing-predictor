@@ -12,6 +12,7 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABA
 
 ODDS_HOST = "api." + "the-odds-api." + "com"
 WIKI_HOST = "en." + "wikipedia." + "org"
+ESPN_HOST = "site." + "api." + "espn." + "com"
 
 WEIGHT_DIVISIONS = [
     ("super-heavyweight", "Super-Heavyweight"), ("heavyweight", "Heavyweight"),
@@ -34,32 +35,15 @@ WEIGHT_DIVISIONS = [
 def normalize_name(name):
     return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
 
-def extract_rounds(row_text, title_str=""):
-    low = (row_text or "").lower()
-    m = re.search(r"\b(4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\b", low)
-    if m:
-        return int(m.group(1))
-    if title_str or any(k in low for k in ["world title", "wba", "wbc", "ibf", "wbo", "british", "commonwealth", "european"]):
-        return 12
-    return 10
-
-def format_weight_with_rounds(rounds_num, weight_cls=""):
-    clean_w = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", (weight_cls or ""), flags=re.IGNORECASE).strip()
-    return f"{rounds_num} Rounds • {clean_w}" if clean_w else f"{rounds_num} Rounds"
-
-def has_explicit_rounds(weight_cls):
-    return bool(re.search(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\b", (weight_cls or ""), flags=re.IGNORECASE))
-
 def extract_weight_and_titles(row_text):
-    low = row_text.lower()
+    low = (row_text or "").lower()
     weight_found = next((label for kw, label in WEIGHT_DIVISIONS if kw in low), "")
     belts = [b for b in ["WBA", "WBC", "IBF", "WBO", "IBO", "The Ring", "British", "Commonwealth", "European", "BBBofC"] if re.search(rf"\b{re.escape(b.lower())}\b", low)]
     title_str = ""
     if belts:
         belt_lbl = "/".join(belts)
         title_str = f"{belt_lbl} {'Interim ' if 'interim' in low else ''}World Title" if any(b in belts for b in ["WBA", "WBC", "IBF", "WBO", "The Ring"]) else f"{belt_lbl} Title"
-    rds = extract_rounds(row_text, title_str)
-    return format_weight_with_rounds(rds, weight_found), title_str
+    return weight_found, title_str
 
 def parse_wiki_date(cell_text, cur_year):
     clean = re.sub(r"\[[^\]]+\]", "", cell_text).strip()
@@ -69,6 +53,70 @@ def parse_wiki_date(cell_text, cur_year):
         except Exception:
             pass
     return None
+
+def fetch_espn_bouts():
+    espn_bouts = []
+    now_utc = datetime.now(timezone.utc)
+    start_s = (now_utc - timedelta(days=2)).strftime("%Y%m%d")
+    end_s = (now_utc + timedelta(days=30)).strftime("%Y%m%d")
+    url = "https://" + ESPN_HOST + "/apis/site/v2/sports/boxing/scoreboard"
+    try:
+        res = requests.get(url, params={"dates": f"{start_s}-{end_s}", "limit": 100}, timeout=15)
+        if res.status_code != 200:
+            return espn_bouts
+        for ev in (res.json().get("events") or []):
+            ev_title = (ev.get("name") or ev.get("shortName") or "Pro Fight Night").strip()
+            for comp in (ev.get("competitions") or []):
+                fighters = comp.get("competitors") or []
+                if len(fighters) < 2:
+                    continue
+                fa = (fighters[0].get("athlete", {}).get("displayName") or fighters[0].get("team", {}).get("displayName") or "").strip()
+                fb = (fighters[1].get("athlete", {}).get("displayName") or fighters[1].get("team", {}).get("displayName") or "").strip()
+                if len(fa) < 3 or len(fb) < 3:
+                    continue
+                rec_a = next((r.get("summary", "") for r in (fighters[0].get("records") or []) if r.get("summary")), "")
+                rec_b = next((r.get("summary", "") for r in (fighters[1].get("records") or []) if r.get("summary")), "")
+                dt_raw = comp.get("date") or ev.get("date") or ""
+                try:
+                    dt_obj = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
+                except Exception:
+                    continue
+                venue_name = (comp.get("venue") or {}).get("fullName") or ""
+                bcasts = [b.get("names", [""])[0] for b in (comp.get("broadcasts") or []) if b.get("names")]
+                tv_str = f"📺 {bcasts[0]}" if bcasts else ""
+                ev_parts = [p for p in [venue_name or ev_title, tv_str] if p]
+                notes = " ".join(n.get("headline", "") for n in (comp.get("notes") or []))
+                w_cls, t_inf = extract_weight_and_titles(f"{notes} {ev_title}")
+                st_type = (comp.get("status") or {}).get("type") or {}
+                is_done = bool(st_type.get("completed"))
+                winner_name, method_str, round_num = "", "", None
+                if is_done:
+                    w_obj = next((c for c in fighters if c.get("winner")), None)
+                    if w_obj:
+                        winner_name = (w_obj.get("athlete", {}).get("displayName") or "").strip()
+                    elif st_type.get("description", "").lower() in ["draw", "majority draw", "split draw"]:
+                        winner_name = "Draw"
+                    det = (st_type.get("detail") or st_type.get("shortDetail") or "").upper()
+                    if any(k in det for k in ["KO", "TKO", "RTD"]):
+                        method_str = "KO/TKO"
+                        rm = re.search(r"(?:R|RD|ROUND)\s*0?([1-9]|1[0-2])", det)
+                        round_num = int(rm.group(1)) if rm else None
+                    elif any(k in det for k in ["UD", "SD", "MD", "DEC", "PTS"]):
+                        method_str = "Decision"
+                    else:
+                        method_str = "Official Result"
+                espn_bouts.append({
+                    "id": f"espn-{comp.get('id') or hashlib.md5(f'{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}",
+                    "event_name": " • ".join(ev_parts) if ev_parts else "Pro Fight Night",
+                    "fighter_a": fa, "fighter_b": fb,
+                    "record_a": rec_a, "record_b": rec_b,
+                    "weight_class": w_cls, "title_info": t_inf,
+                    "lock_time": dt_obj.isoformat(),
+                    "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num
+                })
+    except Exception as e:
+        print(f"ESPN boxing sync skipped: {e}")
+    return espn_bouts
 def fetch_wiki_schedule_rows():
     schedule_rows = []
     cur_year = datetime.now(timezone.utc).year
@@ -124,15 +172,14 @@ def fetch_wiki_schedule_rows():
         print(f"Wiki schedule lookup skipped: {e}")
     return schedule_rows
 
-def enrich_bout_details(base_event, fighter_a, fighter_b, schedule_rows, is_main_event=False):
+def enrich_bout_details(base_event, fighter_a, fighter_b, schedule_rows):
     clean_base = (base_event or "Pro Boxing").strip()
     fa_norm, fb_norm = normalize_name(fighter_a), normalize_name(fighter_b)
     matched = next((item for item in schedule_rows if (len(fa_norm) >= 5 and f" {fa_norm} " in item["text"]) or (len(fb_norm) >= 5 and f" {fb_norm} " in item["text"])), None)
     if not matched:
-        default_rds = 12 if is_main_event else 10
-        return (clean_base if clean_base.lower() != "boxing" else "Pro Fight Night"), f"{default_rds} Rounds", ""
+        return (clean_base if clean_base.lower() != "boxing" else "Pro Fight Night"), "", ""
     parts_out = ([matched["venue"]] if matched.get("venue") else ([clean_base] if clean_base.lower() != "boxing" else [])) + ([f"📺 {matched['broadcaster']}"] if matched.get("broadcaster") else [])
-    return (" • ".join(parts_out) if parts_out else "Pro Fight Night"), matched.get("weight", "10 Rounds"), matched.get("title", "")
+    return (" • ".join(parts_out) if parts_out else "Pro Fight Night"), matched.get("weight", ""), matched.get("title", "")
 
 def calc_implied_pct(dec_odds):
     try:
@@ -148,7 +195,7 @@ def sync_upcoming_odds(existing_map, schedule_rows):
     existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
     card_broadcasters, parsed_events = {}, []
     if res.status_code == 200:
-        for idx, ev in enumerate(res.json() or []):
+        for ev in (res.json() or []):
             fid, fa, fb, commence = ev.get("id"), (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip(), ev.get("commence_time")
             if not (fid and fa and fb and commence):
                 continue
@@ -158,7 +205,7 @@ def sync_upcoming_odds(existing_map, schedule_rows):
             except Exception:
                 continue
             date_key = commence[:10]
-            ev_enr, w_enr, t_enr = enrich_bout_details(ev.get("sport_title") or "Pro Fight Night", fa, fb, schedule_rows, is_main_event=(idx == 0))
+            ev_enr, w_enr, t_enr = enrich_bout_details(ev.get("sport_title") or "Pro Fight Night", fa, fb, schedule_rows)
             if "📺" in ev_enr:
                 card_broadcasters[date_key] = ev_enr
             parsed_events.append((ev, fid, fa, fb, commence, date_key, ev_enr, w_enr, t_enr))
@@ -173,16 +220,41 @@ def sync_upcoming_odds(existing_map, schedule_rows):
         target_id = old_row.get("id") or fid
         old_ev = old_row.get("event_name") or ""
         final_event = old_ev if (old_ev and any(k in old_ev.lower() for k in ["dazn", "sky", "tnt", "prime", "matchroom", "queensberry", "boxxer", "netflix"])) else (ev_enr if "📺" in ev_enr else card_broadcasters.get(date_key, ev_enr))
-        old_wt = old_row.get("weight_class") or ""
-        final_wt = old_wt if has_explicit_rounds(old_wt) else (format_weight_with_rounds(extract_rounds(f"{w_enr} {old_row.get('title_info') or t_enr}", old_row.get("title_info") or t_enr), old_wt) if old_wt else w_enr)
-        payload = {"id": target_id, "event_name": final_event, "fighter_a": old_row.get("fighter_a") or fa, "fighter_b": old_row.get("fighter_b") or fb, "lock_time": commence, "status": old_row.get("status") or "OPEN", "league_scope": old_row.get("league_scope") or "GLOBAL", "odds_a": (calc_implied_pct(sum(prices_a) / len(prices_a)) if prices_a else "") or old_row.get("odds_a") or "", "odds_b": (calc_implied_pct(sum(prices_b) / len(prices_b)) if prices_b else "") or old_row.get("odds_b") or "", "record_a": old_row.get("record_a") or "", "record_b": old_row.get("record_b") or "", "weight_class": final_wt, "title_info": old_row.get("title_info") or t_enr}
+        clean_old_wt = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", old_row.get("weight_class") or "", flags=re.IGNORECASE).strip()
+        payload = {"id": target_id, "event_name": final_event, "fighter_a": old_row.get("fighter_a") or fa, "fighter_b": old_row.get("fighter_b") or fb, "lock_time": commence, "status": old_row.get("status") or "OPEN", "league_scope": old_row.get("league_scope") or "GLOBAL", "odds_a": (calc_implied_pct(sum(prices_a) / len(prices_a)) if prices_a else "") or old_row.get("odds_a") or "", "odds_b": (calc_implied_pct(sum(prices_b) / len(prices_b)) if prices_b else "") or old_row.get("odds_b") or "", "record_a": old_row.get("record_a") or "", "record_b": old_row.get("record_b") or "", "weight_class": clean_old_wt or w_enr, "title_info": old_row.get("title_info") or t_enr}
         supabase.table("fights").upsert(payload, on_conflict="id").execute()
         existing_map[target_id] = payload
         upserted += 1
     print(f"Synced {upserted} Odds API fights.")
+def sync_espn_schedule_and_results(existing_map, espn_bouts):
+    existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
+    added, graded = 0, 0
+    for eb in espn_bouts:
+        pair_k = frozenset([normalize_name(eb["fighter_a"]), normalize_name(eb["fighter_b"])])
+        old_row = existing_map.get(eb["id"]) or existing_by_pair.get(pair_k)
+        if old_row:
+            if eb["completed"] and eb["winner"] and old_row.get("status") not in ["FINISHED", "CANCELLED"]:
+                supabase.table("fights").update({"status": "FINISHED", "actual_winner": eb["winner"], "actual_method": eb["method"], "actual_round": eb["round"]}).eq("id", old_row["id"]).execute()
+                graded += 1
+            elif not eb["completed"] and old_row.get("status") == "OPEN":
+                upd = {}
+                if eb["record_a"] and not old_row.get("record_a"): upd["record_a"] = eb["record_a"]
+                if eb["record_b"] and not old_row.get("record_b"): upd["record_b"] = eb["record_b"]
+                if eb["weight_class"] and not old_row.get("weight_class"): upd["weight_class"] = eb["weight_class"]
+                if eb["title_info"] and not old_row.get("title_info"): upd["title_info"] = eb["title_info"]
+                if upd:
+                    supabase.table("fights").update(upd).eq("id", old_row["id"]).execute()
+        elif not eb["completed"]:
+            payload = {"id": eb["id"], "event_name": eb["event_name"], "fighter_a": eb["fighter_a"], "fighter_b": eb["fighter_b"], "lock_time": eb["lock_time"], "status": "OPEN", "league_scope": "GLOBAL", "record_a": eb["record_a"], "record_b": eb["record_b"], "weight_class": eb["weight_class"], "title_info": eb["title_info"]}
+            supabase.table("fights").upsert(payload, on_conflict="id").execute()
+            existing_map[eb["id"]] = payload
+            existing_by_pair[pair_k] = payload
+            added += 1
+    print(f"ESPN Sync: added {added} bouts, graded {graded} completed bouts.")
+
 def sync_wiki_undercards(existing_map, schedule_rows):
     now_utc = datetime.now(timezone.utc)
-    start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=14)
+    start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=21)
     existing_pairs = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]) for r in existing_map.values()}
     added = 0
     for item in schedule_rows:
@@ -199,23 +271,10 @@ def sync_wiki_undercards(existing_map, schedule_rows):
             continue
         wiki_id = "wiki-" + hashlib.md5(f"{dt_b.strftime('%Y-%m-%d')}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:16]
         ev_parts = ([item["venue"]] if item.get("venue") else ["Pro Fight Night"]) + ([f"📺 {item['broadcaster']}"] if item.get("broadcaster") else [])
-        supabase.table("fights").upsert({"id": wiki_id, "event_name": " • ".join(ev_parts), "fighter_a": fa, "fighter_b": fb, "lock_time": dt_b.isoformat(), "status": "OPEN", "league_scope": "GLOBAL", "weight_class": item.get("weight", "10 Rounds"), "title_info": item.get("title", "")}, on_conflict="id").execute()
+        supabase.table("fights").upsert({"id": wiki_id, "event_name": " • ".join(ev_parts), "fighter_a": fa, "fighter_b": fb, "lock_time": dt_b.isoformat(), "status": "OPEN", "league_scope": "GLOBAL", "weight_class": item.get("weight", ""), "title_info": item.get("title", "")}, on_conflict="id").execute()
         existing_pairs.add(pair_key)
         added += 1
     print(f"Imported {added} extra schedule bouts from Wikipedia.")
-
-def backfill_missing_rounds(existing_map, schedule_rows):
-    updated = 0
-    for fid, row in existing_map.items():
-        if row.get("status") != "OPEN" or has_explicit_rounds(row.get("weight_class")):
-            continue
-        _, w_enr, t_enr = enrich_bout_details(row.get("event_name"), row.get("fighter_a"), row.get("fighter_b"), schedule_rows)
-        title_use = row.get("title_info") or t_enr
-        rds = extract_rounds(f"{w_enr} {title_use}", title_use)
-        new_wt = format_weight_with_rounds(rds, row.get("weight_class") or w_enr)
-        supabase.table("fights").update({"weight_class": new_wt, "title_info": title_use}).eq("id", fid).execute()
-        updated += 1
-    print(f"Backfilled scheduled rounds on {updated} existing open bouts.")
 
 def sync_wiki_results(existing_map, schedule_rows):
     now_utc, graded = datetime.now(timezone.utc), 0
@@ -244,7 +303,8 @@ if __name__ == "__main__":
     if supabase and ODDS_API_KEY:
         existing_map = {r["id"]: r for r in (supabase.table("fights").select("*").execute().data or [])}
         schedule_rows = fetch_wiki_schedule_rows()
+        espn_bouts = fetch_espn_bouts()
         sync_upcoming_odds(existing_map, schedule_rows)
+        sync_espn_schedule_and_results(existing_map, espn_bouts)
         sync_wiki_undercards(existing_map, schedule_rows)
-        backfill_missing_rounds(existing_map, schedule_rows)
         sync_wiki_results(existing_map, schedule_rows)
