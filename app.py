@@ -15,29 +15,38 @@ st.set_page_config(page_title="Free Boxing Fight Night Predictor", page_icon="lo
 st.markdown("""
 <style>
 header[data-testid="stHeader"], div[data-testid="stToolbar"], #MainMenu, .viewerBadge_container__r5tak, footer { display: none !important; }
-.stApp { background-color: #090b10; color: #f8fafc; }
-.block-container { padding-top: 1.1rem; padding-bottom: 2.5rem; max-width: 1120px; }
-div[data-testid="stRadio"] > div { background: #111520; padding: 6px; border-radius: 12px; border: 1px solid #3a2f15; gap: 6px; flex-wrap: wrap; }
-div[data-testid="stRadio"] label { background: #161b29; border-radius: 8px; padding: 6px 14px !important; border: 1px solid #2b3347; cursor: pointer; font-weight: 600; color: #e2e8f0; }
-div[data-testid="stRadio"] label:has(input:checked) { background: linear-gradient(90deg, #991b1b, #b91c1c) !important; color: #ffffff !important; border-color: #d4af37 !important; box-shadow: 0 0 12px rgba(212,175,55,0.28); }
+.stApp { background: radial-gradient(circle at top, #0d1322 0%, #07090f 65%); color: #f8fafc; }
+.block-container { padding-top: 0.85rem; padding-bottom: 2.5rem; max-width: 1120px; }
+div[data-testid="stRadio"] > div { background: #0c101b; padding: 6px; border-radius: 12px; border: 1px solid rgba(212,175,55,0.35); gap: 6px; flex-wrap: wrap; }
+div[data-testid="stRadio"] label { background: #131929; border-radius: 8px; padding: 6px 14px !important; border: 1px solid #242d42; cursor: pointer; font-weight: 600; color: #e2e8f0; letter-spacing: 0.2px; }
+div[data-testid="stRadio"] label:has(input:checked) { background: linear-gradient(135deg, #881337, #991b1b) !important; color: #ffffff !important; border-color: #e5c158 !important; box-shadow: 0 2px 12px rgba(229,193,88,0.22); }
 div[data-testid="stButton"] button[kind="primary"], div[data-testid="stFormSubmitButton"] button[kind="primary"] {
-    background: linear-gradient(90deg, #991b1b, #7f1d1d) !important; color: #ffffff !important; border: 1.5px solid #d4af37 !important; font-weight: 700 !important; border-radius: 10px !important;
+    background: linear-gradient(135deg, #881337, #7f1d1d) !important; color: #ffffff !important; border: 1px solid #e5c158 !important; font-weight: 700 !important; border-radius: 10px !important; letter-spacing: 0.3px;
 }
 .hero-banner {
-    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
-    background: linear-gradient(135deg, #090b10 0%, #111520 55%, #2a0a0d 100%);
-    border: 1.5px solid #d4af37; border-radius: 16px; padding: 16px 22px; margin-bottom: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.65);
+    display: flex; align-items: center; gap: 14px; flex-wrap: nowrap;
+    background: linear-gradient(135deg, #090d16 0%, #101726 55%, #260b14 100%);
+    border: 1px solid rgba(229,193,88,0.65); border-radius: 14px; padding: 10px 16px; margin-bottom: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
 }
-.hero-logo { width: 92px; height: 92px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.65)); }
-.hero-text { flex: 1; min-width: 240px; }
-.hero-banner h1 { margin: 0 0 5px 0; font-size: 1.68rem; color: #ffffff; letter-spacing: 0.5px; }
-.hero-banner h1 span { color: #e6c15a; font-weight: 400; }
-.hero-banner p { margin: 0; color: #cbd5e1; font-size: 0.94rem; }
-.hero-badge { display: inline-block; background: rgba(212,175,55,0.14); border: 1px solid #d4af37; color: #f5d076; padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; margin-top: 8px; margin-right: 6px; }
-.hero-badge-red { display: inline-block; background: #991b1b; border: 1px solid #d4af37; color: #ffffff; padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; margin-top: 8px; margin-right: 6px; }
+.hero-logo { width: 60px; height: 60px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.75)); }
+.hero-text { flex: 1; min-width: 0; }
+.hero-banner h1 { margin: 0 0 2px 0; font-size: 1.28rem; line-height: 1.15; color: #ffffff; letter-spacing: 1.2px; font-weight: 800; }
+.hero-banner h1 span { color: #e5c158; font-weight: 400; letter-spacing: 1.8px; }
+.hero-banner p { margin: 0; color: #cbd5e1; font-size: 0.81rem; line-height: 1.3; }
+.hero-badge { display: inline-block; background: rgba(229,193,88,0.10); border: 1px solid rgba(229,193,88,0.55); color: #f3d98b; padding: 2px 9px; border-radius: 999px; font-size: 0.69rem; font-weight: 600; margin-top: 5px; margin-right: 5px; letter-spacing: 0.3px; }
+.hero-badge-red { display: inline-block; background: #881337; border: 1px solid #e5c158; color: #ffffff; padding: 2px 9px; border-radius: 999px; font-size: 0.69rem; font-weight: 700; margin-top: 5px; margin-right: 5px; letter-spacing: 0.3px; }
+@media (max-width: 640px) {
+    .block-container { padding-top: 0.45rem !important; }
+    .hero-banner { padding: 8px 10px; gap: 10px; margin-bottom: 8px; }
+    .hero-logo { width: 44px; height: 44px; }
+    .hero-banner h1 { font-size: 1.0rem; letter-spacing: 0.8px; }
+    .hero-banner p { font-size: 0.72rem; }
+    .hero-badge { display: none !important; }
+    .hero-badge-red { font-size: 0.63rem; padding: 1px 7px; margin-top: 3px; }
+}
 .invite-hero {
-    background: linear-gradient(135deg, #0b1914 0%, #111520 65%, #1e1a0d 100%);
-    border: 1.5px solid #d4af37; border-radius: 14px; padding: 16px 20px; margin-bottom: 14px;
+    background: linear-gradient(135deg, #0b1622 0%, #101726 65%, #221a0e 100%);
+    border: 1px solid #e5c158; border-radius: 14px; padding: 16px 20px; margin-bottom: 14px;
 }
 .badge-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
 div[data-baseweb="select"] input, [role="combobox"] { caret-color: transparent !important; }
@@ -78,36 +87,52 @@ def get_default_brand_logo_b64():
     W, H = 512 * S, 512 * S
     cx, cy = W // 2, H // 2
     y_idx, x_idx = np.ogrid[:H, :W]
-    sheen = 0.55 + 0.45 * np.sin(((x_idx + y_idx) / float(W + H)) * np.pi * 3.0)
+
+    sheen = 0.62 + 0.38 * np.sin(((x_idx * 0.7 + y_idx * 1.1) / float(W + H)) * np.pi * 3.0)
     gold_arr = np.zeros((H, W, 4), dtype=np.uint8)
-    gold_arr[..., 0] = np.clip(165 + 90 * sheen, 0, 255)
-    gold_arr[..., 1] = np.clip(125 + 88 * sheen, 0, 255)
-    gold_arr[..., 2] = np.clip(38 + 65 * sheen, 0, 255)
+    gold_arr[..., 0] = np.clip(188 + 67 * sheen, 0, 255)
+    gold_arr[..., 1] = np.clip(152 + 72 * sheen, 0, 255)
+    gold_arr[..., 2] = np.clip(62 + 58 * sheen, 0, 255)
     gold_arr[..., 3] = 255
     gold_tex = Image.fromarray(gold_arr, "RGBA")
+
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
-    draw.ellipse([26 * S, 26 * S, W - 26 * S, H - 26 * S], fill="#090b10")
-    draw.ellipse([44 * S, 44 * S, W - 44 * S, H - 44 * S], fill="#111520")
     gold_mask = Image.new("L", (W, H), 0)
     gm = ImageDraw.Draw(gold_mask)
-    gm.ellipse([26 * S, 26 * S, W - 26 * S, H - 26 * S], outline=255, width=9 * S)
-    gm.ellipse([42 * S, 42 * S, W - 42 * S, H - 42 * S], outline=255, width=3 * S)
-    gx, gy = cx, 118 * S
-    draw.rounded_rectangle([gx - 34 * S, gy - 32 * S, gx + 34 * S, gy + 24 * S], radius=24 * S, fill="#991b1b")
-    gm.rounded_rectangle([gx - 34 * S, gy - 32 * S, gx + 34 * S, gy + 24 * S], radius=24 * S, outline=255, width=4 * S)
-    draw.rounded_rectangle([gx - 46 * S, gy - 10 * S, gx - 20 * S, gy + 20 * S], radius=12 * S, fill="#b91c1c")
-    gm.rounded_rectangle([gx - 46 * S, gy - 10 * S, gx - 20 * S, gy + 20 * S], radius=12 * S, outline=255, width=3 * S)
-    draw.rounded_rectangle([gx - 28 * S, gy + 22 * S, gx + 28 * S, gy + 42 * S], radius=6 * S, fill="#161b26")
-    gm.rounded_rectangle([gx - 28 * S, gy + 22 * S, gx + 28 * S, gy + 42 * S], radius=6 * S, outline=255, width=3 * S)
-    gm.line([(96 * S, 184 * S), (W - 96 * S, 184 * S)], fill=255, width=2 * S)
-    gm.line([(96 * S, 326 * S), (W - 96 * S, 326 * S)], fill=255, width=2 * S)
-    draw.text((cx, 230 * S), "BOXING", fill="#ffffff", anchor="mm", font_size=72 * S)
-    gm.text((cx, 294 * S), "PREDICTOR", fill=255, anchor="mm", font_size=40 * S)
-    draw.text((cx, 358 * S), "FIGHT NIGHT", fill="#e2e8f0", anchor="mm", font_size=22 * S)
-    draw.rounded_rectangle([182 * S, 384 * S, W - 182 * S, 418 * S], radius=17 * S, fill="#991b1b")
-    gm.rounded_rectangle([182 * S, 384 * S, W - 182 * S, 418 * S], radius=17 * S, outline=255, width=2 * S)
-    draw.text((cx, 401 * S), "100% FREE", fill="#ffffff", anchor="mm", font_size=18 * S)
+
+    draw.ellipse([20 * S, 20 * S, W - 20 * S, H - 20 * S], fill="#07090f")
+    draw.ellipse([38 * S, 38 * S, W - 38 * S, H - 38 * S], fill="#0e131f")
+    gm.ellipse([20 * S, 20 * S, W - 20 * S, H - 20 * S], outline=255, width=7 * S)
+    gm.ellipse([36 * S, 36 * S, W - 36 * S, H - 36 * S], outline=255, width=2 * S)
+
+    dist_sq = ((x_idx - cx) / (130.0 * S)) ** 2 + ((y_idx - 150 * S) / (110.0 * S)) ** 2
+    glow_alpha = np.clip((1.0 - dist_sq) * 75, 0, 75).astype(np.uint8)
+    glow_layer = Image.new("RGBA", (W, H), (159, 18, 57, 0))
+    glow_layer.putalpha(Image.fromarray(glow_alpha, "L"))
+    canvas = Image.alpha_composite(canvas, glow_layer)
+    draw = ImageDraw.Draw(canvas)
+
+    gx, gy = cx + 8 * S, 138 * S
+    draw.rounded_rectangle([gx - 50 * S, gy - 46 * S, gx + 50 * S, gy + 34 * S], radius=34 * S, fill="#881337")
+    draw.rounded_rectangle([gx - 38 * S, gy - 38 * S, gx + 34 * S, gy - 6 * S], radius=20 * S, fill="#be123c")
+    gm.rounded_rectangle([gx - 50 * S, gy - 46 * S, gx + 50 * S, gy + 34 * S], radius=34 * S, outline=255, width=3 * S)
+    draw.rounded_rectangle([gx - 68 * S, gy - 10 * S, gx - 28 * S, gy + 32 * S], radius=16 * S, fill="#9f1239")
+    gm.rounded_rectangle([gx - 68 * S, gy - 10 * S, gx - 28 * S, gy + 32 * S], radius=16 * S, outline=255, width=3 * S)
+    draw.rounded_rectangle([gx - 40 * S, gy + 32 * S, gx + 40 * S, gy + 62 * S], radius=9 * S, fill="#07090f")
+    gm.rounded_rectangle([gx - 40 * S, gy + 32 * S, gx + 40 * S, gy + 62 * S], radius=9 * S, outline=255, width=3 * S)
+    gm.line([(gx - 24 * S, gy + 44 * S), (gx + 24 * S, gy + 44 * S)], fill=255, width=2 * S)
+    gm.line([(gx - 24 * S, gy + 52 * S), (gx + 24 * S, gy + 52 * S)], fill=255, width=2 * S)
+
+    gm.line([(88 * S, 226 * S), (W - 88 * S, 226 * S)], fill=255, width=2 * S)
+    draw.text((cx, 280 * S), "BOXING", fill="#f8fafc", anchor="mm", font_size=74 * S)
+    gm.text((cx, 342 * S), "P R E D I C T O R", fill=255, anchor="mm", font_size=28 * S)
+    gm.line([(125 * S, 376 * S), (W - 125 * S, 376 * S)], fill=255, width=2 * S)
+
+    draw.rounded_rectangle([182 * S, 396 * S, W - 182 * S, 430 * S], radius=17 * S, fill="#881337")
+    gm.rounded_rectangle([182 * S, 396 * S, W - 182 * S, 430 * S], radius=17 * S, outline=255, width=2 * S)
+    draw.text((cx, 413 * S), "100% FREE", fill="#ffffff", anchor="mm", font_size=17 * S)
+
     canvas = Image.composite(gold_tex, canvas, gold_mask).resize((256, 256), Image.Resampling.LANCZOS)
     buf = io.BytesIO(); canvas.save(buf, format="PNG", optimize=True)
     return base64.b64encode(buf.getvalue()).decode("ascii")
@@ -130,11 +155,11 @@ def send_admin_alert_email(subject, body_text):
 
 def render_affiliate_banner():
     if AFFILIATE_URL:
-        st.markdown(f"<div style='background:linear-gradient(90deg,#111520,#1c1917);border:1px solid #d4af37;border-radius:10px;padding:10px 14px;margin:10px 0;text-align:center;'><a href='{AFFILIATE_URL}' target='_blank' rel='nofollow sponsored noopener' style='color:#f5d076;font-weight:700;text-decoration:none;'>{AFFILIATE_TEXT} 👉</a><div style='font-size:11px;color:#94a3b8;margin-top:3px;'>Ad / Partner Link • 18+ Please Gamble Responsibly (GambleAware.org)</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='background:linear-gradient(90deg,#0e131f,#1c1917);border:1px solid #e5c158;border-radius:10px;padding:10px 14px;margin:10px 0;text-align:center;'><a href='{AFFILIATE_URL}' target='_blank' rel='nofollow sponsored noopener' style='color:#f3d98b;font-weight:700;text-decoration:none;'>{AFFILIATE_TEXT} 👉</a><div style='font-size:11px;color:#94a3b8;margin-top:3px;'>Ad / Partner Link • 18+ Please Gamble Responsibly (GambleAware.org)</div></div>", unsafe_allow_html=True)
 
 def render_amazon_banner():
     if AMAZON_GEAR_URL:
-        st.markdown(f"<div style='background:linear-gradient(90deg,#18181b,#291d0e);border:1px solid #b48a28;border-radius:10px;padding:10px 14px;margin:8px 0;text-align:center;'><a href='{AMAZON_GEAR_URL}' target='_blank' rel='nofollow sponsored noopener' style='color:#fde68a;font-weight:700;text-decoration:none;'>{AMAZON_GEAR_TEXT} 👉</a><div style='font-size:11px;color:#cbd5e1;margin-top:4px;'>Ad • As an Amazon Associate I earn from qualifying purchases.</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div style='background:linear-gradient(90deg,#121622,#241b11);border:1px solid #b48a28;border-radius:10px;padding:10px 14px;margin:8px 0;text-align:center;'><a href='{AMAZON_GEAR_URL}' target='_blank' rel='nofollow sponsored noopener' style='color:#fde68a;font-weight:700;text-decoration:none;'>{AMAZON_GEAR_TEXT} 👉</a><div style='font-size:11px;color:#cbd5e1;margin-top:4px;'>Ad • As an Amazon Associate I earn from qualifying purchases.</div></div>", unsafe_allow_html=True)
 
 def render_tip_and_footer():
     render_amazon_banner()
@@ -429,7 +454,7 @@ def build_local_invite_link(league_code, invite_code):
 def generate_qr_png_bytes(url, logo_b64=""):
     qr = qrcode.QRCode(version=2, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=3)
     qr.add_data(url); qr.make(fit=True)
-    img = qr.make_image(fill_color="#090b10", back_color="#ffffff").convert("RGBA")
+    img = qr.make_image(fill_color="#07090f", back_color="#ffffff").convert("RGBA")
     active_logo = logo_b64 or get_default_brand_logo_b64()
     if active_logo:
         try:
@@ -445,11 +470,11 @@ def generate_qr_png_bytes(url, logo_b64=""):
 
 def generate_a4_poster_pdf_bytes(league_code, invite_code, url, prize_note="", logo_b64=""):
     w, h = 1240, 1754
-    poster = Image.new("RGB", (w, h), "#090b10")
+    poster = Image.new("RGB", (w, h), "#07090f")
     draw = ImageDraw.Draw(poster)
-    draw.rectangle([34, 34, w - 34, h - 34], outline="#d4af37", width=10)
-    draw.rectangle([48, 48, w - 48, 375], fill="#111520", outline="#8c6d1f", width=3)
-    draw.rectangle([48, 355, w - 48, 375], fill="#991b1b")
+    draw.rectangle([34, 34, w - 34, h - 34], outline="#e5c158", width=10)
+    draw.rectangle([48, 48, w - 48, 375], fill="#0e131f", outline="#8c6d1f", width=3)
+    draw.rectangle([48, 355, w - 48, 375], fill="#881337")
     active_logo = logo_b64 or get_default_brand_logo_b64()
     y_cursor = 125
     if active_logo:
@@ -460,12 +485,12 @@ def generate_a4_poster_pdf_bytes(league_code, invite_code, url, prize_note="", l
             y_cursor = 262
         except Exception: pass
     draw.text((w // 2, y_cursor), "FREE BOXING FIGHT NIGHT PREDICTOR", fill="#ffffff", anchor="mm", font_size=42)
-    draw.text((w // 2, y_cursor + 56), f"OFFICIAL LOCAL LEAGUE: {league_code}", fill="#f5d076", anchor="mm", font_size=34)
+    draw.text((w // 2, y_cursor + 56), f"OFFICIAL LOCAL LEAGUE: {league_code}", fill="#e5c158", anchor="mm", font_size=34)
     qr_img = Image.open(io.BytesIO(generate_qr_png_bytes(url, active_logo))).convert("RGB").resize((660, 660))
-    draw.rectangle([(w - 684) // 2, 412, (w + 684) // 2, 1096], outline="#d4af37", width=6)
+    draw.rectangle([(w - 684) // 2, 412, (w + 684) // 2, 1096], outline="#e5c158", width=6)
     poster.paste(qr_img, ((w - 660) // 2, 424))
     draw.text((w // 2, 1155), "SCAN WITH YOUR PHONE CAMERA TO ENTER (100% FREE)", fill="#4ade80", anchor="mm", font_size=32)
-    draw.text((w // 2, 1235), f"LEAGUE: {league_code}   |   CODE: {invite_code}", fill="#f5d076", anchor="mm", font_size=40)
+    draw.text((w // 2, 1235), f"LEAGUE: {league_code}   |   CODE: {invite_code}", fill="#e5c158", anchor="mm", font_size=40)
     if prize_note:
         draw.text((w // 2, 1315), f"GROUP PRIZE: {prize_note[:52]}", fill="#ffffff", anchor="mm", font_size=32)
     draw.text((w // 2, 1405), "WIN = +5 PTS  |  METHOD = +3 PTS  |  ROUND BAND = +5 PTS", fill="#cbd5e1", anchor="mm", font_size=26)
@@ -623,7 +648,7 @@ def render_ringside_corner(league_code, all_leagues, current_user="", is_admin=F
             start_idx = max(0, len(raw_items) - 15)
             for real_idx in range(start_idx, len(raw_items)):
                 ts_s, u_s, txt_s = raw_items[real_idx].split("|", 2)
-                msg_html = f"<div style='background:#111520; border-left:3px solid #d4af37; padding:6px 10px; border-radius:6px; margin-bottom:5px; font-size:13px;'><strong style='color:#f5d076;'>{u_s}</strong> <span style='color:#64748b; font-size:11px;'>({ts_s} UK)</span><br/><span style='color:#f1f5f9;'>{txt_s}</span></div>"
+                msg_html = f"<div style='background:#0e131f; border-left:3px solid #e5c158; padding:6px 10px; border-radius:6px; margin-bottom:5px; font-size:13px;'><strong style='color:#f3d98b;'>{u_s}</strong> <span style='color:#64748b; font-size:11px;'>({ts_s} UK)</span><br/><span style='color:#f1f5f9;'>{txt_s}</span></div>"
                 if can_mod and supabase:
                     mc1, mc2 = st.columns([6.5, 0.7])
                     mc1.markdown(msg_html, unsafe_allow_html=True)
@@ -671,11 +696,11 @@ def get_countdown_badge(lock_time_str, status="OPEN"):
         if dt.tzinfo is None: dt = dt.replace(tzinfo=timezone.utc)
         diff = (dt - datetime.now(timezone.utc)).total_seconds()
         if diff <= 0:
-            return "<span class='badge-pill' style='background:#334155; color:#e2e8f0;'>⏳ AWAITING RESULT</span>" if diff <= -28800 else "<span class='badge-pill' style='background:#7f1d1d; color:#fca5a5;'>🔒 LOCKED / IN PLAY</span>"
+            return "<span class='badge-pill' style='background:#334155; color:#e2e8f0;'>⏳ AWAITING RESULT</span>" if diff <= -28800 else "<span class='badge-pill' style='background:#881337; color:#fecdd3;'>🔒 LOCKED / IN PLAY</span>"
         mins = int(diff // 60); hrs, rem_m = mins // 60, mins % 60
         if hrs >= 48: return f"<span class='badge-pill' style='background:#1e3a8a; color:#93c5fd;'>⏳ Locks in {hrs // 24}d {hrs % 24}h</span>"
         if hrs >= 1: return f"<span class='badge-pill' style='background:#78350f; color:#fde68a;'>⏰ Locks in {hrs}h {rem_m}m</span>"
-        return f"<span class='badge-pill' style='background:#991b1b; color:#fecaca;'>🔥 Locks in {max(1, rem_m)}m!</span>"
+        return f"<span class='badge-pill' style='background:#881337; color:#fecdd3;'>🔥 Locks in {max(1, rem_m)}m!</span>"
     except Exception: return "<span class='badge-pill' style='background:#1e3a8a; color:#93c5fd;'>⏳ OPEN</span>"
 
 def calculate_fight_points(pick, fight):
@@ -717,7 +742,7 @@ def render_crowd_sentiment(fight, all_picks):
     ko_c = sum(1 for p in fp if p.get("pick_method") == "KO/TKO")
     dec_c = sum(1 for p in fp if p.get("pick_method") == "Decision")
     m_tot = max(1, ko_c + dec_c); ko_p = round(100 * ko_c / m_tot) if (ko_c + dec_c) else 0
-    st.markdown(f"<div style='font-size:12px; color:#cbd5e1; margin:4px 0 3px 0;'>📊 <strong>Crowd ({tot}):</strong> 🟥 {fight['fighter_a']} <strong>{pa}%</strong> • 🟦 {fight['fighter_b']} <strong>{pb}%</strong> • 💥 {ko_p}% KO</div><div style='display:flex; height:8px; border-radius:6px; overflow:hidden; background:#1e293b; margin-bottom:8px;'><div style='width:{pa}%; background:#ef4444;'></div><div style='width:{pd_pct}%; background:#64748b;'></div><div style='width:{pb}%; background:#3b82f6;'></div></div>", unsafe_allow_html=True)
+    st.markdown(f"<div style='font-size:12px; color:#cbd5e1; margin:4px 0 3px 0;'>📊 <strong>Crowd ({tot}):</strong> 🟥 {fight['fighter_a']} <strong>{pa}%</strong> • 🟦 {fight['fighter_b']} <strong>{pb}%</strong> • 💥 {ko_p}% KO</div><div style='display:flex; height:8px; border-radius:6px; overflow:hidden; background:#1e293b; margin-bottom:8px;'><div style='width:{pa}%; background:#be123c;'></div><div style='width:{pd_pct}%; background:#64748b;'></div><div style='width:{pb}%; background:#2563eb;'></div></div>", unsafe_allow_html=True)
     return {"a_pct": pa, "b_pct": pb, "d_pct": pd_pct, "ko_pct": ko_p, "dec_pct": (100 - ko_p if (ko_c + dec_c) else 0), "total": tot}
 
 def render_concierge_setup_box(key_prefix="front"):
@@ -785,22 +810,22 @@ invited_league_obj = all_leagues.get(qp_league) if (qp_league and qp_league != "
 if invited_league_obj and not st.session_state.get("profile_confirmed"):
     st.session_state["active_league"], st.session_state["active_invite"] = qp_league, qp_code
 
-hero_logo_b64 = get_default_brand_logo_b64()
-st.markdown(f"""<div class="hero-banner"><img src="data:image/png;base64,{hero_logo_b64}" class="hero-logo" alt="Boxing Predictor Logo"/><div class="hero-text"><h1>BOXING <span>PREDICTOR</span> • FIGHT NIGHT</h1><p><strong>100% Free to Play</strong> • Win = <strong>+5 pts</strong> • Method (KO/Dec) = <strong>+3 pts</strong> • Round Band (Early/Mid/Late) = <strong>+5 pts</strong> • <strong>🔥 2X Main Events</strong></p><span class="hero-badge-red">100% FREE ENTRY</span><span class="hero-badge">🏠 LOCAL CLUB & PUB PREDICTORS</span><span class="hero-badge">🏆 LIVE SEASON LEADERBOARD</span></div></div>""", unsafe_allow_html=True)
-with st.expander("📖 How to Play, Points System & Local Predictors", expanded=False):
-    st.markdown("1. **Create Your Free Account** with a unique Nickname and Password (plus a Recovery Word in case you forget it).\n2. **Pick Every Bout:** **+5 pts** Correct Winner • **+3 pts** Method (KO/TKO or Decision) • **+5 pts** KO Round Band (**Early 1–4**, **Mid 5–8**, or **Late 9–12**) • **15 pts** Exact Draw • **🔥 2X Main Events** score double points!\n3. **Local Predictors:** Create a private league for your boxing club, gym, or pub—complete with your **Club/Brand Logo**, **QR Card**, and **Printable A4 Poster**!")
-
 is_logged_in = bool(st.session_state.get("profile_confirmed") and st.session_state.get("active_user"))
 is_admin_view = bool(st.session_state.get("admin_mode_open"))
+
+hero_logo_b64 = get_default_brand_logo_b64()
+st.markdown(f"""<div class="hero-banner"><img src="data:image/png;base64,{hero_logo_b64}" class="hero-logo" alt="Boxing Predictor Logo"/><div class="hero-text"><h1>BOXING <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p><span class="hero-badge-red">100% FREE TO PLAY</span><span class="hero-badge">🏠 CLUB & PUB LEAGUES</span><span class="hero-badge">🏆 LIVE LEADERBOARD</span></div></div>""", unsafe_allow_html=True)
+with st.expander("📖 How to Play, Points & Local Club Leagues", expanded=(not is_logged_in)):
+    st.markdown("1. **Create a Free Account** below (Nickname + Password) or **Log In**.\n2. **Tap Your Picks:** **+5 pts** Winner • **+3 pts** Method (KO/TKO or Decision) • **+5 pts** KO Round Band (**Early 1–4**, **Mid 5–8**, **Late 9–12**) • **15 pts** Exact Draw • **🔥 2X Main Events** score double!\n3. **Local Predictors:** Create a private league for your boxing club, gym, or pub with your **Logo**, **QR Card**, and **Printable A4 Poster**.")
 
 if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
     if invited_league_obj:
         host_name = invited_league_obj.get("creator_username", "the Host")
         inv_prize, inv_logo = unpack_prize_and_logo(invited_league_obj.get("prize_note", ""))
         if inv_logo:
-            try: st.image(io.BytesIO(base64.b64decode(inv_logo)), width=76)
+            try: st.image(io.BytesIO(base64.b64decode(inv_logo)), width=64)
             except Exception: pass
-        prize_sub = f"<p style='margin:6px 0 0 0; color:#f5d076;'>🏆 <strong>Group Prize:</strong> {inv_prize} <em>(Handled offline by host)</em></p>" if inv_prize else ""
+        prize_sub = f"<p style='margin:6px 0 0 0; color:#e5c158;'>🏆 <strong>Group Prize:</strong> {inv_prize} <em>(Handled offline by host)</em></p>" if inv_prize else ""
         st.markdown(f"<div class='invite-hero'><h3 style='margin:0 0 6px 0; color:#4ade80;'>🎟️ You've Been Invited to: {qp_league}</h3><p style='margin:0; color:#e2e8f0;'>Hosted by <strong>{host_name}</strong> • Create a new account or log in below to enter</p>{prize_sub}</div>", unsafe_allow_html=True)
     auth_tab_new, auth_tab_login, auth_tab_help = st.tabs(["🆕 Create New Account", "🔓 Log In to Existing Account", "🔑 Forgot Nickname / Password"])
     with auth_tab_new:
@@ -1025,17 +1050,17 @@ if selected_page == "🥊 Make Fight Picks":
                     st.info("✏️ **Editing This Pick** — Tap a new winner, method, or round band below, then tap **🔒 Lock In** at the bottom!")
                 tb1, tb2 = st.columns([3, 1.3])
                 tb1.caption(f"🏟️ {f['event_name']} • Ringwalk: **{format_fight_times(f['lock_time'])}**")
-                u_pill = "<span class='badge-pill' style='background:#451a03; color:#f5d076; border:1px solid #d4af37; margin-right:6px;'>🆕 UNPICKED</span>" if (not locked and not existing) else ""
+                u_pill = "<span class='badge-pill' style='background:#3b240b; color:#f3d98b; border:1px solid #e5c158; margin-right:6px;'>🆕 UNPICKED</span>" if (not locked and not existing) else ""
                 tb2.markdown(f"<div style='text-align:right;'>{u_pill}{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
-                st.markdown(f"<div style='margin:4px 0 6px 0; font-size:21px; font-weight:800;'><span style='background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle;'>RED</span> {f['fighter_a']} <span style='color:#d4af37; font-size:15px; margin:0 6px;'>VS</span> <span style='background:#1e3a8a; color:#93c5fd; border:1px solid #3b82f6; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle;'>BLUE</span> {f['fighter_b']}</div>", unsafe_allow_html=True)
+                st.markdown(f"<div style='margin:4px 0 6px 0; font-size:21px; font-weight:800;'><span style='background:#881337; color:#fecdd3; border:1px solid #f43f5e; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle;'>RED</span> {f['fighter_a']} <span style='color:#e5c158; font-size:15px; margin:0 6px;'>VS</span> <span style='background:#1e3a8a; color:#93c5fd; border:1px solid #3b82f6; padding:2px 7px; border-radius:4px; font-size:11px; vertical-align:middle;'>BLUE</span> {f['fighter_b']}</div>", unsafe_allow_html=True)
                 raw_w_cls = (f.get("weight_class") or "").strip()
                 clean_w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", raw_w_cls, flags=re.IGNORECASE).strip()
                 t_inf = clean_title_text(f.get("title_info"))
                 is_2x = is_double_points_fight(f)
                 if clean_w_cls or t_inf or is_2x:
-                    x2_badge = "<span class='badge-pill' style='background:#7f1d1d; color:#fde68a; border:1px solid #d4af37; margin-right:6px;'>🔥 2X MAIN EVENT</span>" if is_2x else ""
-                    w_badge = f"<span class='badge-pill' style='background:#161b29; color:#e2e8f0; border:1px solid #334155; margin-right:6px;'>⚖️ {clean_w_cls}</span>" if clean_w_cls else ""
-                    t_badge = f"<span class='badge-pill' style='background:#2b2108; color:#f5d076; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else ""
+                    x2_badge = "<span class='badge-pill' style='background:#881337; color:#fde68a; border:1px solid #e5c158; margin-right:6px;'>🔥 2X MAIN EVENT</span>" if is_2x else ""
+                    w_badge = f"<span class='badge-pill' style='background:#131929; color:#e2e8f0; border:1px solid #2d3852; margin-right:6px;'>⚖️ {clean_w_cls}</span>" if clean_w_cls else ""
+                    t_badge = f"<span class='badge-pill' style='background:#291f0d; color:#f3d98b; border:1px solid #e5c158;'>🏆 {t_inf}</span>" if t_inf else ""
                     st.markdown(f"<div style='margin-bottom:6px;'>{x2_badge}{w_badge}{t_badge}</div>", unsafe_allow_html=True)
                 if league_code != "GLOBAL" and f["id"] in global_picks_map:
                     gp = global_picks_map[f["id"]]; st.caption(f"🌍 Main Pro Pick: **{gp['pick_winner']}** ({gp.get('pick_method', '')})")
@@ -1203,6 +1228,7 @@ elif selected_page == "📋 My Current Picks":
             if st.checkbox(f"Yes, remove {active_lg} from my page", key=f"chk_lv_lg_{active_lg}") and st.button(f"🚪 Leave & Remove {active_lg}", type="primary", use_container_width=True, key=f"btn_lv_lg_{active_lg}"):
                 leave_or_delete_local_league(active_lg, check_user, all_leagues); st.session_state["my_picks_active_lg"], st.session_state["active_league"], st.session_state["active_invite"] = "GLOBAL", "GLOBAL", ""; st.rerun()
 
+
     disp_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").strip().upper() == active_lg]
     if disp_rows:
         p_sum = compute_player_summary(disp_rows, fight_lookup)
@@ -1262,6 +1288,7 @@ elif selected_page == "📋 My Current Picks":
                         b_dk, _, _ = get_tiered_date_bucket(f.get("lock_time"))
                         st.session_state["active_league"], st.session_state["jump_date_bucket"], st.session_state["edit_target_fight"], st.session_state["next_page"] = active_lg, b_dk, f["id"], "🥊 Make Fight Picks"; st.rerun()
 
+
 elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1]); lh1.subheader("Fight Night & Season Standings")
     if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"): clear_db_cache(); st.rerun()
@@ -1320,15 +1347,15 @@ elif selected_page == "🏆 Leaderboard":
             cur_u_low = st.session_state.get("active_user", "").strip().lower()
             for i in range(len(df)):
                 r_row = df.iloc[i]; is_me = bool(cur_u_low and r_row["Player"].strip().lower() == cur_u_low); rk_str = str(r_row["Rank"])
-                rk_bg = "#3b2c0c" if "#1" in rk_str else ("#1e293b" if rk_str.endswith("#2") else ("#291d14" if rk_str.endswith("#3") else "#111520"))
-                rk_fg = "#f5d076" if "#1" in rk_str else ("#cbd5e1" if rk_str.endswith("#2") else ("#fdba74" if rk_str.endswith("#3") else "#94a3b8"))
-                rk_bd = "border:1px solid #d4af37;" if "#1" in rk_str else "border:1px solid #2b3347;"
+                rk_bg = "#36290d" if "#1" in rk_str else ("#1a2234" if rk_str.endswith("#2") else ("#281a14" if rk_str.endswith("#3") else "#0e131f"))
+                rk_fg = "#f3d98b" if "#1" in rk_str else ("#cbd5e1" if rk_str.endswith("#2") else ("#fdba74" if rk_str.endswith("#3") else "#94a3b8"))
+                rk_bd = "border:1px solid #e5c158;" if "#1" in rk_str else "border:1px solid #242d42;"
                 you_tag = "<span class='badge-pill' style='background:#14532d; color:#86efac; border:1px solid #22c55e; margin-left:6px;'>⭐ YOU</span>" if is_me else ""
                 with st.container(border=True):
                     c_left, c_right = st.columns([2.6, 1.1])
                     c_left.markdown(f"<div style='display:flex; align-items:center; flex-wrap:wrap; gap:6px;'><span class='badge-pill' style='background:{rk_bg}; color:{rk_fg}; {rk_bd} margin:0; font-size:13px;'>{rk_str}</span><span style='font-size:18px; font-weight:800;'>{r_row['Player']}</span>{you_tag}</div>", unsafe_allow_html=True)
                     c_left.caption(f"🎯 **{r_row['Exact Calls']}** Exact  •  ✅ **{r_row['Winners']}** Winners  •  {r_row['Status / Badges']}")
-                    c_right.markdown(f"<div style='text-align:right; line-height:1.1;'><div style='font-size:22px; font-weight:900; color:#d4af37;'>{r_row['Total Points']}</div><div style='font-size:11px; color:#9ca3af; font-weight:700;'>PTS</div></div>", unsafe_allow_html=True)
+                    c_right.markdown(f"<div style='text-align:right; line-height:1.1;'><div style='font-size:22px; font-weight:900; color:#e5c158;'>{r_row['Total Points']}</div><div style='font-size:11px; color:#9ca3af; font-weight:700;'>PTS</div></div>", unsafe_allow_html=True)
         else: st.dataframe(df, use_container_width=True, hide_index=True)
         st.caption("⚖️ **Tie-Breaker Order:** 1. Total Points → 2. Exact Calls → 3. Correct Winners (still level = shared joint rank).")
         lb_title = "Main Pro Predictor" if f_lg == "GLOBAL" else f_lg
@@ -1338,6 +1365,7 @@ elif selected_page == "🏆 Leaderboard":
         if breakdown_rows:
             with st.expander("📊 Points Breakdown by Finished Bout", expanded=False): st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else: st.info("No scored picks yet for this predictor/timeframe.")
+
 
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
@@ -1424,6 +1452,7 @@ elif selected_page == "🔐 Promoter Admin":
                     ar = st.pills("Exact Round (1–12):", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
                     if st.button("Save Official Result & Bonus Points", type="primary", use_container_width=True): supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); clear_db_cache(); st.rerun()
 
+
         with st.expander("➕ 2. Add Missing Pro / Custom Fight", expanded=False):
             with st.form("adm_add_pro_fight_form"):
                 a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
@@ -1466,6 +1495,7 @@ elif selected_page == "🔐 Promoter Admin":
                         update_user_credentials_everywhere(sel_u, hash_pw(ap), all_leagues)
                         st.success(f"Password reset across all leagues for **{sel_u}**!"); st.rerun()
                 elif st.button(f"🗑️ Permanently Delete {sel_u}", type="primary", use_container_width=True): delete_player_completely(sel_u, all_leagues); st.rerun()
+
 
         with st.expander(f"🗑️ 5. Manage / Delete Fights ({len(all_fights)}) & Local Leagues ({len([k for k in all_leagues if k != 'GLOBAL' and all_leagues[k].get('invite_code') not in ['REQ-PENDING', 'CHAT-WALL']])})", expanded=False):
             m_tab = st.segmented_control("Manage:", ["🥊 Fights", "🏠 Local Leagues", "📋 Individual Picks", "🔄 Reset Season"], default="🥊 Fights", key="adm_m_seg") or "🥊 Fights"
