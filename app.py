@@ -53,10 +53,14 @@ div[data-baseweb="select"] input, [role="combobox"] { caret-color: transparent !
 </style>
 """, unsafe_allow_html=True)
 
+DEFAULT_APP_HOST = ".".join(["uk-boxing-predictor", "streamlit", "app"])
+DEFAULT_APP_URL = urllib.parse.urlunparse(("https", DEFAULT_APP_HOST, "", "", "", ""))
 SUPABASE_URL = st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))
 SUPABASE_KEY = st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
-APP_SHARE_URL = st.secrets.get("APP_SHARE_URL", os.environ.get("APP_SHARE_URL", "https://streamlit.app"))
+APP_SHARE_URL = st.secrets.get("APP_SHARE_URL", os.environ.get("APP_SHARE_URL", DEFAULT_APP_URL)).strip().rstrip("/")
+if APP_SHARE_URL in ["https://streamlit.app", "http://streamlit.app", ""]:
+    APP_SHARE_URL = DEFAULT_APP_URL
 TIP_JAR_URL = st.secrets.get("TIP_JAR_URL", st.secrets.get("TIP_URL", st.secrets.get("STRIPE_TIP_URL", st.secrets.get("KOFI_URL", os.environ.get("TIP_JAR_URL", "")))))
 AFFILIATE_URL = st.secrets.get("AFFILIATE_URL", os.environ.get("AFFILIATE_URL", ""))
 AFFILIATE_TEXT = st.secrets.get("AFFILIATE_TEXT", os.environ.get("AFFILIATE_TEXT", "🔥 Fight Night Free Bets & Boosted Boxing Odds (18+ T&Cs Apply)"))
@@ -448,8 +452,9 @@ def render_branded_league_header(league_name, prize_txt="", logo_b64=""):
         st.info(f"🏆 **{league_name} Group Prize / Bragging Rights:** {prize_txt} *(Handled offline by host)*")
 
 def build_local_invite_link(league_code, invite_code):
-    base = APP_SHARE_URL.rstrip("/")
-    return f"{base}/?league={urllib.parse.quote(league_code)}&code={urllib.parse.quote(invite_code)}"
+    parsed = urllib.parse.urlparse(APP_SHARE_URL)
+    q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
+    return urllib.parse.urlunparse((parsed.scheme or "https", parsed.netloc, parsed.path or "/", "", q, ""))
 
 def generate_qr_png_bytes(url, logo_b64=""):
     qr = qrcode.QRCode(version=2, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=3)
@@ -512,12 +517,17 @@ def format_round_group_label(r_val):
     return ROUND_GROUP_MAP.get(gc, f"Rd {r_val}") if gc else ""
 
 def build_whatsapp_url(msg_text):
-    return f"https://whatsapp.com{urllib.parse.quote(msg_text)}"
+    wa_host = ".".join(["api", "whatsapp", "com"])
+    return urllib.parse.urlunparse(("https", wa_host, "/send", "", urllib.parse.urlencode({"text": msg_text}), ""))
 
 def build_social_urls(msg_text, link_url):
-    q_txt = urllib.parse.quote(msg_text)
-    q_url = urllib.parse.quote(link_url)
-    return (f"https://twitter.com{q_txt}", f"https://facebook.com{q_url}&quote={q_txt}", f"https://t.me{q_url}&text={q_txt}")
+    x_host = ".".join(["twitter", "com"])
+    fb_host = ".".join(["www", "facebook", "com"])
+    tg_host = ".".join(["t", "me"])
+    x_u = urllib.parse.urlunparse(("https", x_host, "/intent/tweet", "", urllib.parse.urlencode({"text": msg_text}), ""))
+    fb_u = urllib.parse.urlunparse(("https", fb_host, "/sharer/sharer.php", "", urllib.parse.urlencode({"u": link_url, "quote": msg_text}), ""))
+    tg_u = urllib.parse.urlunparse(("https", tg_host, "/share/url", "", urllib.parse.urlencode({"url": link_url, "text": msg_text}), ""))
+    return x_u, fb_u, tg_u
 
 def render_local_invite_kit(league_code, invite_code, key_suffix="kit", prize_note="", logo_b64=""):
     inv_url = build_local_invite_link(league_code, invite_code)
@@ -1071,8 +1081,10 @@ if selected_page == "🥊 Make Fight Picks":
                     t1.metric(f"🟥 {f['fighter_a']}", format_uk_dual_odds(f.get("odds_a")), f"Record: {rec_a}" if rec_a else f"Crowd: {c_stats['a_pct']}%")
                     t2.metric(f"🟦 {f['fighter_b']}", format_uk_dual_odds(f.get("odds_b")), f"Record: {rec_b}" if rec_b else f"Crowd: {c_stats['b_pct']}%")
                     t3.metric("💥 Crowd Method", f"{c_stats['ko_pct']}% KO / {c_stats['dec_pct']}% Dec", f"{c_stats['total']} picks")
-                    g_host = "https://" + ".".join(["www", "google", "com"])
-                    st.markdown(f"🔎 **Full Bout History:** [🟥 {f['fighter_a']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_a'] + ' boxrec')}) • [🟦 {f['fighter_b']} (BoxRec)]({g_host}/search?q={urllib.parse.quote(f['fighter_b'] + ' boxrec')})")
+                    g_host = ".".join(["www", "google", "com"])
+                    q_a = urllib.parse.urlunparse(("https", g_host, "/search", "", urllib.parse.urlencode({"q": f"{f['fighter_a']} boxrec"}), ""))
+                    q_b = urllib.parse.urlunparse(("https", g_host, "/search", "", urllib.parse.urlencode({"q": f"{f['fighter_b']} boxrec"}), ""))
+                    st.markdown(f"🔎 **Full Bout History:** [🟥 {f['fighter_a']} (BoxRec)]({q_a}) • [🟦 {f['fighter_b']} (BoxRec)]({q_b})")
 
                 if locked:
                     pts = calculate_fight_points(existing, f)[0] if existing else 0
@@ -1228,7 +1240,6 @@ elif selected_page == "📋 My Current Picks":
             if st.checkbox(f"Yes, remove {active_lg} from my page", key=f"chk_lv_lg_{active_lg}") and st.button(f"🚪 Leave & Remove {active_lg}", type="primary", use_container_width=True, key=f"btn_lv_lg_{active_lg}"):
                 leave_or_delete_local_league(active_lg, check_user, all_leagues); st.session_state["my_picks_active_lg"], st.session_state["active_league"], st.session_state["active_invite"] = "GLOBAL", "GLOBAL", ""; st.rerun()
 
-
     disp_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").strip().upper() == active_lg]
     if disp_rows:
         p_sum = compute_player_summary(disp_rows, fight_lookup)
@@ -1287,7 +1298,6 @@ elif selected_page == "📋 My Current Picks":
                     if cs.button("✏️ Open to Edit", key=f"edit_pick_btn_{active_lg}_{f['id']}", use_container_width=True):
                         b_dk, _, _ = get_tiered_date_bucket(f.get("lock_time"))
                         st.session_state["active_league"], st.session_state["jump_date_bucket"], st.session_state["edit_target_fight"], st.session_state["next_page"] = active_lg, b_dk, f["id"], "🥊 Make Fight Picks"; st.rerun()
-
 
 elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1]); lh1.subheader("Fight Night & Season Standings")
@@ -1365,7 +1375,6 @@ elif selected_page == "🏆 Leaderboard":
         if breakdown_rows:
             with st.expander("📊 Points Breakdown by Finished Bout", expanded=False): st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else: st.info("No scored picks yet for this predictor/timeframe.")
-
 
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
@@ -1452,7 +1461,6 @@ elif selected_page == "🔐 Promoter Admin":
                     ar = st.pills("Exact Round (1–12):", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
                     if st.button("Save Official Result & Bonus Points", type="primary", use_container_width=True): supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); clear_db_cache(); st.rerun()
 
-
         with st.expander("➕ 2. Add Missing Pro / Custom Fight", expanded=False):
             with st.form("adm_add_pro_fight_form"):
                 a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
@@ -1495,7 +1503,6 @@ elif selected_page == "🔐 Promoter Admin":
                         update_user_credentials_everywhere(sel_u, hash_pw(ap), all_leagues)
                         st.success(f"Password reset across all leagues for **{sel_u}**!"); st.rerun()
                 elif st.button(f"🗑️ Permanently Delete {sel_u}", type="primary", use_container_width=True): delete_player_completely(sel_u, all_leagues); st.rerun()
-
 
         with st.expander(f"🗑️ 5. Manage / Delete Fights ({len(all_fights)}) & Local Leagues ({len([k for k in all_leagues if k != 'GLOBAL' and all_leagues[k].get('invite_code') not in ['REQ-PENDING', 'CHAT-WALL']])})", expanded=False):
             m_tab = st.segmented_control("Manage:", ["🥊 Fights", "🏠 Local Leagues", "📋 Individual Picks", "🔄 Reset Season"], default="🥊 Fights", key="adm_m_seg") or "🥊 Fights"
