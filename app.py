@@ -1076,7 +1076,7 @@ def render_concierge_setup_box(key_prefix="front", show_banner_above=False):
                             clear_db_cache()
                         except Exception: pass
                     send_admin_alert_email(f"🥊 Free Club/Venue Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nContact: {req_contact}\nLeague: {safe_lg}\nDefault Date/Time (UK): {dt_str}\nPrize: {req_prize}\nSponsor: {req_spon_txt}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nSchedule / Bouts:\n{req_bouts}")
-                    st.success("🎉 **Request Sent!** We've received your fight schedule & sponsor details and will build your Custom Predictor, Sponsor A4 Poster & Host Login for free and message you back shortly.")
+                    st.success("🎉 **Request Sent!** We'll build your Custom Predictor, Sponsor A4 Poster & Host Access for free shortly. *(Tip: If you entered an email, please check your **Spam/Junk** folder in 10–15 mins and mark us as **Not Spam**, or include your WhatsApp number for instant delivery!)*")
 
 @st.cache_data(ttl=30, show_spinner=False)
 def load_data():
