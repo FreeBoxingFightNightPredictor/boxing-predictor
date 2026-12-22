@@ -69,15 +69,16 @@ def parse_flexible_date(text, default_year):
             pass
     return None
 
-def fetch_espn_year_bouts():
+def fetch_espn_bouts():
     bouts = []
     seen_ids = set()
-    cur_year = datetime.now(timezone.utc).year
+    now_utc = datetime.now(timezone.utc)
     url = f"https://{ESPN_API_HOST}/apis/site/v2/sports/boxing/scoreboard"
-    for yr in [cur_year, cur_year + 1]:
+    for wk in range(4):
+        s_dt = now_utc - timedelta(days=2) + timedelta(days=wk * 7)
+        e_dt = s_dt + timedelta(days=7)
         try:
-            res = requests.get(url, params={"dates": str(yr), "limit": 300}, timeout=15)
-            print(f"ESPN API ({yr}) status: {res.status_code} | Events: {len(res.json().get('events') or []) if res.status_code == 200 else 0}")
+            res = requests.get(url, params={"dates": f"{s_dt.strftime('%Y%m%d')}-{e_dt.strftime('%Y%m%d')}", "limit": 100}, timeout=15)
             if res.status_code != 200:
                 continue
             for ev in (res.json().get("events") or []):
@@ -136,21 +137,23 @@ def fetch_espn_year_bouts():
                         "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num
                     })
         except Exception as e:
-            print(f"ESPN API ({yr}) error: {e}")
+            print(f"ESPN week {wk} error: {e}")
+    print(f"ESPN API parsed {len(bouts)} bouts.")
     return bouts
 def fetch_wiki_schedule_rows():
     schedule_rows = []
     cur_year = datetime.now(timezone.utc).year
+    url = f"https://{WIKI_HOST}/w/api.php"
     headers = {"User-Agent": "BoxingFightNightPredictor/1.0 (https://streamlit.app; freeboxingfightnightpredictor@gmail.com)"}
     event_pages = []
     for target_year in [cur_year, cur_year + 1]:
-        url = f"https://{WIKI_HOST}/api/rest_v1/page/html/{target_year}_in_boxing"
         try:
-            res = requests.get(url, headers=headers, timeout=15)
-            print(f"Wikipedia REST ({target_year}) status: {res.status_code}")
-            if res.status_code != 200:
+            res = requests.get(url, params={"action": "parse", "page": f"{target_year}_in_boxing", "prop": "text", "format": "json"}, headers=headers, timeout=15)
+            data = res.json() if res.status_code == 200 else {}
+            html = data.get("parse", {}).get("text", {}).get("*", "")
+            print(f"Wikipedia API ({target_year}) status: {res.status_code} | HTML len: {len(html)}")
+            if not html:
                 continue
-            html = res.text
             last_dt, last_venue, last_tv = None, "", ""
             for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
                 raw_cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL | re.IGNORECASE)
@@ -169,20 +172,19 @@ def fetch_wiki_schedule_rows():
                     last_venue = ven_found
                 for rc in raw_cells:
                     if "vs" in rc.lower():
-                        for slug in re.findall(r'href="\./([^"#]+)"', rc):
+                        for slug in re.findall(r'href="/wiki/([^"#]+)"', rc):
                             if ":" not in slug and slug not in [p[0] for p in event_pages]:
                                 event_pages.append((slug, last_dt, tv_found or last_tv, ven_found or last_venue))
                 weight_cls, title_info = extract_weight_and_titles(row_joined)
                 bout_cell = next((c for c in cells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
                 schedule_rows.append({"text": f" {normalize_name(row_joined)} ", "bout": bout_cell, "dt": last_dt, "broadcaster": tv_found or last_tv, "venue": ven_found or last_venue, "weight": weight_cls, "title": title_info})
         except Exception as e:
-            print(f"Wikipedia REST ({target_year}) error: {e}")
+            print(f"Wikipedia API ({target_year}) error: {e}")
     for slug, ev_dt, ev_tv, ev_ven in event_pages[:20]:
         try:
-            ev_res = requests.get(f"https://{WIKI_HOST}/api/rest_v1/page/html/{slug}", headers=headers, timeout=12)
-            if ev_res.status_code != 200:
-                continue
-            for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_res.text, flags=re.DOTALL | re.IGNORECASE):
+            ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "format": "json"}, headers=headers, timeout=12)
+            ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "") if ev_res.status_code == 200 else ""
+            for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_html, flags=re.DOTALL | re.IGNORECASE):
                 ecells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", erow, flags=re.DOTALL | re.IGNORECASE)]
                 ejoined = " | ".join(ecells)
                 if not re.search(r"\b(vs\.?|def\.?)\b", ejoined, flags=re.IGNORECASE):
@@ -212,26 +214,39 @@ def calc_implied_pct(dec_odds):
         return ""
 
 def sync_upcoming_odds(existing_map, schedule_rows):
-    res = requests.get(f"https://{ODDS_HOST}/v4/sports/boxing_boxing/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us,eu,au", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
-    print(f"Odds API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
+    sport_keys = ["boxing_boxing"]
+    try:
+        sp_res = requests.get(f"https://{ODDS_HOST}/v4/sports", params={"apiKey": ODDS_API_KEY}, timeout=15)
+        if sp_res.status_code == 200:
+            found_keys = [s["key"] for s in (sp_res.json() or []) if "boxing" in (s.get("key", "") + s.get("group", "")).lower() and s.get("active")]
+            if found_keys:
+                sport_keys = found_keys
+            print(f"Active boxing sport keys: {sport_keys}")
+    except Exception:
+        pass
+    raw_events = []
+    for sk in sport_keys:
+        res = requests.get(f"https://{ODDS_HOST}/v4/sports/{sk}/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us,eu,au", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
+        print(f"Odds API ({sk}) status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
+        if res.status_code == 200:
+            raw_events.extend(res.json() or [])
     cutoff_utc = datetime.now(timezone.utc) - timedelta(hours=2)
     existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
     card_broadcasters, parsed_events = {}, []
-    if res.status_code == 200:
-        for ev in (res.json() or []):
-            fid, fa, fb, commence = ev.get("id"), (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip(), ev.get("commence_time")
-            if not (fid and fa and fb and commence):
+    for ev in raw_events:
+        fid, fa, fb, commence = ev.get("id"), (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip(), ev.get("commence_time")
+        if not (fid and fa and fb and commence):
+            continue
+        try:
+            if datetime.fromisoformat(commence.replace("Z", "+00:00")) <= cutoff_utc:
                 continue
-            try:
-                if datetime.fromisoformat(commence.replace("Z", "+00:00")) <= cutoff_utc:
-                    continue
-            except Exception:
-                continue
-            date_key = commence[:10]
-            ev_enr, w_enr, t_enr = enrich_bout_details(ev.get("sport_title") or "Pro Fight Night", fa, fb, schedule_rows)
-            if "📺" in ev_enr:
-                card_broadcasters[date_key] = ev_enr
-            parsed_events.append((ev, fid, fa, fb, commence, date_key, ev_enr, w_enr, t_enr))
+        except Exception:
+            continue
+        date_key = commence[:10]
+        ev_enr, w_enr, t_enr = enrich_bout_details(ev.get("sport_title") or "Pro Fight Night", fa, fb, schedule_rows)
+        if "📺" in ev_enr:
+            card_broadcasters[date_key] = ev_enr
+        parsed_events.append((ev, fid, fa, fb, commence, date_key, ev_enr, w_enr, t_enr))
     upserted = 0
     for ev, fid, fa, fb, commence, date_key, ev_enr, w_enr, t_enr in parsed_events:
         prices_a = [float(o["price"]) for bm in ev.get("bookmakers", []) for m in bm.get("markets", []) if m.get("key") == "h2h" for o in m.get("outcomes", []) if o.get("name") == fa and o.get("price")]
@@ -335,7 +350,7 @@ if __name__ == "__main__":
     if supabase and ODDS_API_KEY:
         existing_map = {r["id"]: r for r in (supabase.table("fights").select("*").execute().data or [])}
         schedule_rows = fetch_wiki_schedule_rows()
-        espn_bouts = fetch_espn_year_bouts()
+        espn_bouts = fetch_espn_bouts()
         sync_upcoming_odds(existing_map, schedule_rows)
         sync_external_bouts(existing_map, espn_bouts, "ESPN")
         sync_wiki_undercards(existing_map, schedule_rows)
