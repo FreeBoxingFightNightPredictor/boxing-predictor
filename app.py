@@ -97,6 +97,11 @@ div[data-testid="stButton"] button[kind="secondary"] {
     border: 1px solid rgba(212, 175, 55, 0.55); border-left: 4px solid #d4af37;
     border-radius: 12px; padding: 9px 14px; margin: 6px 0 10px 0;
 }
+.venue-showcase {
+    background: linear-gradient(135deg, #0c1018 0%, #141927 65%, #21170b 100%);
+    border: 1px solid rgba(212, 175, 55, 0.55); border-radius: 14px;
+    padding: 13px 16px; margin: 10px 0 8px 0;
+}
 .odds-strip {
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
     background: #0b0e16; border: 1px solid #1e2436; border-radius: 10px;
@@ -227,7 +232,7 @@ def render_tip_and_footer():
         tc2.link_button("🎤 Tip the Promoter", TIP_JAR_URL, use_container_width=True)
     st.divider()
     st.caption("100% Free to Play • Entertainment purposes only. 18+ | GambleAware.org • As an Amazon Associate I earn from qualifying purchases.")
-    st.markdown("📩 **Questions, Sponsorships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@gmail.com)")
+    st.markdown("📩 **Questions, Club/Pub Partnerships or Password Help?** Email us at [freeboxingfightnightpredictor@gmail.com](mailto:freeboxingfightnightpredictor@gmail.com)")
 
 def hash_pw(raw_pw):
     return hashlib.sha256(f"box_salt_2026_{raw_pw.strip()}".encode("utf-8")).hexdigest()[:24]
@@ -955,9 +960,24 @@ def render_odds_and_crowd(fight, all_picks):
     odds_html = f"<div class='odds-strip'><span>🟥 <strong>{oa}</strong></span><span style='color:#9ca3af;'>Bookie Odds</span><span>🟦 <strong>{ob}</strong></span></div>" if has_odds else ""
     st.markdown(f"{odds_html}<div style='font-size:12px; color:#d1d5db; margin:3px 0 4px 0;'>📊 <strong>Crowd ({tot}):</strong> 🟥 <strong>{pa}%</strong> • 🟦 <strong>{pb}%</strong> • 💥 {ko_p}% KO</div><div style='display:flex; height:7px; border-radius:6px; overflow:hidden; background:#181d2b; margin-bottom:8px;'><div style='width:{pa}%; background:#9f1239;'></div><div style='width:{pd_pct}%; background:#4b5563;'></div><div style='width:{pb}%; background:#1d4ed8;'></div></div>", unsafe_allow_html=True)
 
-def render_concierge_setup_box(key_prefix="front"):
-    with st.expander("🥊 Coach, Gym or Pub? Let Us Build Your Fight Card or Full Season Schedule For Free!", expanded=False):
-        st.markdown("Drop a single fight night or your **entire multi-date club/pub schedule** below. We'll build your branded **Private Predictor**, **QR Card**, **Printable A4 Poster**, and **Sponsor Showcase** **100% free**!")
+VENUE_OFFER_HTML = """
+<div class='venue-showcase'>
+    <div style='color:#e5c158; font-weight:800; font-size:14px; margin-bottom:6px; letter-spacing:0.3px;'>🏟️ FOR BOXING CLUBS, GYMS, PUBS &amp; PROMOTERS — 100% FREE SETUP</div>
+    <div style='font-size:12.5px; color:#e5e7eb; line-height:1.55;'>
+        • <strong>🥊 Custom Show Card or Full Season Schedule:</strong> Pre-loaded with your home show bouts, white-collar card, or multi-night Saturday schedule.<br/>
+        • <strong>🤝 Local Sponsor Logo &amp; Promo Banner:</strong> Showcase your event sponsor at the top of your live fight card, leaderboard, and printed posters.<br/>
+        • <strong>🖨️ Printable A4 QR Poster (.pdf) &amp; QR Card (.png):</strong> Ready to print for ringside, bar tops, and gym walls so fans scan &amp; play in seconds.<br/>
+        • <strong>🏆 Sunday Morning Winner Podium Card (1080×1080 .png):</strong> Auto-generated Top 3 podium graphic with your club &amp; sponsor logos for Instagram &amp; Facebook.
+    </div>
+</div>
+"""
+
+def render_concierge_setup_box(key_prefix="front", show_banner_above=False):
+    if show_banner_above:
+        st.markdown(VENUE_OFFER_HTML, unsafe_allow_html=True)
+    with st.expander("📩 Request Your Free Club, Gym or Pub Predictor + Sponsor Poster Setup", expanded=False):
+        if not show_banner_above:
+            st.markdown(VENUE_OFFER_HTML, unsafe_allow_html=True)
         if TIP_JAR_URL:
             st.link_button("🎤 Optional: Tip the Promoter", TIP_JAR_URL, use_container_width=True)
         u1, u2 = st.columns(2)
@@ -967,20 +987,20 @@ def render_concierge_setup_box(key_prefix="front"):
         if req_slogo: u2.image(req_slogo, width=64, caption="Sponsor Logo ✅")
         with st.form(f"concierge_req_form_{key_prefix}"):
             c1, c2 = st.columns(2)
-            req_org = c1.text_input("Your Name / Gym / Pub", placeholder="e.g. Coach Dave • Witham ABC").strip()
-            req_contact = c2.text_input("Email or WhatsApp Number", placeholder="e.g. dave@gym.co.uk or 07700 900123").strip()
+            req_org = c1.text_input("Your Name / Club / Gym / Pub", placeholder="e.g. Coach Dave • Witham ABC").strip()
+            req_contact = c2.text_input("Email or WhatsApp Number", placeholder="e.g. secretary@club.co.uk or 07700 900123").strip()
             c3, c4 = st.columns(2)
             req_lg_name = c3.text_input("Desired Predictor Name", placeholder="e.g. WITHAMABC").strip().upper()
-            req_prize = c4.text_input("Offline Prize Note (Optional)", placeholder="e.g. £20 Bar Tab • Handled offline").strip()
+            req_prize = c4.text_input("Offline Prize Note (Optional)", placeholder="e.g. Free Pint / Club Merch • Handled offline").strip()
             req_spon_txt = st.text_input("🤝 Local Sponsor Name & 1-Line Promo Shoutout (Optional)", placeholder="e.g. Sponsored by Smith & Co Scaffolding — Ringside Banners & Posters").strip()
             d1, d2 = st.columns(2)
             req_date = d1.date_input("Default Event Date (Used if line has no date)", key=f"req_dt_{key_prefix}")
             req_time = d2.time_input("Default Lock Time (UK)", value=datetime.strptime("19:00", "%H:%M").time(), key=f"req_tm_{key_prefix}")
             req_bouts = st.text_area("Fight Card or Multi-Date Schedule (1 bout per line — optional: YYYY-MM-DD HH:MM | Fighter A vs Fighter B)", placeholder="Tommy Fury vs Darren Till\n2026-12-28 20:00 | Liam Smith vs Josh Kelly\n2027-01-16 19:30 | Jack Catterall vs Regis Prograis", height=115).strip()
             tipped_chk = st.checkbox("🎤 Optional: I've left a tip for the Promoter (not required — happy to build it free!)", key=f"tip_chk_{key_prefix}")
-            if st.form_submit_button("📩 Send Free Custom Schedule / Build Request", type="primary", use_container_width=True):
+            if st.form_submit_button("📩 Request My Free Club / Venue Setup", type="primary", use_container_width=True):
                 if len(req_org) < 2 or len(req_contact) < 5 or len(req_bouts) < 5:
-                    st.error("⚠️ Please fill in your **Name/Gym**, **Contact (Email/WhatsApp)**, and at least one **Fighter A vs Fighter B** bout.")
+                    st.error("⚠️ Please fill in your **Name/Club**, **Contact (Email/WhatsApp)**, and at least one **Fighter A vs Fighter B** bout.")
                 else:
                     clean_code = f"REQ-{uuid.uuid4().hex[:6].upper()}"
                     safe_lg = re.sub(r"[^A-Z0-9_-]", "", req_lg_name)[:16] or clean_code
@@ -993,8 +1013,8 @@ def render_concierge_setup_box(key_prefix="front"):
                             supabase.table("leagues").insert({"league_name": safe_lg, "invite_code": "REQ-PENDING", "creator_username": req_org[:30], "selected_fights": "", "prize_note": stored_note, "members": ""}).execute()
                             clear_db_cache()
                         except Exception: pass
-                    send_admin_alert_email(f"🥊 Free Schedule/Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nContact: {req_contact}\nLeague: {safe_lg}\nDefault Date/Time (UK): {dt_str}\nPrize: {req_prize}\nSponsor: {req_spon_txt}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nSchedule / Bouts:\n{req_bouts}")
-                    st.success("🎉 **Request Sent!** We've received your fight schedule & sponsor details and will build your Custom Predictor, QR Poster & Host Login for free and message you back shortly.")
+                    send_admin_alert_email(f"🥊 Free Club/Venue Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nContact: {req_contact}\nLeague: {safe_lg}\nDefault Date/Time (UK): {dt_str}\nPrize: {req_prize}\nSponsor: {req_spon_txt}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nSchedule / Bouts:\n{req_bouts}")
+                    st.success("🎉 **Request Sent!** We've received your fight schedule & sponsor details and will build your Custom Predictor, Sponsor A4 Poster & Host Login for free and message you back shortly.")
 
 @st.cache_data(ttl=60, show_spinner=False)
 def load_data():
@@ -1028,9 +1048,9 @@ is_logged_in = bool(st.session_state.get("profile_confirmed") and st.session_sta
 is_admin_view = bool(st.session_state.get("admin_mode_open"))
 
 hero_logo_b64 = get_default_brand_logo_b64()
-st.markdown(f"""<div class="hero-banner"><img src="data:image/png;base64,{hero_logo_b64}" class="hero-logo" alt="Ringside Predictor Logo"/><div class="hero-text"><h1>RINGSIDE <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p><span class="hero-badge-red">100% FREE ENTRY</span><span class="hero-badge">🏠 PRIVATE CLUB & PUB LEAGUES</span><span class="hero-badge">🏆 LIVE STANDINGS</span></div></div>""", unsafe_allow_html=True)
+st.markdown(f"""<div class="hero-banner"><img src="data:image/png;base64,{hero_logo_b64}" class="hero-logo" alt="Ringside Predictor Logo"/><div class="hero-text"><h1>RINGSIDE <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p><span class="hero-badge-red">100% FREE ENTRY</span><span class="hero-badge">🏠 PRIVATE CLUB & PUB LEAGUES</span><span class="hero-badge">🤝 SPONSOR POSTERS</span></div></div>""", unsafe_allow_html=True)
 with st.expander("📖 How to Play, Points & Private Club Leagues", expanded=False):
-    st.markdown("1. **Create a Free Account** below (Nickname + Password) or **Log In**.\n2. **Tap Your Picks:** **+5 pts** Winner • **+3 pts** Method (KO/TKO or Decision) • **+5 pts** KO Round Band (**Early 1–4**, **Mid 5–8**, **Late 9–12**) • **15 pts** Exact Draw • **🔥 2X Main Events** score double!\n3. **Private Leagues:** Host a league for your boxing club, gym, or pub with your **Logo**, **Local Sponsor Banner**, **QR Card**, and **Printable A4 Poster**.")
+    st.markdown("1. **Create a Free Account** below (Nickname + Password) or **Log In**.\n2. **Tap Your Picks:** **+5 pts** Winner • **+3 pts** Method (KO/TKO or Decision) • **+5 pts** KO Round Band (**Early 1–4**, **Mid 5–8**, **Late 9–12**) • **15 pts** Exact Draw • **🔥 2X Main Events** score double!\n3. **Private Club & Pub Leagues:** Host a free predictor with your **Club Logo**, **Local Sponsor Banner**, **Printable A4 QR Poster**, and **Sunday Morning Winner Podium Graphic**.")
 
 if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
     if invited_league_obj:
@@ -1149,7 +1169,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                         new_p = pack_pin_and_recovery(rst_new_pw, rst_new_rec) if rst_new_rec else f"{hash_pw(rst_new_pw)}|{old_rec}"
                         update_user_credentials_everywhere(canon_rst, new_p, all_leagues)
                         st.success("✅ Password updated across all your leagues! Go to the **🔓 Log In** tab to sign in.")
-    render_concierge_setup_box(key_prefix="front_door")
+    render_concierge_setup_box(key_prefix="front_door", show_banner_above=True)
     st.divider()
     g_c1, g_c2 = st.columns([3, 1])
     if g_c1.button("🏆 View Public Leaderboard Without Logging In", use_container_width=True, key="guest_lb_btn"):
@@ -1391,7 +1411,7 @@ elif selected_page == "📋 My Current Picks":
                     supabase.table("leagues").insert({"league_name": in_lg, "invite_code": nc, "creator_username": check_user, "selected_fights": "", "prize_note": packed_b, "members": f"AUTH:{check_user}:{packed_now}"}).execute()
                     clear_db_cache(); st.session_state["my_picks_active_lg"], st.session_state["just_created_league"] = in_lg, True; st.rerun()
                 else: st.error("⚠️ Invalid or already taken Local Predictor Name.")
-    render_concierge_setup_box(key_prefix="in_app")
+    render_concierge_setup_box(key_prefix="in_app", show_banner_above=False)
     if supabase:
         exp_lbl = "🛡️ Security & Recovery Word (Configured ✅)" if has_recovery_set(all_user_pins) else "⚠️ Set a Recovery Word (Recommended in case you forget your password)"
         with st.expander(exp_lbl, expanded=False):
@@ -1469,7 +1489,6 @@ elif selected_page == "📋 My Current Picks":
             st.caption("Removes this Local Predictor and your group picks from your page. Your Main Pro account and picks stay safe.")
             if st.checkbox(f"Yes, remove {active_lg} from my page", key=f"chk_lv_lg_{active_lg}") and st.button(f"🚪 Leave & Remove {active_lg}", type="primary", use_container_width=True, key=f"btn_lv_lg_{active_lg}"):
                 leave_or_delete_local_league(active_lg, check_user, all_leagues); st.session_state["my_picks_active_lg"], st.session_state["active_league"], st.session_state["active_invite"] = "GLOBAL", "GLOBAL", ""; st.rerun()
-
     disp_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").strip().upper() == active_lg]
     if disp_rows:
         p_sum = compute_player_summary(disp_rows, fight_lookup)
@@ -1529,7 +1548,6 @@ elif selected_page == "📋 My Current Picks":
                     if cs.button("✏️ Open to Edit", key=f"edit_pick_btn_{active_lg}_{f['id']}", use_container_width=True):
                         b_dk, _, _ = get_tiered_date_bucket(f.get("lock_time"))
                         st.session_state["active_league"], st.session_state["jump_date_bucket"], st.session_state["edit_target_fight"], st.session_state["next_page"] = active_lg, b_dk, f["id"], "🥊 Make Fight Picks"; st.rerun()
-
 elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1]); lh1.subheader("Fight Night & Season Standings")
     if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"): clear_db_cache(); st.rerun()
@@ -1611,7 +1629,6 @@ elif selected_page == "🏆 Leaderboard":
         if breakdown_rows:
             with st.expander("📊 Points Breakdown by Finished Bout", expanded=False): st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else: st.info("No scored picks yet for this predictor/timeframe.")
-
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
     pwd = st.text_input("Admin Password", type="password")
