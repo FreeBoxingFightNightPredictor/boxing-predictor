@@ -465,10 +465,24 @@ def generate_a4_poster_pdf_bytes(league_code, invite_code, url, prize_note="", l
     draw.text((w // 2, 1235), f"LEAGUE: {league_code}   |   CODE: {invite_code}", fill="#f5d076", anchor="mm", font_size=40)
     if prize_note:
         draw.text((w // 2, 1315), f"GROUP PRIZE: {prize_note[:52]}", fill="#ffffff", anchor="mm", font_size=32)
-    draw.text((w // 2, 1405), "WIN = +5 PTS  |  METHOD = +3 PTS  |  EXACT KO ROUND = +5 PTS", fill="#cbd5e1", anchor="mm", font_size=26)
+    draw.text((w // 2, 1405), "WIN = +5 PTS  |  METHOD = +3 PTS  |  ROUND BAND = +5 PTS", fill="#cbd5e1", anchor="mm", font_size=26)
     draw.text((w // 2, 1655), "100% Free to Play  |  Entertainment Only  |  18+ GambleAware.org", fill="#94a3b8", anchor="mm", font_size=24)
     buf = io.BytesIO(); poster.save(buf, format="PDF", resolution=150.0)
     return buf.getvalue()
+ROUND_GROUP_MAP = {2: "Early (Rds 1–4)", 6: "Mid (Rds 5–8)", 10: "Late (Rds 9–12)"}
+ROUND_GROUP_PILLS = ["⚡ Early (Rds 1–4)", "🔥 Mid (Rds 5–8)", "🏁 Late (Rds 9–12)"]
+
+def round_num_to_group_code(r_val):
+    if r_val is None: return None
+    try:
+        r = int(r_val)
+        return 2 if r <= 4 else (6 if r <= 8 else 10)
+    except Exception: return None
+
+def format_round_group_label(r_val):
+    gc = round_num_to_group_code(r_val)
+    return ROUND_GROUP_MAP.get(gc, f"Rd {r_val}") if gc else ""
+
 def build_whatsapp_url(msg_text):
     return f"https://whatsapp.com{urllib.parse.quote(msg_text)}"
 
@@ -503,7 +517,7 @@ def build_share_slip_text(username, league_code, user_picks_list, fight_lookup, 
         f = fight_lookup.get(p["fight_id"])
         if f:
             m_txt = f" ({p['pick_method']})" if p.get("pick_method") not in [None, "Draw", "Winner", "Winner Only"] else ""
-            r_txt = f" Rd {p['pick_round']}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
+            r_txt = f" • {format_round_group_label(p['pick_round'])}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
             lines.append(f"• {f['fighter_a']} vs {f['fighter_b']}: {p['pick_winner']}{m_txt}{r_txt}")
     join_url = build_local_invite_link(league_code, invite_code) if (league_code != "GLOBAL" and invite_code) else APP_SHARE_URL
     lines.append(f"\nPlay 100% Free & Beat My Picks 👉 {join_url}")
@@ -521,7 +535,7 @@ def show_confirmation_modal(username, league_code, picks_list, fight_lookup, inv
         f = fight_lookup.get(p["fight_id"], {})
         if f:
             m_str = f"({p['pick_method']})" if p["pick_method"] != "Draw" else ""
-            r_str = f"Rd {p['pick_round']}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
+            r_str = f"• {format_round_group_label(p['pick_round'])}" if p["pick_method"] == "KO/TKO" and p["pick_round"] else ""
             st.markdown(f"🥊 **{p['pick_winner']}** {m_str} {r_str}")
     st.divider()
     share_msg = build_share_slip_text(username, league_code, picks_list, fight_lookup, invite_code)
@@ -568,13 +582,6 @@ def format_fight_times(lock_time_str):
         if dt_utc.tzinfo is None: dt_utc = dt_utc.replace(tzinfo=timezone.utc)
         return f"{dt_utc.astimezone(ZoneInfo('Europe/London')).strftime('%a %d %b, %I:%M %p')} UK"
     except Exception: return str(lock_time_str)
-
-def get_scheduled_rounds(fight):
-    combined = f"{fight.get('weight_class') or ''} {fight.get('title_info') or ''} {fight.get('event_name') or ''}"
-    m = re.search(r"\b(4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\b", combined, flags=re.IGNORECASE)
-    if m:
-        return int(m.group(1))
-    return 12
 def get_tiered_date_bucket(lock_time_str):
     if not lock_time_str:
         return "Y-9999", "TBC", datetime.max.replace(tzinfo=timezone.utc)
@@ -615,7 +622,10 @@ def calculate_fight_points(pick, fight):
     if act_m == "Decision" and p_m == "Decision": return 8, True
     if act_m == "KO/TKO" and p_m == "KO/TKO":
         pts += 3
-        if p_r is not None and act_r is not None and int(p_r) == int(act_r): return pts + 5, True
+        p_grp = round_num_to_group_code(p_r)
+        a_grp = round_num_to_group_code(act_r)
+        if p_grp is not None and a_grp is not None and p_grp == a_grp:
+            return pts + 5, True
     return pts, False
 
 def compute_player_summary(rows, fight_lookup):
@@ -627,6 +637,7 @@ def compute_player_summary(rows, fight_lookup):
             if fp > 0: wins += 1; streak += 1; best = max(best, streak)
             else: streak = 0
     return {"pts": pts, "exact": exact, "wins": wins, "scored": scored, "acc": round(100 * wins / scored) if scored else 0, "streak": best}
+
 def render_crowd_sentiment(fight, all_picks):
     fp = [p for p in all_picks if p["fight_id"] == fight["id"]]
     tot = len(fp)
@@ -660,7 +671,7 @@ def render_concierge_setup_box(key_prefix="front"):
             d1, d2 = st.columns(2)
             req_date = d1.date_input("Event Date", key=f"req_dt_{key_prefix}")
             req_time = d2.time_input("Ringwalk Lock Time (UK)", value=datetime.strptime("19:00", "%H:%M").time(), key=f"req_tm_{key_prefix}")
-            req_bouts = st.text_area("Fight Card Bouts (1 bout per line: Fighter A vs Fighter B)", placeholder="Tommy Fury vs Darren Till (8 Rounds)\nLiam Smith vs Josh Kelly (12 Rounds)", height=105).strip()
+            req_bouts = st.text_area("Fight Card Bouts (1 bout per line: Fighter A vs Fighter B)", placeholder="Tommy Fury vs Darren Till\nLiam Smith vs Josh Kelly", height=105).strip()
             tipped_chk = st.checkbox("🎤 Optional: I've left a tip for the Promoter (not required — happy to build it free!)", key=f"tip_chk_{key_prefix}")
             if st.form_submit_button("📩 Send Free Custom Build Request", type="primary", use_container_width=True):
                 if len(req_org) < 2 or len(req_contact) < 5 or len(req_bouts) < 5:
@@ -679,6 +690,7 @@ def render_concierge_setup_box(key_prefix="front"):
                         except Exception: pass
                     send_admin_alert_email(f"🥊 Free Custom Predictor Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nContact: {req_contact}\nLeague: {safe_lg}\nDate/Time (UK): {dt_str}\nPrize: {req_prize}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nBouts:\n{req_bouts}")
                     st.success("🎉 **Request Sent!** We've received your fight card details and will build your Custom Predictor, QR Poster & Host Login for free and message you back shortly.")
+
 @st.cache_data(ttl=60, show_spinner=False)
 def load_data():
     if not supabase:
@@ -708,9 +720,9 @@ if invited_league_obj and not st.session_state.get("profile_confirmed"):
     st.session_state["active_league"], st.session_state["active_invite"] = qp_league, qp_code
 
 hero_logo_b64 = get_default_brand_logo_b64()
-st.markdown(f"""<div class="hero-banner"><img src="data:image/png;base64,{hero_logo_b64}" class="hero-logo" alt="Boxing Predictor Logo"/><div class="hero-text"><h1>BOXING <span>PREDICTOR</span> • FIGHT NIGHT</h1><p><strong>100% Free to Play</strong> • Win = <strong>+5 pts</strong> • Method (KO/Dec) = <strong>+3 pts</strong> • Exact KO Round = <strong>+5 pts</strong> • Exact Draw = <strong>15 pts</strong></p><span class="hero-badge-red">100% FREE ENTRY</span><span class="hero-badge">🏠 LOCAL CLUB & PUB PREDICTORS</span><span class="hero-badge">🏆 LIVE SEASON LEADERBOARD</span></div></div>""", unsafe_allow_html=True)
+st.markdown(f"""<div class="hero-banner"><img src="data:image/png;base64,{hero_logo_b64}" class="hero-logo" alt="Boxing Predictor Logo"/><div class="hero-text"><h1>BOXING <span>PREDICTOR</span> • FIGHT NIGHT</h1><p><strong>100% Free to Play</strong> • Win = <strong>+5 pts</strong> • Method (KO/Dec) = <strong>+3 pts</strong> • Round Band (Early/Mid/Late) = <strong>+5 pts</strong> • Exact Draw = <strong>15 pts</strong></p><span class="hero-badge-red">100% FREE ENTRY</span><span class="hero-badge">🏠 LOCAL CLUB & PUB PREDICTORS</span><span class="hero-badge">🏆 LIVE SEASON LEADERBOARD</span></div></div>""", unsafe_allow_html=True)
 with st.expander("📖 How to Play, Points System & Local Predictors", expanded=False):
-    st.markdown("1. **Create Your Free Account** with a unique Nickname and Password (plus a Recovery Word in case you forget it).\n2. **Pick Every Bout:** **+5 pts** Correct Winner • **+3 pts** Method (KO/TKO or Decision) • **+5 pts** Exact KO Round • **15 pts** Exact Draw.\n3. **Local Predictors:** Create a private league for your boxing club, gym, or pub—complete with your **Club/Brand Logo**, **QR Card**, and **Printable A4 Poster**!")
+    st.markdown("1. **Create Your Free Account** with a unique Nickname and Password (plus a Recovery Word in case you forget it).\n2. **Pick Every Bout:** **+5 pts** Correct Winner • **+3 pts** Method (KO/TKO or Decision) • **+5 pts** KO Round Band (**Early 1–4**, **Mid 5–8**, or **Late 9–12**) • **15 pts** Exact Draw.\n3. **Local Predictors:** Create a private league for your boxing club, gym, or pub—complete with your **Club/Brand Logo**, **QR Card**, and **Printable A4 Poster**!")
 
 is_logged_in = bool(st.session_state.get("profile_confirmed") and st.session_state.get("active_user"))
 is_admin_view = bool(st.session_state.get("admin_mode_open"))
@@ -748,6 +760,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                 reg_lg = rc1.text_input("New Local Predictor Name", placeholder="e.g. REDLIONPUB or YORKHALL").strip().upper()
                 reg_prize = rc2.text_input("🏆 Offline Prize Note (Optional)", placeholder="e.g. £20 Bar Tab • Handled offline by host").strip()
             reg_btn = st.form_submit_button("🥊 Create Account & Enter Fight Card", type="primary", use_container_width=True)
+
         if reg_btn:
             taken_name, _ = find_existing_nickname(reg_user, all_picks, all_leagues)
             packed_reg = pack_pin_and_recovery(reg_pw, reg_rec)
@@ -806,6 +819,7 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
                 matches = [n for n in sorted({r["Nickname"] for r in get_all_registered_players(all_picks, all_leagues)}) if sq.lower() in n.lower()]
                 if matches: st.success("Matching nicknames: " + ", ".join(f"**{m}**" for m in matches[:15]))
                 else: st.info("No matching nicknames found yet.")
+
         with t_reset:
             with st.form("self_reset_pw_form"):
                 r1, r2 = st.columns(2); rst_user, rst_proof = r1.text_input("Your Exact Nickname").strip(), r2.text_input("Your Personal Recovery Word", type="password").strip()
@@ -841,6 +855,7 @@ if not is_logged_in and (public_choice == "leaderboard" or is_admin_view):
         st.session_state["admin_mode_open"] = False; st.query_params.clear(); st.rerun()
 selected_page = st.radio("Navigation", nav_options, key="current_page", horizontal=True, label_visibility="collapsed")
 st.divider()
+
 if selected_page == "🥊 Make Fight Picks":
     if not is_logged_in: st.query_params.clear(); st.rerun()
     username = st.session_state["active_user"]
@@ -891,10 +906,10 @@ if selected_page == "🥊 Make Fight Picks":
             if copyable and st.button(f"📋 Copy My {len(copyable)} Main Pro Pick(s) Into {league_code}", use_container_width=True, key=f"copy_glob_{league_code}"):
                 for gp in copyable:
                     f_ref = fight_lookup[gp["fight_id"]]
-                    max_ref = get_scheduled_rounds(f_ref)
                     st.session_state[f"seg_w_{league_code}_{gp['fight_id']}"] = f"🟥 {gp['pick_winner']}" if gp["pick_winner"] == f_ref["fighter_a"] else (f"🟦 {gp['pick_winner']}" if gp["pick_winner"] == f_ref["fighter_b"] else "🤝 Draw")
                     if gp.get("pick_method") in ["KO/TKO", "Decision"]: st.session_state[f"seg_m_{league_code}_{gp['fight_id']}"] = "💥 KO/TKO (+3 pts)" if gp["pick_method"] == "KO/TKO" else "📋 Decision (+3 pts)"
-                    if gp.get("pick_round") in list(range(1, max_ref + 1)): st.session_state[f"pil_r_{league_code}_{gp['fight_id']}"] = int(gp["pick_round"])
+                    gc = round_num_to_group_code(gp.get("pick_round"))
+                    if gc: st.session_state[f"pil_rg_{league_code}_{gp['fight_id']}"] = f"{'⚡' if gc == 2 else ('🔥' if gc == 6 else '🏁')} {ROUND_GROUP_MAP[gc]}"
                 st.rerun()
         date_groups = {}
         for item in all_available_fights:
@@ -925,10 +940,9 @@ if selected_page == "🥊 Make Fight Picks":
         f_view = h2.segmented_control("Show:", ["All", "🆕 Unpicked"], default="All", key=f"fview_{league_code}", label_visibility="collapsed") or "All"
         if h3.button("🎲 Randomise", use_container_width=True, key=f"rnd_all_{league_code}"):
             for vf in open_visible:
-                r_cap = get_scheduled_rounds(vf)
                 st.session_state[f"seg_w_{league_code}_{vf['id']}"] = random.choice([f"🟥 {vf['fighter_a']}", f"🟦 {vf['fighter_b']}"])
                 st.session_state[f"seg_m_{league_code}_{vf['id']}"] = random.choice(["💥 KO/TKO (+3 pts)", "📋 Decision (+3 pts)"])
-                st.session_state[f"pil_r_{league_code}_{vf['id']}"] = random.randint(1, r_cap)
+                st.session_state[f"pil_rg_{league_code}_{vf['id']}"] = random.choice(ROUND_GROUP_PILLS)
             st.rerun()
         if h4.button("🧹 Clear", use_container_width=True, key=f"clr_all_{league_code}"):
             for vf in open_visible:
@@ -941,10 +955,9 @@ if selected_page == "🥊 Make Fight Picks":
             st.success("🎉 **All open bouts on this date are already picked!** Tap **All** above if you want to review or edit any pick.")
         for f in shown_fights:
             locked, existing = (f["status"] != "OPEN" or is_locked(f["lock_time"])), user_picks.get(f["id"], {})
-            max_r = get_scheduled_rounds(f)
             with st.container(border=True):
                 if edit_focus_id and f["id"] == edit_focus_id:
-                    st.info("✏️ **Editing This Pick** — Tap a new winner, method, or round below, then tap **🔒 Lock In** at the bottom!")
+                    st.info("✏️ **Editing This Pick** — Tap a new winner, method, or round band below, then tap **🔒 Lock In** at the bottom!")
                 tb1, tb2 = st.columns([3, 1.3])
                 tb1.caption(f"🏟️ {f['event_name']} • Ringwalk: **{format_fight_times(f['lock_time'])}**")
                 u_pill = "<span class='badge-pill' style='background:#451a03; color:#f5d076; border:1px solid #d4af37; margin-right:6px;'>🆕 UNPICKED</span>" if (not locked and not existing) else ""
@@ -953,10 +966,10 @@ if selected_page == "🥊 Make Fight Picks":
                 raw_w_cls = (f.get("weight_class") or "").strip()
                 clean_w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", raw_w_cls, flags=re.IGNORECASE).strip()
                 t_inf = (f.get("title_info") or "").strip()
-                r_badge = f"<span class='badge-pill' style='background:#161b29; color:#f5d076; border:1px solid #8c6d1f; margin-right:6px;'>⏱️ {max_r} Rounds</span>"
-                w_badge = f"<span class='badge-pill' style='background:#161b29; color:#e2e8f0; border:1px solid #334155; margin-right:6px;'>⚖️ {clean_w_cls}</span>" if clean_w_cls else ""
-                t_badge = f"<span class='badge-pill' style='background:#2b2108; color:#f5d076; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else ""
-                st.markdown(f"<div style='margin-bottom:6px;'>{r_badge}{w_badge}{t_badge}</div>", unsafe_allow_html=True)
+                if clean_w_cls or t_inf:
+                    w_badge = f"<span class='badge-pill' style='background:#161b29; color:#e2e8f0; border:1px solid #334155; margin-right:6px;'>⚖️ {clean_w_cls}</span>" if clean_w_cls else ""
+                    t_badge = f"<span class='badge-pill' style='background:#2b2108; color:#f5d076; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else ""
+                    st.markdown(f"<div style='margin-bottom:6px;'>{w_badge}{t_badge}</div>", unsafe_allow_html=True)
                 if league_code != "GLOBAL" and f["id"] in global_picks_map:
                     gp = global_picks_map[f["id"]]; st.caption(f"🌍 Main Pro Pick: **{gp['pick_winner']}** ({gp.get('pick_method', '')})")
                 c_stats = render_crowd_sentiment(f, all_picks)
@@ -972,7 +985,7 @@ if selected_page == "🥊 Make Fight Picks":
                     pts = calculate_fight_points(existing, f)[0] if existing else 0
                     if existing:
                         m_txt = f" via {existing['pick_method']}" if existing.get("pick_method") not in [None, "Winner", "Winner Only"] else ""
-                        rd_txt = f" (Rd {existing['pick_round']})" if existing.get("pick_method") == "KO/TKO" and existing.get("pick_round") else ""
+                        rd_txt = f" ({format_round_group_label(existing['pick_round'])})" if existing.get("pick_method") == "KO/TKO" and existing.get("pick_round") else ""
                         st.write(f"Your {league_code} Pick: **{existing['pick_winner']}{m_txt}{rd_txt}**")
                     else: st.write(f"No pick submitted for {league_code} before ringwalk.")
                     if f["status"] == "CANCELLED": st.info("🚫 **Fight Cancelled / Void** (0 pts)")
@@ -996,9 +1009,10 @@ if selected_page == "🥊 Make Fight Picks":
                             sel_m_pill = st.segmented_control("2️⃣ Tap Method:", m_pills, default=def_m, key=f"seg_m_{league_code}_{f['id']}") or def_m
                             pick_m = "Decision" if sel_m_pill.startswith("📋") else "KO/TKO"
                             if pick_m == "KO/TKO":
-                                valid_rounds = list(range(1, max_r + 1))
-                                def_r = int(existing["pick_round"]) if existing.get("pick_round") in valid_rounds else max(1, max_r // 2)
-                                pick_r = st.pills(f"3️⃣ Tap Exact Stoppage Round (1–{max_r}, +5 pts):", valid_rounds, default=def_r, key=f"pil_r_{league_code}_{f['id']}") or def_r
+                                ex_gc = round_num_to_group_code(existing.get("pick_round"))
+                                def_rg = f"{'⚡' if ex_gc == 2 else ('🔥' if ex_gc == 6 else '🏁')} {ROUND_GROUP_MAP[ex_gc]}" if ex_gc in ROUND_GROUP_MAP else ROUND_GROUP_PILLS[1]
+                                sel_rg = st.segmented_control("3️⃣ Tap Stoppage Round Band (+5 pts):", ROUND_GROUP_PILLS, default=def_rg, key=f"pil_rg_{league_code}_{f['id']}") or def_rg
+                                pick_r = 2 if sel_rg.startswith("⚡") else (6 if sel_rg.startswith("🔥") else 10)
                             else: pick_r = None
                         rows_to_save.append({"username": username, "pin": user_pw_packed, "league_code": league_code, "league_pin": invite_code, "fight_id": f["id"], "pick_winner": pick_w, "pick_method": pick_m, "pick_round": pick_r})
         unpicked_cnt = max(0, len(open_visible) - done_cnt)
@@ -1085,27 +1099,26 @@ elif selected_page == "📋 My Current Picks":
             pro_open = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] == "OPEN"]
             cur_sel = [x.strip() for x in (league_info.get("selected_fights") or "").split(",") if x.strip()]
             with st.form("select_pro_fights_form"):
-                new_sel = [pf["id"] for pf in pro_open if st.checkbox(f"**{pf['fighter_a']} vs {pf['fighter_b']}** ({get_scheduled_rounds(pf)} Rds • {format_fight_times(pf['lock_time'])})", value=(pf["id"] in cur_sel), key=f"chk_{pf['id']}")]
+                new_sel = [pf["id"] for pf in pro_open if st.checkbox(f"**{pf['fighter_a']} vs {pf['fighter_b']}** ({format_fight_times(pf['lock_time'])})", value=(pf["id"] in cur_sel), key=f"chk_{pf['id']}")]
                 if st.form_submit_button("✅ Save Selected Pro Fights to My Card", type="primary"):
                     supabase.table("leagues").update({"selected_fights": ",".join(new_sel)}).eq("league_name", active_lg).execute(); clear_db_cache(); st.rerun()
         else:
             with st.form("private_league_add_fight"):
                 ev_n = st.text_input("Event / Show Name", placeholder="e.g. Friday Night Club Show")
                 fc1, fc2 = st.columns(2); fa, fb = fc1.text_input("Fighter A (Red Corner)"), fc2.text_input("Fighter B (Blue Corner)")
-                fd1, fd2, fd3 = st.columns([1.2, 1.2, 1.3]); f_dt, f_tm = fd1.date_input("Fight Date"), fd2.time_input("Ringwalk Lock Time (UK)")
-                f_rds = fd3.pills("Scheduled Rounds:", [12, 10, 8, 6, 4], default=10, key="loc_add_rds") or 10
+                fd1, fd2 = st.columns(2); f_dt, f_tm = fd1.date_input("Fight Date"), fd2.time_input("Ringwalk Lock Time (UK)")
                 if st.form_submit_button("➕ Add Custom Bout to My Card", type="primary") and is_clean_text(ev_n) and is_clean_text(fa) and is_clean_text(fb):
                     lock_iso = datetime.combine(f_dt, f_tm).replace(tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
-                    supabase.table("fights").insert({"id": f"custom-{active_lg.lower()}-{uuid.uuid4().hex[:8]}", "event_name": ev_n.strip(), "fighter_a": fa.strip(), "fighter_b": fb.strip(), "weight_class": f"{f_rds} Rounds", "lock_time": lock_iso, "status": "OPEN", "league_scope": active_lg}).execute(); clear_db_cache(); st.rerun()
+                    supabase.table("fights").insert({"id": f"custom-{active_lg.lower()}-{uuid.uuid4().hex[:8]}", "event_name": ev_n.strip(), "fighter_a": fa.strip(), "fighter_b": fb.strip(), "lock_time": lock_iso, "status": "OPEN", "league_scope": active_lg}).execute(); clear_db_cache(); st.rerun()
         loc_open = [f for f in all_fights if (f.get("league_scope") or "").upper() == active_lg and f["status"] not in ["FINISHED", "CANCELLED"]]
         if loc_open:
             with st.expander("🏆 Grade Finished Custom Bout", expanded=True):
                 sl_loc = st.pills("Tap Custom Bout:", [f"{f['fighter_a']} vs {f['fighter_b']} ({f['id'][-8:]})" for f in loc_open], default=f"{loc_open[0]['fighter_a']} vs {loc_open[0]['fighter_b']} ({loc_open[0]['id'][-8:]})", key="loc_grade_pill")
                 tf_loc = next(f for f in loc_open if f["id"].endswith((sl_loc or loc_open[0]["id"]).split("(")[-1].replace(")", "")))
-                loc_max_r = get_scheduled_rounds(tf_loc)
                 lw = st.segmented_control("Outcome:", [tf_loc["fighter_a"], tf_loc["fighter_b"], "Draw", "🚫 Cancelled"], default=tf_loc["fighter_a"], key="loc_w") or tf_loc["fighter_a"]
                 lm = st.segmented_control("Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="loc_m") if not lw.startswith("🚫") else "Cancelled"
-                lr = st.pills(f"Round (1–{loc_max_r}):", list(range(1, loc_max_r + 1)), default=min(3, loc_max_r), key="loc_r") if lm == "KO/TKO" else None
+                lr_grp = st.segmented_control("Stoppage Round Band:", ROUND_GROUP_PILLS, default=ROUND_GROUP_PILLS[1], key="loc_r_grp") if lm == "KO/TKO" else None
+                lr = (2 if lr_grp.startswith("⚡") else (6 if lr_grp.startswith("🔥") else 10)) if lr_grp else None
                 if st.button("Publish Custom Result", type="primary", key="pub_local_btn"):
                     st_val = "CANCELLED" if lw.startswith("🚫") else "FINISHED"
                     supabase.table("fights").update({"status": st_val, "actual_winner": ("Cancelled" if st_val == "CANCELLED" else lw), "actual_method": lm, "actual_round": lr}).eq("id", tf_loc["id"]).execute(); clear_db_cache(); st.rerun()
@@ -1165,7 +1178,7 @@ elif selected_page == "📋 My Current Picks":
             with st.container(border=True):
                 ci, cs = st.columns([3, 1.5])
                 m_lbl = f" ({p['pick_method']})" if p.get("pick_method") not in [None, "Draw", "Winner", "Winner Only"] else ""
-                r_lbl = f" Rd {p['pick_round']}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
+                r_lbl = f" • {format_round_group_label(p['pick_round'])}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
                 ci.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}** — Pick: **{p['pick_winner']}{m_lbl}{r_lbl}**")
                 if f["status"] == "CANCELLED": cs.info("🚫 Cancelled / Void (0 pts)")
                 elif f["status"] == "FINISHED": cs.success(f"Finished (+{calculate_fight_points(p, f)[0]} pts)")
@@ -1309,7 +1322,7 @@ elif selected_page == "🔐 Promoter Admin":
                         for line in ed_bouts.splitlines():
                             clean_ln = re.sub(r"^[\s•\-\*\d\.\)]+", "", line.strip())
                             t_match = re.search(r"\(([^)]+)\)\s*$", clean_ln)
-                            b_note = t_match.group(1).strip() if t_match else "10 Rounds"
+                            b_note = t_match.group(1).strip() if t_match else ""
                             clean_ln = re.sub(r"\s*\([^)]+\)\s*$", "", clean_ln).strip()
                             m_vs = re.split(r"\bvs\.?\b", clean_ln, maxsplit=1, flags=re.IGNORECASE)
                             if len(m_vs) == 2 and m_vs[0].strip() and m_vs[1].strip():
@@ -1330,13 +1343,12 @@ elif selected_page == "🔐 Promoter Admin":
                 b_opts = [f"{'✅' if f['status']=='FINISHED' else ('🚫' if f['status']=='CANCELLED' else '⏳')} {f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in pool]
                 sel_b = st.pills("Tap Bout to Grade:", b_opts, default=b_opts[0], key="adm_grade_bpills") or b_opts[0]
                 tf = next(f for f in pool if f["id"].startswith(sel_b.split("[")[-1].replace("]", "")))
-                adm_max_r = get_scheduled_rounds(tf)
                 aw = st.segmented_control("Outcome:", [tf["fighter_a"], tf["fighter_b"], "Draw", "🚫 Cancelled / Void"], default=tf["fighter_a"], key="adm_aw") or tf["fighter_a"]
                 if aw.startswith("🚫"):
                     if st.button("Mark Bout as Cancelled / Void (0 pts)", type="primary", use_container_width=True): supabase.table("fights").update({"status": "CANCELLED", "actual_winner": "Cancelled", "actual_method": "Cancelled", "actual_round": None}).eq("id", tf["id"]).execute(); clear_db_cache(); st.rerun()
                 else:
                     am = st.segmented_control("Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="adm_am") or "KO/TKO"
-                    ar = st.pills(f"Round (1–{adm_max_r}):", list(range(1, adm_max_r + 1)), default=max(1, adm_max_r // 2), key="adm_ar") if am == "KO/TKO" else None
+                    ar = st.pills("Exact Round (1–12):", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
                     if st.button("Save Official Result & Bonus Points", type="primary", use_container_width=True): supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); clear_db_cache(); st.rerun()
 
         with st.expander("➕ 2. Add Missing Pro / Custom Fight", expanded=False):
@@ -1344,45 +1356,26 @@ elif selected_page == "🔐 Promoter Admin":
                 a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
                 ac1, ac2 = st.columns(2); a_fa, a_fb = ac1.text_input("Fighter A (Red Corner)"), ac2.text_input("Fighter B (Blue Corner)")
                 aw1, aw2 = st.columns(2); a_wt, a_ti = aw1.text_input("Weight Division (Optional)"), aw2.text_input("Title Belt(s) (Optional)")
-                ad1, ad2, ad3 = st.columns([1.2, 1.2, 1.4]); a_dt, a_tm = ad1.date_input("Fight Date"), ad2.time_input("Ringwalk Lock Time (UK)")
-                a_rds = ad3.pills("Scheduled Rounds:", [12, 10, 8, 6, 4], default=12, key="adm_add_rds") or 12
+                ad1, ad2 = st.columns(2); a_dt, a_tm = ad1.date_input("Fight Date"), ad2.time_input("Ringwalk Lock Time (UK)")
                 a_scope = st.text_input("League Scope (Leave GLOBAL for Main Card, or enter Local League Name)", value="GLOBAL").strip().upper() or "GLOBAL"
                 if st.form_submit_button("➕ Publish Bout", type="primary", use_container_width=True) and a_fa.strip() and a_fb.strip():
                     lock_iso = datetime.combine(a_dt, a_tm).replace(tzinfo=uk_tz).astimezone(timezone.utc).isoformat()
-                    wt_val = f"{a_rds} Rounds • {a_wt.strip()}" if a_wt.strip() else f"{a_rds} Rounds"
-                    supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": a_ev.strip(), "fighter_a": a_fa.strip(), "fighter_b": a_fb.strip(), "weight_class": wt_val, "title_info": a_ti.strip(), "lock_time": lock_iso, "status": "OPEN", "league_scope": a_scope}).execute(); clear_db_cache(); st.success(f"Added **{a_fa} vs {a_fb}** ({a_rds} Rds) to **{a_scope}**!"); st.rerun()
-        with st.expander("📺 3. Edit Scheduled Rounds, TV Broadcaster, Weight Division, Titles & Records", expanded=False):
+                    supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": a_ev.strip(), "fighter_a": a_fa.strip(), "fighter_b": a_fb.strip(), "weight_class": a_wt.strip(), "title_info": a_ti.strip(), "lock_time": lock_iso, "status": "OPEN", "league_scope": a_scope}).execute(); clear_db_cache(); st.success(f"Added **{a_fa} vs {a_fb}** to **{a_scope}**!"); st.rerun()
+        with st.expander("📺 3. Edit TV Broadcaster, Weight Division, Titles & Records", expanded=False):
             if adm_dkeys:
                 ed_opts = [f_by_date[k]['label'] for k in adm_dkeys]; ed_map = {f_by_date[k]['label']: k for k in adm_dkeys}
                 sel_eo = st.pills("Tap Fight Night Date / Archive:", ed_opts, default=next((o for o in ed_opts if ed_map[o] == def_adk), ed_opts[0]), key="adm_ed_dpills") or ed_opts[0]
-                ed_dk = ed_map[sel_eo]
-                card_bouts = f_by_date[ed_dk]["fights"]
-                b_labels = {f"{f['fighter_a']} vs {f['fighter_b']} ({get_scheduled_rounds(f)} Rds) [{f['id'][:6]}]": f for f in card_bouts}
-                sel_bulk = st.multiselect("⏱️ Bulk Set Rounds (Select bouts to update together):", list(b_labels.keys()), key=f"bulk_rds_ms_{ed_dk}")
-                bk_c1, bk_c2 = st.columns([1.6, 1.4])
-                bulk_rds_val = bk_c1.pills("Rounds:", [12, 10, 8, 6, 4], default=10, key=f"bulk_rds_val_{ed_dk}") or 10
-                if bk_c2.button(f"Apply {bulk_rds_val} Rounds to Selected ({len(sel_bulk)})", type="primary", use_container_width=True, disabled=(len(sel_bulk) == 0), key=f"apply_bulk_rds_{ed_dk}"):
-                    for lbl in sel_bulk:
-                        bf = b_labels[lbl]
-                        clean_w = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", bf.get("weight_class") or "", flags=re.IGNORECASE).strip()
-                        new_w = f"{bulk_rds_val} Rounds • {clean_w}" if clean_w else f"{bulk_rds_val} Rounds"
-                        supabase.table("fights").update({"weight_class": new_w}).eq("id", bf["id"]).execute()
-                    clear_db_cache(); st.success(f"Updated {len(sel_bulk)} bout(s) to {bulk_rds_val} Rounds!"); st.rerun()
-                st.divider()
-                s_tv = st.pills("Tap TV Broadcaster for Whole Card:", ["DAZN UK", "TNT Sports", "Sky Sports", "Amazon Prime Video UK", "Netflix"], default="DAZN UK", key="adm_tv_pills") or "DAZN UK"
+                ed_dk = ed_map[sel_eo]; s_tv = st.pills("Tap TV Broadcaster for Whole Card:", ["DAZN UK", "TNT Sports", "Sky Sports", "Amazon Prime Video UK", "Netflix"], default="DAZN UK", key="adm_tv_pills") or "DAZN UK"
                 if st.button(f"Apply 📺 {s_tv} to All Bouts on {f_by_date[ed_dk]['label']}", type="primary", use_container_width=True):
-                    for f in card_bouts: supabase.table("fights").update({"event_name": f"Pro Fight Night • 📺 {s_tv}"}).eq("id", f["id"]).execute()
+                    for f in f_by_date[ed_dk]["fights"]: supabase.table("fights").update({"event_name": f"Pro Fight Night • 📺 {s_tv}"}).eq("id", f["id"]).execute()
                     clear_db_cache(); st.rerun()
-                eb_opts = [f"{f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in card_bouts]
+                eb_opts = [f"{f['fighter_a']} vs {f['fighter_b']} [{f['id'][:6]}]" for f in f_by_date[ed_dk]["fights"]]
                 sel_eb = st.pills("Or Tap Single Bout to Edit Details:", eb_opts, default=eb_opts[0], key="adm_ed_bpills") or eb_opts[0]
-                rf = next(f for f in card_bouts if f["id"].startswith(sel_eb.split("[")[-1].replace("]", "")))
-                nrds = st.pills("Scheduled Rounds:", [12, 10, 8, 6, 4], default=get_scheduled_rounds(rf), key=f"adm_ed_rds_{rf['id']}") or 12
+                rf = next(f for f in f_by_date[ed_dk]["fights"] if f["id"].startswith(sel_eb.split("[")[-1].replace("]", "")))
                 clean_old_wt = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", rf.get("weight_class") or "", flags=re.IGNORECASE).strip()
                 nev, nwt, nti = st.text_input("Event / TV", value=rf.get("event_name") or ""), st.text_input("Weight Division", value=clean_old_wt), st.text_input("Title Belt(s)", value=rf.get("title_info") or "")
                 rc1, rc2 = st.columns(2); nra, nrb = rc1.text_input(f"{rf['fighter_a']} Record", value=rf.get("record_a") or ""), rc2.text_input(f"{rf['fighter_b']} Record", value=rf.get("record_b") or "")
-                if st.button("Save Bout Details", use_container_width=True):
-                    final_wt = f"{nrds} Rounds • {nwt.strip()}" if nwt.strip() else f"{nrds} Rounds"
-                    supabase.table("fights").update({"event_name": nev.strip(), "weight_class": final_wt, "title_info": nti.strip(), "record_a": nra.strip(), "record_b": nrb.strip()}).eq("id", rf["id"]).execute(); clear_db_cache(); st.rerun()
+                if st.button("Save Bout Details", use_container_width=True): supabase.table("fights").update({"event_name": nev.strip(), "weight_class": nwt.strip(), "title_info": nti.strip(), "record_a": nra.strip(), "record_b": nrb.strip()}).eq("id", rf["id"]).execute(); clear_db_cache(); st.rerun()
         with st.expander(f"👥 4. Registered Players ({len(reg_players)}) & Password Reset", expanded=False):
             if reg_players:
                 df_reg = pd.DataFrame(reg_players); st.dataframe(df_reg, use_container_width=True, hide_index=True)
