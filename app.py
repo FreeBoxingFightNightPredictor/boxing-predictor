@@ -602,7 +602,7 @@ def post_league_chat_msg(league_code, username, msg_text):
         res = supabase.table("leagues").select("prize_note").eq("league_name", chat_key).execute()
         rows = res.data or []
         existing = [x for x in (rows[0].get("prize_note") or "").split(";;") if x.strip()] if rows else []
-        updated = (existing + [new_entry])[-15:]
+        updated = (existing + [new_entry])[-25:]
         if rows:
             supabase.table("leagues").update({"prize_note": ";;".join(updated)}).eq("league_name", chat_key).execute()
         else:
@@ -615,13 +615,24 @@ def post_league_chat_msg(league_code, username, msg_text):
 def render_ringside_corner(league_code, all_leagues, current_user="", is_admin=False):
     chat_key = f"CHAT_{league_code.strip().upper()}"
     raw_chat = (all_leagues.get(chat_key, {}).get("prize_note") or "").strip()
-    entries = [x.split("|", 2) for x in raw_chat.split(";;") if len(x.split("|", 2)) == 3]
+    raw_items = [x for x in raw_chat.split(";;") if len(x.split("|", 2)) == 3]
     lg_host = (all_leagues.get(league_code, {}).get("creator_username") or "").strip().lower()
     can_mod = is_admin or (current_user and lg_host == current_user.strip().lower())
-    with st.expander(f"💬 Ringside Corner — Fight Night Chat ({len(entries)})", expanded=(len(entries) > 0)):
-        if entries:
-            for ts_s, u_s, txt_s in entries[-10:]:
-                st.markdown(f"<div style='background:#111520; border-left:3px solid #d4af37; padding:6px 10px; border-radius:6px; margin-bottom:5px; font-size:13px;'><strong style='color:#f5d076;'>{u_s}</strong> <span style='color:#64748b; font-size:11px;'>({ts_s} UK)</span><br/><span style='color:#f1f5f9;'>{txt_s}</span></div>", unsafe_allow_html=True)
+    with st.expander(f"💬 Ringside Corner — Fight Night Chat ({len(raw_items)})", expanded=(len(raw_items) > 0)):
+        if raw_items:
+            start_idx = max(0, len(raw_items) - 15)
+            for real_idx in range(start_idx, len(raw_items)):
+                ts_s, u_s, txt_s = raw_items[real_idx].split("|", 2)
+                msg_html = f"<div style='background:#111520; border-left:3px solid #d4af37; padding:6px 10px; border-radius:6px; margin-bottom:5px; font-size:13px;'><strong style='color:#f5d076;'>{u_s}</strong> <span style='color:#64748b; font-size:11px;'>({ts_s} UK)</span><br/><span style='color:#f1f5f9;'>{txt_s}</span></div>"
+                if can_mod and supabase:
+                    mc1, mc2 = st.columns([6.5, 0.7])
+                    mc1.markdown(msg_html, unsafe_allow_html=True)
+                    if mc2.button("🗑️", key=f"del_msg_{league_code}_{real_idx}", help="Delete this message"):
+                        kept_items = [m for i, m in enumerate(raw_items) if i != real_idx]
+                        supabase.table("leagues").update({"prize_note": ";;".join(kept_items)}).eq("league_name", chat_key).execute()
+                        clear_db_cache(); st.rerun()
+                else:
+                    st.markdown(msg_html, unsafe_allow_html=True)
         else:
             st.caption("🥊 Quiet at ringside so far — share your fight night thoughts below!")
         if current_user:
@@ -633,7 +644,7 @@ def render_ringside_corner(league_code, all_leagues, current_user="", is_admin=F
                         st.rerun()
                     else:
                         st.warning("⚠️ Please keep messages respectful and under 140 characters.")
-        if can_mod and entries:
+        if can_mod and raw_items:
             if st.button("🧹 Clear Ringside Corner", key=f"clr_chat_{league_code}") and supabase:
                 supabase.table("leagues").update({"prize_note": ""}).eq("league_name", chat_key).execute()
                 clear_db_cache(); st.rerun()
@@ -1191,6 +1202,7 @@ elif selected_page == "📋 My Current Picks":
             st.caption("Removes this Local Predictor and your group picks from your page. Your Main Pro account and picks stay safe.")
             if st.checkbox(f"Yes, remove {active_lg} from my page", key=f"chk_lv_lg_{active_lg}") and st.button(f"🚪 Leave & Remove {active_lg}", type="primary", use_container_width=True, key=f"btn_lv_lg_{active_lg}"):
                 leave_or_delete_local_league(active_lg, check_user, all_leagues); st.session_state["my_picks_active_lg"], st.session_state["active_league"], st.session_state["active_invite"] = "GLOBAL", "GLOBAL", ""; st.rerun()
+
     disp_rows = [p for p in my_rows if (p.get("league_code") or "GLOBAL").strip().upper() == active_lg]
     if disp_rows:
         p_sum = compute_player_summary(disp_rows, fight_lookup)
@@ -1249,6 +1261,7 @@ elif selected_page == "📋 My Current Picks":
                     if cs.button("✏️ Open to Edit", key=f"edit_pick_btn_{active_lg}_{f['id']}", use_container_width=True):
                         b_dk, _, _ = get_tiered_date_bucket(f.get("lock_time"))
                         st.session_state["active_league"], st.session_state["jump_date_bucket"], st.session_state["edit_target_fight"], st.session_state["next_page"] = active_lg, b_dk, f["id"], "🥊 Make Fight Picks"; st.rerun()
+
 elif selected_page == "🏆 Leaderboard":
     lh1, lh2 = st.columns([3, 1.1]); lh1.subheader("Fight Night & Season Standings")
     if lh2.button("🔄 Refresh Standings", use_container_width=True, key="lb_refresh_btn"): clear_db_cache(); st.rerun()
@@ -1325,6 +1338,7 @@ elif selected_page == "🏆 Leaderboard":
         if breakdown_rows:
             with st.expander("📊 Points Breakdown by Finished Bout", expanded=False): st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else: st.info("No scored picks yet for this predictor/timeframe.")
+
 elif selected_page == "🔐 Promoter Admin":
     st.subheader("Master Admin Control & Full Site Overview")
     pwd = st.text_input("Admin Password", type="password")
@@ -1409,6 +1423,7 @@ elif selected_page == "🔐 Promoter Admin":
                     am = st.segmented_control("Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="adm_am") or "KO/TKO"
                     ar = st.pills("Exact Round (1–12):", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
                     if st.button("Save Official Result & Bonus Points", type="primary", use_container_width=True): supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); clear_db_cache(); st.rerun()
+
         with st.expander("➕ 2. Add Missing Pro / Custom Fight", expanded=False):
             with st.form("adm_add_pro_fight_form"):
                 a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
@@ -1451,6 +1466,7 @@ elif selected_page == "🔐 Promoter Admin":
                         update_user_credentials_everywhere(sel_u, hash_pw(ap), all_leagues)
                         st.success(f"Password reset across all leagues for **{sel_u}**!"); st.rerun()
                 elif st.button(f"🗑️ Permanently Delete {sel_u}", type="primary", use_container_width=True): delete_player_completely(sel_u, all_leagues); st.rerun()
+
         with st.expander(f"🗑️ 5. Manage / Delete Fights ({len(all_fights)}) & Local Leagues ({len([k for k in all_leagues if k != 'GLOBAL' and all_leagues[k].get('invite_code') not in ['REQ-PENDING', 'CHAT-WALL']])})", expanded=False):
             m_tab = st.segmented_control("Manage:", ["🥊 Fights", "🏠 Local Leagues", "📋 Individual Picks", "🔄 Reset Season"], default="🥊 Fights", key="adm_m_seg") or "🥊 Fights"
             if m_tab.startswith("🥊") and adm_dkeys:
