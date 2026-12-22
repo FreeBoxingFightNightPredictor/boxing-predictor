@@ -38,6 +38,7 @@ div[data-testid="stRadio"] label:has(input:checked) {
     color: #ffffff !important; border-color: #d4af37 !important;
     box-shadow: 0 4px 16px rgba(212, 175, 55, 0.2);
 }
+div[data-testid="stRadio"] label[data-testid="stWidgetLabel"] { display: none !important; }
 div[data-testid="stButton"] button[kind="primary"], div[data-testid="stFormSubmitButton"] button[kind="primary"] {
     background: linear-gradient(135deg, #881337 0%, #7f1d1d 100%) !important;
     color: #ffffff !important; border: 1px solid #d4af37 !important;
