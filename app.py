@@ -214,6 +214,31 @@ def send_admin_alert_email(subject, body_text):
     except Exception as e:
         return False, str(e)
 
+def send_user_confirmation_email(to_email, org_name, league_name):
+    if not NOTIFY_EMAIL or not GMAIL_APP_PASSWORD or not to_email:
+        return False
+    smtp_host = ".".join(["smtp", "gmail", "com"])
+    try:
+        body = (
+            f"Hi {org_name},\n\n"
+            f"Thanks for requesting your free custom Fight Night Predictor for {league_name}.\n\n"
+            f"We're setting up your custom fight card, printable A4 QR poster, and Host Access login now. "
+            f"We will reply directly to this email thread as soon as it's ready!\n\n"
+            f"Best regards,\n"
+            f"Ringside Boxing Predictor"
+        )
+        msg = MIMEText(body, "plain", "utf-8")
+        msg["Subject"] = f"Request Received: {league_name} Fight Night Predictor"
+        msg["From"] = f"Ringside Boxing Predictor <{NOTIFY_EMAIL}>"
+        msg["To"] = to_email.strip()
+        msg["Reply-To"] = NOTIFY_EMAIL
+        with smtplib.SMTP_SSL(smtp_host, 465, timeout=8) as srv:
+            srv.login(NOTIFY_EMAIL, GMAIL_APP_PASSWORD.replace(" ", ""))
+            srv.send_message(msg)
+        return True
+    except Exception:
+        return False
+
 def render_affiliate_banner():
     if AFFILIATE_URL:
         st.markdown(f"<div style='background:linear-gradient(90deg,#0d1017,#1a1714);border:1px solid #d4af37;border-radius:10px;padding:10px 14px;margin:10px 0;text-align:center;'><a href='{AFFILIATE_URL}' target='_blank' rel='nofollow sponsored noopener' style='color:#f3d98b;font-weight:700;text-decoration:none;'>{AFFILIATE_TEXT} 👉</a><div style='font-size:11px;color:#94a3b8;margin-top:3px;'>Ad / Partner Link • 18+ Please Gamble Responsibly (GambleAware.org)</div></div>", unsafe_allow_html=True)
@@ -1072,7 +1097,8 @@ def render_concierge_setup_box(key_prefix="front", show_banner_above=False):
                             clear_db_cache()
                         except Exception: pass
                     send_admin_alert_email(f"🥊 Free Club/Venue Build Request: {req_org} ({safe_lg})", f"Organiser: {req_org}\nEmail: {req_email}\nLeague: {safe_lg}\nDefault Date/Time (UK): {dt_str}\nPrize: {req_prize}\nSponsor: {req_spon_txt}\nTip: {'Yes' if tipped_chk else 'Free'}\n\nSchedule / Bouts:\n{req_bouts}")
-                    st.success("🎉 **Request Sent!** We'll email your Custom Predictor, Sponsor A4 Poster & Host Access details shortly. *(Tip: Please check your **Spam/Junk** folder in 10–15 mins and mark `freeboxingfightnightpredictor@gmail.com` as **Not Spam** so you don't miss it!)*")
+                    send_user_confirmation_email(req_email, req_org, safe_lg)
+                    st.success("🎉 **Request Sent!** We've sent a confirmation email to your inbox and will reply on that same thread with your Custom Predictor, Sponsor A4 Poster & Host Access details shortly. *(Tip: Please check your **Spam/Junk** folder right now and mark `freeboxingfightnightpredictor@gmail.com` as **Not Spam** so our reply lands straight in your inbox!)*")
 
 @st.cache_data(ttl=30, show_spinner=False)
 def load_data():
