@@ -13,6 +13,7 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABA
 ODDS_HOST = "api." + "the-odds-api." + "com"
 WIKI_HOST = "en." + "wikipedia." + "org"
 ESPN_HOST = "site." + "api." + "espn." + "com"
+SDB_HOST = "www." + "thesportsdb." + "com"
 
 WEIGHT_DIVISIONS = [
     ("super-heavyweight", "Super-Heavyweight"), ("heavyweight", "Heavyweight"),
@@ -58,8 +59,8 @@ def fetch_espn_bouts():
     espn_bouts = []
     now_utc = datetime.now(timezone.utc)
     start_s = (now_utc - timedelta(days=2)).strftime("%Y%m%d")
-    end_s = (now_utc + timedelta(days=30)).strftime("%Y%m%d")
-    url = "https://" + ESPN_HOST + "/apis/site/v2/sports/boxing/scoreboard"
+    end_s = (now_utc + timedelta(days=45)).strftime("%Y%m%d")
+    url = f"https://{ESPN_HOST}/apis/site/v2/sports/boxing/scoreboard"
     try:
         res = requests.get(url, params={"dates": f"{start_s}-{end_s}", "limit": 100}, timeout=15)
         if res.status_code != 200:
@@ -117,59 +118,100 @@ def fetch_espn_bouts():
     except Exception as e:
         print(f"ESPN boxing sync skipped: {e}")
     return espn_bouts
+
+def fetch_sportsdb_bouts():
+    sdb_bouts = []
+    url = f"https://{SDB_HOST}/api/v1/json/3/eventsnextleague.php"
+    try:
+        res = requests.get(url, params={"id": "4445"}, timeout=15)
+        if res.status_code != 200:
+            return sdb_bouts
+        for ev in (res.json().get("events") or []):
+            title = (ev.get("strEvent") or "").strip()
+            parts = re.split(r"\bvs\.?\b", title, maxsplit=1, flags=re.IGNORECASE)
+            if len(parts) != 2:
+                continue
+            fa, fb = parts[0].strip(), parts[1].strip()
+            if len(fa) < 3 or len(fb) < 3:
+                continue
+            dt_date = (ev.get("dateEvent") or "").strip()
+            dt_time = (ev.get("strTime") or "20:00:00").strip()[:8]
+            if not dt_date:
+                continue
+            try:
+                dt_obj = datetime.fromisoformat(f"{dt_date}T{dt_time}+00:00")
+            except Exception:
+                continue
+            ven = (ev.get("strVenue") or "").strip()
+            tv = (ev.get("strTVStation") or "").strip()
+            ev_parts = [p for p in [ven or "Pro Fight Night", f"📺 {tv}" if tv else ""] if p]
+            w_cls, t_inf = extract_weight_and_titles(f"{title} {ev.get('strDescriptionEN') or ''}")
+            sdb_bouts.append({
+                "id": f"sdb-{ev.get('idEvent') or hashlib.md5(f'{dt_date}-{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}",
+                "event_name": " • ".join(ev_parts),
+                "fighter_a": fa, "fighter_b": fb,
+                "record_a": "", "record_b": "",
+                "weight_class": w_cls, "title_info": t_inf,
+                "lock_time": dt_obj.isoformat(),
+                "completed": False, "winner": "", "method": "", "round": None
+            })
+    except Exception as e:
+        print(f"TheSportsDB sync skipped: {e}")
+    return sdb_bouts
 def fetch_wiki_schedule_rows():
     schedule_rows = []
     cur_year = datetime.now(timezone.utc).year
-    url = "https://" + WIKI_HOST + "/w/api.php"
+    url = f"https://{WIKI_HOST}/w/api.php"
     headers = {"User-Agent": "FreeBoxingPredictorBot/1.0 (freeboxingfightnightpredictor@gmail.com)"}
     event_pages = []
-    try:
-        res = requests.get(url, params={"action": "parse", "page": f"{cur_year}_in_boxing", "prop": "text", "format": "json"}, headers=headers, timeout=15)
-        if res.status_code != 200:
-            return schedule_rows
-        html = res.json().get("parse", {}).get("text", {}).get("*", "")
-        last_dt, last_venue, last_tv = None, "", ""
-        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
-            raw_cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL | re.IGNORECASE)
-            cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in raw_cells]
-            if len(cells) < 3:
+    for target_year in [cur_year, cur_year + 1]:
+        try:
+            res = requests.get(url, params={"action": "parse", "page": f"{target_year}_in_boxing", "prop": "text", "format": "json"}, headers=headers, timeout=15)
+            if res.status_code != 200:
                 continue
-            row_joined = " | ".join(cells)
-            dt_found = next((parse_wiki_date(c, cur_year) for c in cells[:2] if parse_wiki_date(c, cur_year)), None)
-            if dt_found:
-                last_dt = dt_found
-            tv_found = next((lbl for kw, lbl in [("dazn", "DAZN UK"), ("tnt sports", "TNT Sports"), ("sky sports", "Sky Sports"), ("prime video", "Prime Video"), ("amazon", "Prime Video"), ("espn", "ESPN / Sky Sports"), ("netflix", "Netflix"), ("bbc", "BBC Sport"), ("channel 5", "Channel 5"), ("itv", "ITV")] if kw in row_joined.lower()), "")
-            if tv_found:
-                last_tv = tv_found
-            ven_found = next((re.sub(r"\[[^\]]+\]", "", c).strip() for c in cells if any(v in c.lower() for v in ["arena", "stadium", "hall", "centre", "center", "garden", "kingdom", "riyadh", "london", "manchester", "las vegas", "new york"]) and len(c) <= 65 and "vs" not in c.lower()), "")
-            if ven_found:
-                last_venue = ven_found
-            for rc in raw_cells:
-                if "vs" in rc.lower():
-                    for slug in re.findall(r'href="/wiki/([^"#]+)"', rc):
-                        if ":" not in slug and slug not in [p[0] for p in event_pages]:
-                            event_pages.append((slug, last_dt, tv_found or last_tv, ven_found or last_venue))
-            weight_cls, title_info = extract_weight_and_titles(row_joined)
-            bout_cell = next((c for c in cells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
-            schedule_rows.append({"text": f" {normalize_name(row_joined)} ", "bout": bout_cell, "dt": last_dt, "broadcaster": tv_found or last_tv, "venue": ven_found or last_venue, "weight": weight_cls, "title": title_info})
-        for slug, ev_dt, ev_tv, ev_ven in event_pages[:15]:
-            try:
-                ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "format": "json"}, headers=headers, timeout=12)
-                if ev_res.status_code != 200:
+            html = res.json().get("parse", {}).get("text", {}).get("*", "")
+            last_dt, last_venue, last_tv = None, "", ""
+            for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
+                raw_cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, flags=re.DOTALL | re.IGNORECASE)
+                cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in raw_cells]
+                if len(cells) < 3:
                     continue
-                ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "")
-                for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_html, flags=re.DOTALL | re.IGNORECASE):
-                    ecells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", erow, flags=re.DOTALL | re.IGNORECASE)]
-                    ejoined = " | ".join(ecells)
-                    if not re.search(r"\b(vs\.?|def\.?)\b", ejoined, flags=re.IGNORECASE):
-                        continue
-                    ew, et = extract_weight_and_titles(ejoined)
-                    ebout = next((c for c in ecells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
-                    schedule_rows.insert(0, {"text": f" {normalize_name(ejoined)} ", "bout": ebout, "dt": ev_dt, "broadcaster": ev_tv, "venue": ev_ven, "weight": ew, "title": et})
-            except Exception:
+                row_joined = " | ".join(cells)
+                dt_found = next((parse_wiki_date(c, target_year) for c in cells[:2] if parse_wiki_date(c, target_year)), None)
+                if dt_found:
+                    last_dt = dt_found
+                tv_found = next((lbl for kw, lbl in [("dazn", "DAZN UK"), ("tnt sports", "TNT Sports"), ("sky sports", "Sky Sports"), ("prime video", "Prime Video"), ("amazon", "Prime Video"), ("espn", "ESPN / Sky Sports"), ("netflix", "Netflix"), ("bbc", "BBC Sport"), ("channel 5", "Channel 5"), ("itv", "ITV")] if kw in row_joined.lower()), "")
+                if tv_found:
+                    last_tv = tv_found
+                ven_found = next((re.sub(r"\[[^\]]+\]", "", c).strip() for c in cells if any(v in c.lower() for v in ["arena", "stadium", "hall", "centre", "center", "garden", "kingdom", "riyadh", "london", "manchester", "las vegas", "new york"]) and len(c) <= 65 and "vs" not in c.lower()), "")
+                if ven_found:
+                    last_venue = ven_found
+                for rc in raw_cells:
+                    if "vs" in rc.lower():
+                        for slug in re.findall(r'href="/wiki/([^"#]+)"', rc):
+                            if ":" not in slug and slug not in [p[0] for p in event_pages]:
+                                event_pages.append((slug, last_dt, tv_found or last_tv, ven_found or last_venue))
+                weight_cls, title_info = extract_weight_and_titles(row_joined)
+                bout_cell = next((c for c in cells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
+                schedule_rows.append({"text": f" {normalize_name(row_joined)} ", "bout": bout_cell, "dt": last_dt, "broadcaster": tv_found or last_tv, "venue": ven_found or last_venue, "weight": weight_cls, "title": title_info})
+        except Exception as e:
+            print(f"Wiki schedule lookup ({target_year}) skipped: {e}")
+    for slug, ev_dt, ev_tv, ev_ven in event_pages[:20]:
+        try:
+            ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "format": "json"}, headers=headers, timeout=12)
+            if ev_res.status_code != 200:
                 continue
-    except Exception as e:
-        print(f"Wiki schedule lookup skipped: {e}")
+            ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "")
+            for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_html, flags=re.DOTALL | re.IGNORECASE):
+                ecells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", erow, flags=re.DOTALL | re.IGNORECASE)]
+                ejoined = " | ".join(ecells)
+                if not re.search(r"\b(vs\.?|def\.?)\b", ejoined, flags=re.IGNORECASE):
+                    continue
+                ew, et = extract_weight_and_titles(ejoined)
+                ebout = next((c for c in ecells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
+                schedule_rows.insert(0, {"text": f" {normalize_name(ejoined)} ", "bout": ebout, "dt": ev_dt, "broadcaster": ev_tv, "venue": ev_ven, "weight": ew, "title": et})
+        except Exception:
+            continue
     return schedule_rows
 
 def enrich_bout_details(base_event, fighter_a, fighter_b, schedule_rows):
@@ -189,7 +231,7 @@ def calc_implied_pct(dec_odds):
         return ""
 
 def sync_upcoming_odds(existing_map, schedule_rows):
-    res = requests.get("https://" + ODDS_HOST + "/v4/sports/boxing_boxing/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
+    res = requests.get(f"https://{ODDS_HOST}/v4/sports/boxing_boxing/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
     print(f"Odds API status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
     cutoff_utc = datetime.now(timezone.utc) - timedelta(hours=2)
     existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
@@ -226,10 +268,10 @@ def sync_upcoming_odds(existing_map, schedule_rows):
         existing_map[target_id] = payload
         upserted += 1
     print(f"Synced {upserted} Odds API fights.")
-def sync_espn_schedule_and_results(existing_map, espn_bouts):
+def sync_external_bouts(existing_map, bouts_list, source_label="ESPN"):
     existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
     added, graded = 0, 0
-    for eb in espn_bouts:
+    for eb in bouts_list:
         pair_k = frozenset([normalize_name(eb["fighter_a"]), normalize_name(eb["fighter_b"])])
         old_row = existing_map.get(eb["id"]) or existing_by_pair.get(pair_k)
         if old_row:
@@ -250,11 +292,11 @@ def sync_espn_schedule_and_results(existing_map, espn_bouts):
             existing_map[eb["id"]] = payload
             existing_by_pair[pair_k] = payload
             added += 1
-    print(f"ESPN Sync: added {added} bouts, graded {graded} completed bouts.")
+    print(f"{source_label} Sync: added {added} bouts, graded {graded} completed bouts.")
 
 def sync_wiki_undercards(existing_map, schedule_rows):
     now_utc = datetime.now(timezone.utc)
-    start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=21)
+    start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=45)
     existing_pairs = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]) for r in existing_map.values()}
     added = 0
     for item in schedule_rows:
@@ -303,8 +345,8 @@ if __name__ == "__main__":
     if supabase and ODDS_API_KEY:
         existing_map = {r["id"]: r for r in (supabase.table("fights").select("*").execute().data or [])}
         schedule_rows = fetch_wiki_schedule_rows()
-        espn_bouts = fetch_espn_bouts()
         sync_upcoming_odds(existing_map, schedule_rows)
-        sync_espn_schedule_and_results(existing_map, espn_bouts)
+        sync_external_bouts(existing_map, fetch_espn_bouts(), "ESPN")
+        sync_external_bouts(existing_map, fetch_sportsdb_bouts(), "TheSportsDB")
         sync_wiki_undercards(existing_map, schedule_rows)
         sync_wiki_results(existing_map, schedule_rows)
