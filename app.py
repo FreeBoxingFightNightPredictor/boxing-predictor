@@ -1790,9 +1790,11 @@ elif selected_page == "🔐 Promoter Admin":
         if "adm_built_kit" in st.session_state:
             bk = st.session_state["adm_built_kit"]
             st.success(f"🎉 **{bk['league']}** is LIVE with **{bk['count']} bout(s)**! Contact: **{bk['contact']}**")
-            st.info(f"🔑 **Host Login Created:** Nickname: **`{bk['host_user']}`**  |  Password: **`{bk['host_pw']}`**  |  League Code: **`{bk['code']}`**")
-            host_handoff = f"🥊 Your Custom Fight Night Predictor ({bk['league']}) is ready!\n\n🔑 Your Host Login (to add/grade fights, manage your schedule, Hall of Fame & up to 3 Sponsors anytime):\n• Nickname: {bk['host_user']}\n• Password: {bk['host_pw']}\n\n📲 Share this link with your group to enter (100% Free):\n{build_local_invite_link(bk['league'], bk['code'])}\n\n📺 Venue Big-Screen TV Display Link:\n{build_tv_display_link(bk['league'])}"
+            st.info(f"🔑 **Host Access Created:** Nickname: **`{bk['host_user']}`**  |  Access Code: **`{bk['host_pw']}`**  |  Group Code: **`{bk['code']}`**")
+            host_handoff = f"Hi there,\n\nYour custom Fight Night Predictor for {bk['league']} is all built and ready for your event.\n\nHost Access Details (to add or grade bouts, update sponsors, and manage your schedule anytime):\n• Host Nickname: {bk['host_user']}\n• Host Access Code: {bk['host_pw']}\n• Group Invite Code: {bk['code']}\n\nTo open it anytime, visit uk-boxing-predictor.streamlit.app (or scan the attached A4 QR poster with your phone camera).\n\nBest of luck with the show!\nRingside Boxing Predictor"
             st.code(host_handoff, language="text")
+            wa_handoff_full = f"{host_handoff}\n\nDirect Tap-to-Enter Link:\n{build_local_invite_link(bk['league'], bk['code'])}\n\nVenue Big-Screen TV Display:\n{build_tv_display_link(bk['league'])}"
+            st.link_button("📲 Send Full Handoff + Direct Links via WhatsApp", build_whatsapp_url(wa_handoff_full), use_container_width=True)
             render_local_invite_kit(bk["league"], bk["code"], key_suffix="adm_auto_built", prize_note=bk.get("prize", ""), logo_b64=bk.get("logo", ""), spon_txt=bk.get("spon", ""), slogo_b64=bk.get("slogo", ""))
             if st.button("✖ Close Poster & Login Kit", key="close_adm_kit_btn"): st.session_state.pop("adm_built_kit", None); st.rerun()
         pending_reqs = [v for v in all_leagues.values() if (v.get("invite_code") or "") == "REQ-PENDING"]
