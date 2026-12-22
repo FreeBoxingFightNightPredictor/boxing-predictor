@@ -741,12 +741,12 @@ def generate_podium_recap_png_bytes(league_title, timeframe_lbl, df_standings, t
             pass
 
     draw.text((cx, y_txt), "OFFICIAL FIGHT NIGHT PODIUM", fill="#e5c158", anchor="mm", font_size=26)
-    draw.text((cx, y_txt + 42), f"{league_title.upper()}  •  {total_players} PLAYERS", fill="#ffffff", anchor="mm", font_size=34)
+    draw.text((cx, y_txt + 42), f"{league_title.upper()}  |  {total_players} PLAYERS", fill="#ffffff", anchor="mm", font_size=34)
 
     medals = [
-        ("#36290d", "#d4af37", "#f3d98b", "1ST PLACE  •  CHAMPION"),
-        ("#161d2e", "#94a3b8", "#e2e8f0", "2ND PLACE  •  RUNNER-UP"),
-        ("#261912", "#b45309", "#fdba74", "3RD PLACE  •  BRONZE"),
+        ("#36290d", "#d4af37", "#f3d98b", "1ST PLACE  |  CHAMPION"),
+        ("#161d2e", "#94a3b8", "#e2e8f0", "2ND PLACE  |  RUNNER-UP"),
+        ("#261912", "#b45309", "#fdba74", "3RD PLACE  |  BRONZE"),
     ]
     top_n = min(3, len(df_standings))
     y_card = 305
@@ -756,7 +756,7 @@ def generate_podium_recap_png_bytes(league_title, timeframe_lbl, df_standings, t
         draw.rounded_rectangle([68, y_card, W - 68, y_card + 162], radius=18, fill=bg_c, outline=bd_c, width=4)
         draw.text((104, y_card + 36), role_lbl, fill=fg_c, anchor="lm", font_size=20)
         draw.text((104, y_card + 86), str(row["Player"])[:22], fill="#ffffff", anchor="lm", font_size=46)
-        draw.text((104, y_card + 132), f"{row['Exact Calls']} Exact Calls  •  {row['Winners']} Winners", fill="#cbd5e1", anchor="lm", font_size=21)
+        draw.text((104, y_card + 132), f"{row['Exact Calls']} Exact Calls  |  {row['Winners']} Winners", fill="#cbd5e1", anchor="lm", font_size=21)
         draw.text((W - 104, y_card + 74), f"{row['Total Points']}", fill="#e5c158", anchor="rm", font_size=56)
         draw.text((W - 104, y_card + 122), "POINTS", fill=fg_c, anchor="rm", font_size=20)
         y_card += 182
@@ -778,9 +778,9 @@ def generate_podium_recap_png_bytes(league_title, timeframe_lbl, df_standings, t
             draw.text((cx, 932), spon_txt[:60], fill="#ffffff", anchor="mm", font_size=22)
     else:
         clean_tf = re.sub(r"[^\w\s\-/()]", "", str(timeframe_lbl)).strip()
-        draw.text((cx, 915), f"{clean_tf}  •  PLAY 100% FREE NEXT FIGHT NIGHT", fill="#cbd5e1", anchor="mm", font_size=24)
+        draw.text((cx, 915), f"{clean_tf}  |  PLAY 100% FREE NEXT FIGHT NIGHT", fill="#cbd5e1", anchor="mm", font_size=24)
 
-    draw.text((cx, 1020), "RINGSIDE BOXING PREDICTOR  •  UK-BOXING-PREDICTOR.STREAMLIT.APP", fill="#94a3b8", anchor="mm", font_size=20)
+    draw.text((cx, 1020), "RINGSIDE BOXING PREDICTOR  |  UK-BOXING-PREDICTOR.STREAMLIT.APP", fill="#94a3b8", anchor="mm", font_size=20)
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
