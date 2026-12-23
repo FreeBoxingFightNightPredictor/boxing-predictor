@@ -24,7 +24,7 @@ from auth_db import (
     get_league_roster, leave_local_league, update_user_credentials_everywhere,
 )
 
-APP_SHARE_URL = "https://streamlit.app"
+APP_SHARE_URL = "https://uk-boxing-predictor.streamlit.app/"
 
 def build_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
