@@ -1,7 +1,10 @@
 import io
+import re
+import json
 import base64
 import urllib.parse
-from datetime import datetime, timezone, time
+import urllib.request
+from datetime import datetime, timezone, time, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
@@ -152,6 +155,31 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             if st.form_submit_button("📩 Request Free Custom League", use_container_width=True) and c_org and c_contact:
                 send_admin_alert_email(f"🏟️ Concierge Setup Request: {c_org}", f"Contact: {c_contact}\nNotes: {c_note}")
                 st.success("✅ Request sent! We'll set up your branded league and QR poster shortly.")
+
+def _fetch_espn_upcoming_bouts():
+    found = []
+    try:
+        host = "site.api.espn." + "com"
+        u = f"https://{host}/apis/site/v2/sports/boxing/scoreboard"
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for ev in data.get("events", []):
+            ev_name = (ev.get("shortName") or ev.get("name") or "Pro Fight Night").strip()
+            for comp in ev.get("competitions", []):
+                st_nm = ((comp.get("status") or {}).get("type") or {}).get("name", "")
+                if "FINAL" in st_nm.upper():
+                    continue
+                comps = comp.get("competitors") or []
+                if len(comps) == 2:
+                    fa = (comps[0].get("athlete", {}).get("displayName") or "").strip()
+                    fb = (comps[1].get("athlete", {}).get("displayName") or "").strip()
+                    dt_s = comp.get("date") or ev.get("date") or ""
+                    wc = ((comp.get("notes") or [{}])[0].get("headline") or "").strip()
+                    if fa and fb and dt_s:
+                        found.append({"fighter_a": fa, "fighter_b": fb, "event_name": ev_name, "lock_time": dt_s, "weight_class": wc})
+    except Exception:
+        pass
+    return found
 def render_host_league_manager(league_code, active_user, all_fights, all_leagues, all_picks):
     lg = all_leagues.get(league_code, {})
     inv_code = lg.get("invite_code", "")
@@ -216,7 +244,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
         unsafe_allow_html=True,
     )
 
-    adm_sec = st.segmented_control("Admin Section:", ["🏁 Grade", "➕ Add / Edit", "🏟️ Leagues", "👥 Users / Data"], default="🏁 Grade", key="adm_sec_nav", label_visibility="collapsed") or "🏁 Grade"
+    adm_sec = st.segmented_control("Admin Section:", ["🏁 Grade", "➕ Add / Bulk", "✏️ Edit / Delay", "🏟️ / 👥"], default="🏁 Grade", key="adm_sec_nav", label_visibility="collapsed") or "🏁 Grade"
 
     if adm_sec == "🏁 Grade":
         open_f = sorted([f for f in all_fights if f["status"] == "OPEN"], key=lambda x: str(x.get("lock_time") or ""))
@@ -246,9 +274,53 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     supabase.table("fights").update({"status": "OPEN", "actual_winner": None, "actual_method": None, "actual_round": None}).eq("id", rf["id"]).execute()
                     clear_db_cache()
                     st.rerun()
-    elif adm_sec == "➕ Add / Edit":
+    elif adm_sec == "➕ Add / Bulk":
         uk_now = datetime.now(ZoneInfo("Europe/London"))
-        with st.expander("➕ Add New Pro Fight (Mobile Date & Time Picker)", expanded=True):
+        with st.expander("🌐 1-Click Auto-Fetch Upcoming Pro Bouts", expanded=False):
+            if st.button("🔍 Scan Live Pro Schedule Now", use_container_width=True):
+                st.session_state["espn_scan_res"] = _fetch_espn_upcoming_bouts()
+            scanned = st.session_state.get("espn_scan_res")
+            if scanned is not None:
+                existing_pairs = {f"{x['fighter_a'].lower()}|{x['fighter_b'].lower()}" for x in all_fights}
+                new_items = [b for b in scanned if f"{b['fighter_a'].lower()}|{b['fighter_b'].lower()}" not in existing_pairs]
+                if not new_items:
+                    st.info("No new unadded pro bouts found right now.")
+                else:
+                    picked_idx = st.multiselect("Select Bouts to Import:", list(range(len(new_items))), default=list(range(len(new_items))), format_func=lambda i: f"{new_items[i]['fighter_a']} vs {new_items[i]['fighter_b']} ({new_items[i]['event_name']})")
+                    if st.button(f"📥 Import {len(picked_idx)} Selected Bout(s)", type="primary", use_container_width=True) and picked_idx and supabase:
+                        base_ts = int(datetime.now().timestamp())
+                        rows_ins = [{"id": f"pro_{base_ts}_{i}", "event_name": new_items[i]["event_name"], "fighter_a": new_items[i]["fighter_a"], "fighter_b": new_items[i]["fighter_b"], "weight_class": new_items[i]["weight_class"], "lock_time": new_items[i]["lock_time"], "status": "OPEN", "league_scope": "GLOBAL"} for i in picked_idx]
+                        supabase.table("fights").insert(rows_ins).execute()
+                        st.session_state.pop("espn_scan_res", None)
+                        clear_db_cache()
+                        st.rerun()
+
+        with st.expander("📦 Bulk-Paste Full Fight Card (One Bout Per Line)", expanded=False):
+            with st.form("adm_bulk_paste"):
+                b_ev = st.text_input("Show / Event Name", placeholder="e.g. Riyadh Season • Wembley").strip()
+                bd1, bt1 = st.columns(2)
+                b_date = bd1.date_input("Card Date", value=uk_now.date())
+                b_time = bt1.time_input("Card Lock Time (UK)", value=time(20, 0))
+                raw_lines = st.text_area("Paste Bouts (add [2X] on Main Event line):", height=130, placeholder="Tyson Fury vs Oleksandr Usyk [2X]\nFabio Wardley vs Frazer Clarke\nHamzah Sheeraz vs Austin Williams")
+                if st.form_submit_button("🚀 Import Entire Fight Card", type="primary", use_container_width=True) and raw_lines.strip() and supabase:
+                    iso_utc = datetime.combine(b_date, b_time, tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
+                    base_ts = int(datetime.now().timestamp())
+                    bulk_rows = []
+                    for idx, ln in enumerate(raw_lines.splitlines()):
+                        clean_ln = ln.strip()
+                        if not clean_ln:
+                            continue
+                        is_2x = "[2X]" in clean_ln.upper()
+                        clean_ln = re.sub(r"\[2X\]", "", clean_ln, flags=re.IGNORECASE).strip()
+                        parts = re.split(r"\s+(?:vs\.?|v\.?)\s+", clean_ln, maxsplit=1, flags=re.IGNORECASE)
+                        if len(parts) == 2 and parts[0].strip() and parts[1].strip():
+                            bulk_rows.append({"id": f"pro_{base_ts}_{idx}", "event_name": b_ev or "Pro Fight Night", "fighter_a": parts[0].strip(), "fighter_b": parts[1].strip(), "weight_class": "[2X]" if is_2x else "", "lock_time": iso_utc, "status": "OPEN", "league_scope": "GLOBAL"})
+                    if bulk_rows:
+                        supabase.table("fights").insert(bulk_rows).execute()
+                        clear_db_cache()
+                        st.rerun()
+
+        with st.expander("➕ Add Single Pro Fight", expanded=True):
             with st.form("adm_add_fight"):
                 c1, c2 = st.columns(2)
                 fa = c1.text_input("Red Corner Fighter").strip()
@@ -262,20 +334,40 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 if st.form_submit_button("➕ Add Fight to Card", type="primary", use_container_width=True) and fa and fb and supabase:
                     iso_utc = datetime.combine(f_date, f_time, tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
                     wc_final = f"[2X] {wc}".strip() if is_main else wc
-                    fid = f"pro_{int(datetime.now().timestamp())}"
-                    supabase.table("fights").insert({"id": fid, "event_name": ev, "fighter_a": fa, "fighter_b": fb, "weight_class": wc_final, "lock_time": iso_utc, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
+                    supabase.table("fights").insert({"id": f"pro_{int(datetime.now().timestamp())}", "event_name": ev, "fighter_a": fa, "fighter_b": fb, "weight_class": wc_final, "lock_time": iso_utc, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
+                    clear_db_cache()
+                    st.rerun()
+    elif adm_sec == "✏️ Edit / Delay":
+        open_evs = sorted({f.get("event_name") or "Pro Fight Night" for f in all_fights if f["status"] == "OPEN"})
+        if open_evs:
+            with st.expander("⏰ Fight Night Ringwalk Delay Shifter (Bulk Shift Event)", expanded=True):
+                sel_ev = st.selectbox("Select Event Running Late:", open_evs, key="adm_delay_ev")
+                d_mins = st.segmented_control("Shift All Open Bouts By:", [-15, 15, 30, 60], default=30, format_func=lambda m: f"{m:+d} min") or 30
+                dc1, dc2 = st.columns(2)
+                if dc1.button(f"⏱️ Apply {d_mins:+d}m Shift", type="primary", use_container_width=True) and supabase:
+                    for f in all_fights:
+                        if f["status"] == "OPEN" and (f.get("event_name") or "Pro Fight Night") == sel_ev:
+                            dt_cur = datetime.fromisoformat(str(f["lock_time"]).replace(" ", "T").replace("Z", "+00:00"))
+                            supabase.table("fights").update({"lock_time": (dt_cur + timedelta(minutes=int(d_mins))).isoformat()}).eq("id", f["id"]).execute()
+                    clear_db_cache()
+                    st.rerun()
+                if dc2.button("🗑️ Delete Event", use_container_width=True) and supabase:
+                    for f in all_fights:
+                        if (f.get("event_name") or "Pro Fight Night") == sel_ev:
+                            supabase.table("picks").delete().eq("fight_id", f["id"]).execute()
+                            supabase.table("fights").delete().eq("id", f["id"]).execute()
                     clear_db_cache()
                     st.rerun()
 
         if all_fights:
-            with st.expander("✏️ Edit or Delete Any Existing Fight", expanded=False):
+            with st.expander("✏️ Edit or Delete Single Fight", expanded=False):
                 ef = st.selectbox("Select Fight:", sorted(all_fights, key=lambda x: str(x.get("lock_time") or ""), reverse=True)[:50], format_func=lambda x: f"{x['fighter_a']} vs {x['fighter_b']} ({x['status']})", key="adm_ed_f")
                 with st.form("adm_edit_f_form"):
                     ec1, ec2 = st.columns(2)
                     efa = ec1.text_input("Red Corner", value=ef["fighter_a"]).strip()
                     efb = ec2.text_input("Blue Corner", value=ef["fighter_b"]).strip()
                     eev = st.text_input("Event Name", value=ef.get("event_name") or "").strip()
-                    ewc = st.text_input("Weight / Title (include [2X] for double pts)", value=ef.get("weight_class") or "").strip()
+                    ewc = st.text_input("Weight / Title ([2X] = Double Pts)", value=ef.get("weight_class") or "").strip()
                     elt = st.text_input("Lock Time (ISO UTC)", value=str(ef.get("lock_time") or "")).strip()
                     b_sv, b_dl = st.columns(2)
                     if b_sv.form_submit_button("💾 Save Changes", use_container_width=True) and supabase:
@@ -288,38 +380,35 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                         clear_db_cache()
                         st.rerun()
 
-    elif adm_sec == "🏟️ Leagues":
-        priv_lgs = [k for k in sorted(all_leagues.keys()) if k != "GLOBAL"]
-        if not priv_lgs:
-            st.info("No private club/pub leagues created yet.")
-        else:
-            sel_l = st.selectbox("Manage Private League:", priv_lgs, key="adm_lg_sel")
-            l_obj = all_leagues[sel_l]
-            roster = get_league_roster(sel_l, all_leagues, all_picks)
-            st.caption(f"Host: **{l_obj.get('creator_username')}** • Code: `{l_obj.get('invite_code')}` • Members: **{len(roster)}**")
-            if st.button(f"🗑️ Delete {sel_l} League", use_container_width=True) and supabase:
-                supabase.table("picks").delete().eq("league_code", sel_l).execute()
-                supabase.table("leagues").delete().eq("league_name", sel_l).execute()
-                clear_db_cache()
-                st.rerun()
-
     else:
         if st.button("🔄 Force Refresh Database Cache", use_container_width=True):
             clear_db_cache()
             st.rerun()
+        priv_lgs = [k for k in sorted(all_leagues.keys()) if k != "GLOBAL"]
+        if priv_lgs:
+            with st.expander(f"🏟️ Private Club / Pub Leagues ({len(priv_lgs)})", expanded=False):
+                sel_l = st.selectbox("Manage League:", priv_lgs, key="adm_lg_sel")
+                l_obj = all_leagues[sel_l]
+                roster = get_league_roster(sel_l, all_leagues, all_picks)
+                st.caption(f"Host: **{l_obj.get('creator_username')}** • Code: `{l_obj.get('invite_code')}` • Members: **{len(roster)}**")
+                if st.button(f"🗑️ Delete {sel_l} League", use_container_width=True) and supabase:
+                    supabase.table("picks").delete().eq("league_code", sel_l).execute()
+                    supabase.table("leagues").delete().eq("league_name", sel_l).execute()
+                    clear_db_cache()
+                    st.rerun()
         all_users = sorted({p["username"] for p in all_picks})
         if all_users:
-            with st.expander("🔑 Reset a Player's PIN or Delete Player", expanded=False):
+            with st.expander(f"👥 Players & PIN Reset ({len(all_users)})", expanded=False):
                 pu = st.selectbox("Select Player:", all_users, key="adm_u_sel")
                 new_pin = st.text_input("New PIN (4+ chars)", type="password", key="adm_u_npin").strip()
                 uc1, uc2 = st.columns(2)
-                if uc1.button("💾 Reset Player PIN", use_container_width=True) and len(new_pin) >= 4:
+                if uc1.button("💾 Reset PIN", use_container_width=True) and len(new_pin) >= 4:
                     update_user_credentials_everywhere(pu, pack_pin_and_recovery(new_pin), all_leagues)
                     st.success(f"✅ PIN updated for {pu}!")
-                if uc2.button("🗑️ Delete All Picks for User", use_container_width=True) and supabase:
+                if uc2.button("🗑️ Delete User Picks", use_container_width=True) and supabase:
                     supabase.table("picks").delete().eq("username", pu).execute()
                     clear_db_cache()
                     st.rerun()
         c_csv1, c_csv2 = st.columns(2)
-        c_csv1.download_button("📥 Export Fights (.csv)", pd.DataFrame(all_fights).to_csv(index=False), "final-bell-fights.csv", "text/csv", use_container_width=True)
-        c_csv2.download_button("📥 Export Picks (.csv)", pd.DataFrame(all_picks).to_csv(index=False), "final-bell-picks.csv", "text/csv", use_container_width=True)
+        c_csv1.download_button("📥 Fights (.csv)", pd.DataFrame(all_fights).to_csv(index=False), "final-bell-fights.csv", "text/csv", use_container_width=True)
+        c_csv2.download_button("📥 Picks (.csv)", pd.DataFrame(all_picks).to_csv(index=False), "final-bell-picks.csv", "text/csv", use_container_width=True)
