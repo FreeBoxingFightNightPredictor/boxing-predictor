@@ -16,7 +16,7 @@ from scoring import (
     is_double_points_fight, clean_title_text, is_locked,
     format_fight_times, get_tiered_date_bucket, get_countdown_badge,
     calculate_fight_points, compute_player_summary, render_crowd_bar,
-    fetch_live_boxing_odds, get_bout_odds_badge,
+    fetch_live_boxing_odds, get_split_fighter_odds,
 )
 from media import (
     get_default_brand_logo_b64, encode_logo_to_b64, pack_league_branding,
@@ -331,14 +331,14 @@ if current_tab == "🥊 Card":
                 u_tag = "<span class='badge-pill' style='background:#3b240b; color:#f3d98b; border:1px solid #d4af37; margin-right:4px;'>🆕 UNPICKED</span>" if (not locked and not ex_pick) else ""
                 b2.markdown(f"<div style='text-align:right;'>{u_tag}{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
 
-                st.markdown(f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div></div><div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div></div></div>", unsafe_allow_html=True)
+                red_odds_sub, blue_odds_sub = get_split_fighter_odds(f["fighter_a"], f["fighter_b"], live_odds) if not locked else ("", "")
+                st.markdown(f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div>{red_odds_sub}</div><div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div>{blue_odds_sub}</div></div>", unsafe_allow_html=True)
 
                 w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", f.get("weight_class") or "", flags=re.IGNORECASE).strip()
                 t_inf = clean_title_text(f.get("title_info"))
                 is_2x = is_double_points_fight(f)
-                odds_b = get_bout_odds_badge(f["fighter_a"], f["fighter_b"], live_odds) if not locked else ""
-                if w_cls or t_inf or is_2x or odds_b:
-                    badges = ("<span class='badge-pill' style='background:#7f1d1d; color:#fde68a; border:1px solid #d4af37; margin-right:5px;'>🔥 2X MAIN EVENT</span>" if is_2x else "") + odds_b + (f"<span class='badge-pill' style='background:#121621; color:#e2e8f0; border:1px solid #262d40; margin-right:5px;'>⚖️ {w_cls}</span>" if w_cls else "") + (f"<span class='badge-pill' style='background:#291f0d; color:#f3d98b; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else "")
+                if w_cls or t_inf or is_2x:
+                    badges = ("<span class='badge-pill' style='background:#7f1d1d; color:#fde68a; border:1px solid #d4af37; margin-right:5px;'>🔥 2X MAIN EVENT</span>" if is_2x else "") + (f"<span class='badge-pill' style='background:#121621; color:#e2e8f0; border:1px solid #262d40; margin-right:5px;'>⚖️ {w_cls}</span>" if w_cls else "") + (f"<span class='badge-pill' style='background:#291f0d; color:#f3d98b; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else "")
                     st.markdown(f"<div style='margin-bottom:4px;'>{badges}</div>", unsafe_allow_html=True)
 
                 render_crowd_bar(f, all_picks)
@@ -514,6 +514,7 @@ elif current_tab == "🏆 Table":
 
     cur_yr = datetime.now(ZoneInfo("Europe/London")).year
     tf_opts = [f"🏆 {cur_yr} Season", "📅 Last 7 Days", "🌐 All-Time"]
+    
     t_frame = st.segmented_control("Timeframe:", tf_opts, default=tf_opts[0], key="lb_tf") or tf_opts[0]
 
     lb_prize, lb_logo, lb_spon, lb_slogo, lb_ex, lb_hof = unpack_league_branding(all_leagues.get(active_league, {}).get("prize_note", ""))
@@ -568,7 +569,6 @@ elif current_tab == "🏆 Table":
                 st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else:
         st.info("No points scored yet — standings update automatically as fights finish!")
-
 elif current_tab == "🏟️ Host":
     st.subheader("🏟️ Private Club, Pub & Mates Leagues")
     if is_logged_in and active_league != "GLOBAL" and all_leagues.get(active_league, {}).get("creator_username", "").lower() == active_user.lower():
