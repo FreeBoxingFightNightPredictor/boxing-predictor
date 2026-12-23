@@ -19,29 +19,34 @@ def load_pill_font(size=24, bold=True):
     return ImageFont.load_default()
 
 def get_default_brand_logo_b64():
-    sz = 360
+    sz = 720
     img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    d.rounded_rectangle([10, 10, sz - 10, sz - 10], radius=72, fill=(13, 17, 26), outline=(212, 175, 55), width=10)
-    d.rounded_rectangle([26, 26, sz - 26, sz - 26], radius=58, fill=(24, 14, 18), outline=(146, 114, 34), width=4)
+    d.rounded_rectangle([20, 20, sz - 20, sz - 20], radius=144, fill=(11, 15, 24), outline=(212, 175, 55), width=20)
+    d.rounded_rectangle([52, 52, sz - 52, sz - 52], radius=116, fill=(18, 22, 34), outline=(138, 108, 32), width=8)
 
-    d.rounded_rectangle([156, 44, 204, 74], radius=10, fill=(212, 175, 55))
-    d.line([(204, 58), (268, 86)], fill=(203, 213, 225), width=9)
-    d.ellipse([254, 72, 286, 104], fill=(220, 38, 38), outline=(254, 240, 138), width=4)
+    crown = [(250, 148), (272, 86), (324, 124), (360, 72), (396, 124), (448, 86), (470, 148)]
+    d.polygon(crown, fill=(229, 193, 88), outline=(254, 240, 138))
+    d.rounded_rectangle([246, 146, 474, 168], radius=8, fill=(212, 175, 55))
 
-    d.pieslice([82, 68, 278, 250], start=180, end=360, fill=(212, 175, 55), outline=(254, 240, 138), width=5)
-    d.polygon([(82, 159), (278, 159), (298, 222), (62, 222)], fill=(198, 158, 42))
-    d.rounded_rectangle([54, 212, 306, 238], radius=13, fill=(243, 217, 139), outline=(161, 124, 28), width=4)
-    d.arc([104, 86, 240, 210], start=195, end=255, fill=(255, 251, 235), width=8)
-    d.ellipse([162, 232, 198, 264], fill=(161, 124, 28), outline=(243, 217, 139), width=3)
+    d.ellipse([136, 184, 584, 516], fill=(127, 29, 29), outline=(212, 175, 55), width=16)
+    d.ellipse([162, 208, 558, 492], fill=(22, 14, 18), outline=(243, 217, 139), width=6)
 
-    d.rounded_rectangle([42, 266, sz - 42, 324], radius=16, fill=(153, 27, 27), outline=(212, 175, 55), width=4)
-    f_lbl = load_pill_font(34, True)
-    d.text((sz // 2, 295), "FINAL BELL", fill=(254, 240, 138), font=f_lbl, anchor="mm")
+    f_mono = load_pill_font(184, True)
+    d.text((360, 354), "FB", fill=(243, 217, 139), font=f_mono, anchor="mm")
 
+    f_star = load_pill_font(48, True)
+    d.text((98, 350), "★", fill=(212, 175, 55), font=f_star, anchor="mm")
+    d.text((622, 350), "★", fill=(212, 175, 55), font=f_star, anchor="mm")
+
+    d.rounded_rectangle([96, 536, sz - 96, 636], radius=28, fill=(153, 27, 27), outline=(212, 175, 55), width=8)
+    f_lbl = load_pill_font(56, True)
+    d.text((360, 586), "FINAL BELL", fill=(254, 240, 138), font=f_lbl, anchor="mm")
+
+    out = img.resize((260, 260), Image.LANCZOS)
     buf = io.BytesIO()
-    img.save(buf, format="PNG")
+    out.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
 def encode_logo_to_b64(uploaded_file, max_px=260):
     if not uploaded_file:
