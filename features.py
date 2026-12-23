@@ -13,7 +13,8 @@ from PIL import Image, ImageDraw
 
 from scoring import (
     ROUND_GROUP_MAP, round_num_to_group_code, format_round_group_label,
-    is_double_points_fight, clean_title_text, format_fight_times, get_tiered_date_bucket,
+    is_double_points_fight, clean_title_text, format_fight_times,
+    get_tiered_date_bucket, fetch_live_boxing_odds_and_sync,
 )
 from media import (
     load_pill_font, get_default_brand_logo_b64, encode_logo_to_b64,
@@ -350,6 +351,22 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     st.rerun()
     elif adm_sec == "➕ Add / Bulk":
         uk_now = datetime.now(ZoneInfo("Europe/London"))
+        has_key = bool(st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip())
+        diag = st.session_state.get("odds_api_diag")
+        d_col1, d_col2 = st.columns([2.6, 1.2])
+        if not has_key:
+            d_col1.warning("📡 **Odds API:** `ODDS_API_KEY` not found in Streamlit Secrets.")
+        elif diag and diag.get("ok"):
+            d_col1.info(f"📡 **Odds API Connected** • **{diag['events']}** live bout(s) indexed • **{diag['rem']}** monthly credits left")
+        elif diag and diag.get("err"):
+            d_col1.error(f"📡 **Odds API Error:** {diag['err']}")
+        else:
+            d_col1.info("📡 **Odds API:** Cached (tap Force Sync to refresh live feed)")
+        if d_col2.button("🔄 Force Sync Odds", use_container_width=True):
+            fetch_live_boxing_odds_and_sync.clear()
+            clear_db_cache()
+            st.rerun()
+
         with st.expander("🌐 1-Click Auto-Fetch Upcoming Pro Bouts", expanded=False):
             if st.button("🔍 Scan Live Pro Schedule Now", use_container_width=True):
                 st.session_state["espn_scan_res"] = _fetch_espn_upcoming_bouts()
