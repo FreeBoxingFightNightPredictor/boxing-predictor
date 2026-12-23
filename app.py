@@ -40,7 +40,6 @@ inject_mobile_css()
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
 all_fights, all_leagues, all_picks = load_data()
 fight_lookup = {f["id"]: f for f in all_fights}
-
 qp = st.query_params
 qp_league = qp.get("league", "").strip().upper()
 qp_code = qp.get("code", "").strip().upper()
@@ -81,10 +80,9 @@ if qp_league and qp_host and qp_key and qp_league in all_leagues and not st.sess
         st.session_state["active_league"] = qp_league
         st.session_state["active_invite"] = all_leagues[qp_league].get("invite_code", "")
         st.session_state["profile_confirmed"] = True
-        st.session_state["nav_tab"] = "🏟️ Host"
+        st.session_state["next_tab"] = "🏟️ Host"
         st.query_params.clear()
         st.rerun()
-
 if qp_view == "tv":
     tv_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
     tv_info = all_leagues.get(tv_lg, {})
@@ -127,7 +125,6 @@ if qp_view == "tv":
                     bg = "#36290d" if idx == 0 else ("#161d2e" if idx == 1 else "#0d1017")
                     bd = "#d4af37" if idx == 0 else "#262d40"
                     st.markdown(f"<div style='display:flex; justify-content:space-between; align-items:center; background:{bg}; border:2px solid {bd}; border-radius:12px; padding:10px 16px; margin-bottom:7px;'><div style='font-size:21px; font-weight:800; color:#fff;'><span style='color:#e5c158; margin-right:10px;'>#{idx+1}</span>{r['Player']}</div><div style='font-size:24px; font-weight:900; color:#e5c158;'>{r['Points']} PTS</div></div>", unsafe_allow_html=True)
-
             else:
                 st.info("Scan the QR code to lock in the first picks!")
         with col_r:
@@ -170,10 +167,9 @@ def quick_auth_modal(pending_rows, target_lg, target_inv, logo_b64=""):
                 st.session_state["active_pw"] = p_in
                 st.session_state["active_league"] = target_lg
                 st.session_state["active_invite"] = target_inv
-
                 st.session_state["profile_confirmed"] = True
                 st.session_state["confirm_popup"] = {"player": final_u, "league": target_lg, "invite": target_inv, "picks": pending_rows, "logo": logo_b64}
-                st.session_state["nav_tab"] = "📋 Slip"
+                st.session_state["next_tab"] = "📋 Slip"
                 st.rerun()
 
 
@@ -195,6 +191,8 @@ st.markdown(
 )
 
 TABS = ["🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host"]
+if "next_tab" in st.session_state:
+    st.session_state["nav_tab"] = st.session_state.pop("next_tab")
 if "nav_tab" not in st.session_state or st.session_state["nav_tab"] not in TABS:
     st.session_state["nav_tab"] = "🥊 Card"
 current_tab = st.radio("Nav", TABS, key="nav_tab", horizontal=True, label_visibility="collapsed")
@@ -212,7 +210,6 @@ if current_tab == "🥊 Card":
                 st.session_state["active_league"] = new_lg
                 st.session_state["active_invite"] = all_leagues.get(new_lg, {}).get("invite_code", "")
                 st.rerun()
-
     lg_info = all_leagues.get(active_league, {})
     inv_code = lg_info.get("invite_code", "") if active_league != "GLOBAL" else ""
     lg_prize, lg_logo, lg_spon, lg_slogo, lg_ex, lg_hof = unpack_league_branding(lg_info.get("prize_note", ""))
@@ -228,7 +225,7 @@ if current_tab == "🥊 Card":
             st.rerun()
     else:
         if c_top2.button("🔓 Log In", use_container_width=True, key="top_login"):
-            st.session_state["nav_tab"] = "📋 Slip"
+            st.session_state["next_tab"] = "📋 Slip"
             st.rerun()
 
     if active_league != "GLOBAL" and (lg_logo or lg_prize or lg_spon or lg_slogo or lg_ex or lg_hof):
@@ -259,7 +256,6 @@ if current_tab == "🥊 Card":
         chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_dk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
         vis_fights = d_groups[d_map[chosen_d]]["fights"]
         open_vis = [vf for vf in vis_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
-
         with st.expander("⚙️ Card & League Tools (Randomise, Invite QR, Roster)", expanded=False):
             tc1, tc2 = st.columns(2)
             if tc1.button("🎲 Randomise Open", use_container_width=True, disabled=not open_vis):
@@ -307,7 +303,6 @@ if current_tab == "🥊 Card":
                     if ex_pick:
                         pts = calculate_fight_points(ex_pick, f)[0]
                         st.write(f"Your Pick: **{ex_pick['pick_winner']}** ({ex_pick.get('pick_method', '')}) {'• **+' + str(pts) + ' pts**' if f['status'] == 'FINISHED' else ''}")
-
                     if f["status"] == "FINISHED":
                         st.success(f"Result: **{f['actual_winner']}** ({f.get('actual_method', '')} {f.get('actual_round') or ''})")
                     elif f["status"] == "CANCELLED":
@@ -345,13 +340,12 @@ if current_tab == "🥊 Card":
                     record_league_member(active_league, active_user, all_leagues, rows_to_save[0]["pin"])
                     clear_db_cache()
                     st.session_state["confirm_popup"] = {"player": active_user, "league": active_league, "invite": inv_code, "picks": rows_to_save, "logo": lg_logo}
-                    st.session_state["nav_tab"] = "📋 Slip"
+                    st.session_state["next_tab"] = "📋 Slip"
                     st.rerun()
                 else:
                     quick_auth_modal(rows_to_save, active_league, inv_code, lg_logo)
 
     render_concierge_setup_box(all_leagues, key_prefix="card_bottom")
-
 elif current_tab == "📋 Slip":
     if "confirm_popup" in st.session_state:
         pop = st.session_state.pop("confirm_popup")
@@ -402,7 +396,6 @@ elif current_tab == "📋 Slip":
                         sc2.warning("🔒 Locked")
                     else:
                         sc2.info("⏳ Open")
-
             inv_c = all_leagues.get(active_league, {}).get("invite_code", "")
             s_txt = build_share_slip_text(active_user, active_league, my_rows, fight_lookup, inv_c)
             s_lnk = build_invite_link(active_league, inv_c) if (active_league != "GLOBAL" and inv_c) else APP_SHARE_URL
@@ -452,7 +445,6 @@ elif current_tab == "🏆 Table":
         st.download_button("🏆 Download Sunday Winner Podium (.png)", pod_bytes, f"{active_league.lower()}-podium.png", "image/png", use_container_width=True)
     else:
         st.info("No points scored yet — standings update automatically as fights finish!")
-
 elif current_tab == "🏟️ Host":
     st.subheader("🏟️ Private Club, Pub & Mates Leagues")
     if is_logged_in and active_league != "GLOBAL" and all_leagues.get(active_league, {}).get("creator_username", "").lower() == active_user.lower():
@@ -475,7 +467,7 @@ elif current_tab == "🏟️ Host":
                         record_league_member(j_lg, active_user, all_leagues)
                     st.session_state["active_league"] = j_lg
                     st.session_state["active_invite"] = j_cd
-                    st.session_state["nav_tab"] = "🥊 Card"
+                    st.session_state["next_tab"] = "🥊 Card"
                     st.rerun()
     elif h_mode.startswith("➕"):
         c_logo = st.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"])
@@ -498,7 +490,7 @@ elif current_tab == "🏟️ Host":
                     supabase.table("leagues").insert({"league_name": nl_name, "invite_code": nc, "creator_username": nl_host, "selected_fights": "", "prize_note": brand, "members": f"AUTH:{nl_host}:{packed_pw}"}).execute()
                     clear_db_cache()
                     send_admin_alert_email(f"🏠 New League: {nl_name}", f"Host: {nl_host} | Code: {nc}")
-                    st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"], st.session_state["nav_tab"] = nl_host, nl_pin, nl_name, nc, True, "🏟️ Host"
+                    st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = nl_host, nl_pin, nl_name, nc, True, "🏟️ Host"
                     st.rerun()
     else:
         apw = st.text_input("Admin Password", type="password")
