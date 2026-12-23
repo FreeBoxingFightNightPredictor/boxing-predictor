@@ -178,33 +178,51 @@ def render_crowd_bar(fight_obj, all_picks):
         unsafe_allow_html=True,
     )
 @st.cache_data(ttl=21600, show_spinner=False)
-def fetch_live_boxing_odds():
+def fetch_live_boxing_odds_and_sync(_supabase_client=None):
     odds_map = {}
     api_key = st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip()
     if not api_key:
-        return odds_map
+        return odds_map, 0
+    added_cnt = 0
     try:
         host = "api.the-odds-api." + "com"
         u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={api_key}&regions=uk&markets=h2h&oddsFormat=decimal"
-        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as resp:
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as resp:
             events = json.loads(resp.read().decode("utf-8"))
-        for ev in events:
-            h_team = (ev.get("home_team") or "").strip().lower()
-            a_team = (ev.get("away_team") or "").strip().lower()
+        existing_pairs = set()
+        if _supabase_client:
+            try:
+                cur = _supabase_client.table("fights").select("fighter_a,fighter_b").execute().data or []
+                for r in cur:
+                    a, b = str(r.get("fighter_a") or "").strip().lower(), str(r.get("fighter_b") or "").strip().lower()
+                    existing_pairs.update({f"{a}|{b}", f"{b}|{a}"})
+            except Exception:
+                pass
+        new_rows = []
+        base_ts = int(datetime.now(timezone.utc).timestamp())
+        for idx, ev in enumerate(events):
+            h_raw, a_raw = (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip()
+            h_team, a_team = h_raw.lower(), a_raw.lower()
+            commence, ev_title = (ev.get("commence_time") or "").strip(), (ev.get("sport_title") or "Pro Fight Night").strip()
             bms = ev.get("bookmakers") or []
-            if not bms:
-                continue
-            outcomes = ((bms[0].get("markets") or [{}])[0].get("outcomes") or [])
-            prices = {o.get("name", "").strip().lower(): float(o.get("price", 0)) for o in outcomes if o.get("price")}
-            pa, pb = prices.get(h_team, 0.0), prices.get(a_team, 0.0)
-            if pa > 1.0 and pb > 1.0:
-                imp_a = round((1.0 / pa) / ((1.0 / pa) + (1.0 / pb)) * 100)
-                imp_b = 100 - imp_a
-                odds_map[f"{h_team}|{a_team}"] = (pa, pb, imp_a, imp_b)
-                odds_map[f"{a_team}|{h_team}"] = (pb, pa, imp_b, imp_a)
+            if bms:
+                outcomes = ((bms[0].get("markets") or [{}])[0].get("outcomes") or [])
+                prices = {o.get("name", "").strip().lower(): float(o.get("price", 0)) for o in outcomes if o.get("price")}
+                pa, pb = prices.get(h_team, 0.0), prices.get(a_team, 0.0)
+                if pa > 1.0 and pb > 1.0:
+                    imp_a = round((1.0 / pa) / ((1.0 / pa) + (1.0 / pb)) * 100)
+                    imp_b = 100 - imp_a
+                    odds_map[f"{h_team}|{a_team}"] = (pa, pb, imp_a, imp_b)
+                    odds_map[f"{a_team}|{h_team}"] = (pb, pa, imp_b, imp_a)
+            if _supabase_client and h_raw and a_raw and commence and f"{h_team}|{a_team}" not in existing_pairs:
+                new_rows.append({"id": f"odds_{base_ts}_{idx}", "event_name": ev_title, "fighter_a": h_raw, "fighter_b": a_raw, "weight_class": "", "lock_time": commence, "status": "OPEN", "league_scope": "GLOBAL"})
+                existing_pairs.update({f"{h_team}|{a_team}", f"{a_team}|{h_team}"})
+        if _supabase_client and new_rows:
+            _supabase_client.table("fights").insert(new_rows).execute()
+            added_cnt = len(new_rows)
     except Exception:
         pass
-    return odds_map
+    return odds_map, added_cnt
 
 def _dec_to_frac(dec_val):
     try:
