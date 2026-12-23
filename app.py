@@ -12,8 +12,9 @@ from supabase import create_client, Client
 
 st.set_page_config(page_title="Ringside Club • Boxing Fight Night Predictor", page_icon="logo.png" if os.path.exists("logo.png") else "🥊", layout="wide")
 st.markdown("""
+<link rel="preconnect" href="https://googleapis.com">
+<link rel="preconnect" href="https://gstatic.com" crossorigin>
 <style>
-@import url('https://googleapis.com');
 
 header[data-testid="stHeader"], div[data-testid="stToolbar"], #MainMenu, .viewerBadge_container__r5tak, footer { display: none !important; }
 
@@ -1158,56 +1159,57 @@ if public_choice == "tv":
     tv_inv_code = tv_info.get("invite_code", "") if tv_lg != "GLOBAL" else ""
     tv_join_url = build_local_invite_link(tv_lg, tv_inv_code) if (tv_lg != "GLOBAL" and tv_inv_code) else APP_SHARE_URL
     top_bar1, top_bar2 = st.columns([4, 1])
-    top_bar1.markdown(f"<h1 style='margin:0; font-family:Cinzel,serif; color:#e5c158;'>📺 LIVE FIGHT NIGHT STANDINGS — {tv_lg if tv_lg != 'GLOBAL' else 'MAIN PRO PREDICTOR'}</h1>", unsafe_allow_html=True)
+    top_bar1.markdown(f"<h1 style='margin:0; font-family:Cinzel,serif; color:#e5c158;'>📺 LIVE FIGHT NIGHT — {tv_lg if tv_lg != 'GLOBAL' else 'MAIN PRO PREDICTOR'}</h1>", unsafe_allow_html=True)
     if top_bar2.button("✖ Exit TV Mode", use_container_width=True, key="exit_tv_btn"):
         st.query_params.clear(); st.rerun()
-    if tv_hof:
-        st.markdown(f"<div class='hof-strip' style='font-size:16px;'>🏅 <strong>CLUB HALL OF FAME:</strong> {tv_hof}</div>", unsafe_allow_html=True)
-    all_tv_sp = get_all_sponsors_for_league(tv_spon, tv_slogo, tv_extra_sp)
-    if all_tv_sp:
-        slot = all_tv_sp[int(time.time() // 10) % len(all_tv_sp)]
-        sp_img = f"<img src='data:image/png;base64,{slot['logo']}' style='height:62px; width:auto; border-radius:8px;'/>" if slot.get("logo") else ""
-        st.markdown(f"<div class='sponsor-card' style='padding:14px 18px;'>{sp_img}<div><div style='font-size:13px; color:#e5c158; font-weight:800; letter-spacing:1px;'>🤝 OFFICIAL EVENT SPONSOR</div><div style='font-size:22px; color:#ffffff; font-weight:800;'>{slot.get('text') or tv_lg}</div></div></div>", unsafe_allow_html=True)
-    tv_board = {m: {"Player": m, "Winners": 0, "Exact Calls": 0, "Total Points": 0} for m in (get_league_roster(tv_lg, all_leagues, all_picks) if tv_lg != "GLOBAL" else [])}
-    for p in all_picks:
-        p_lg, f_obj = (p.get("league_code") or "GLOBAL").strip().upper(), fight_lookup.get(p["fight_id"], {})
-        is_glob = (f_obj.get("league_scope") or "GLOBAL").strip().upper() == "GLOBAL"
-        if p_lg != tv_lg and not (tv_lg == "GLOBAL" and is_glob): continue
-        ek = next((k for k in tv_board if k.lower() == p["username"].lower()), p["username"])
-        tv_board.setdefault(ek, {"Player": ek, "Winners": 0, "Exact Calls": 0, "Total Points": 0})
-        if f_obj and (f_obj.get("status") or "").strip().upper() == "FINISHED":
-            pts, ex = calculate_fight_points(p, f_obj)
-            tv_board[ek]["Total Points"] += pts; tv_board[ek]["Exact Calls"] += (1 if ex else 0); tv_board[ek]["Winners"] += (1 if pts > 0 else 0)
-    col_tbl, col_qr = st.columns([2.5, 1])
-    with col_tbl:
-        if tv_board:
-            tv_df = pd.DataFrame(list(tv_board.values())).sort_values(by=["Total Points", "Exact Calls", "Winners", "Player"], ascending=[False, False, False, True]).reset_index(drop=True)
-            for idx in range(min(10, len(tv_df))):
-                r = tv_df.iloc[idx]
-                bg = "#36290d" if idx == 0 else ("#161d2e" if idx == 1 else ("#261912" if idx == 2 else "#0d1017"))
-                bd = "#d4af37" if idx == 0 else ("#94a3b8" if idx == 1 else ("#b45309" if idx == 2 else "#1f2536"))
-                st.markdown(f"<div style='display:flex; justify-content:space-between; align-items:center; background:{bg}; border:2px solid {bd}; border-radius:12px; padding:10px 18px; margin-bottom:8px;'><div style='font-size:24px; font-weight:800; color:#ffffff;'><span style='color:#e5c158; margin-right:12px;'>#{idx+1}</span>{r['Player']} <span style='font-size:15px; color:#cbd5e1; font-weight:500; margin-left:10px;'>({r['Exact Calls']} Exact • {r['Winners']} Wins)</span></div><div style='font-size:28px; font-weight:900; color:#e5c158;'>{r['Total Points']} <span style='font-size:14px;'>PTS</span></div></div>", unsafe_allow_html=True)
-        else:
-            st.info("Waiting for first players to lock in picks...")
-    with col_qr:
-        st.image(generate_qr_png_bytes(tv_join_url, tv_logo), caption="SCAN TO JOIN FREE", use_container_width=True)
-        if tv_lg != "GLOBAL" and tv_inv_code:
-            st.markdown(f"<div style='text-align:center; background:#0d1017; border:1px solid #d4af37; border-radius:10px; padding:10px;'><div style='color:#9ca3af; font-size:12px;'>LEAGUE CODE</div><div style='color:#e5c158; font-size:22px; font-weight:800;'>{tv_inv_code}</div></div>", unsafe_allow_html=True)
-        if tv_prize:
-            st.info(f"🏆 **Prize:** {tv_prize}")
-    st.caption(f"🔄 Live Venue Display • Auto-refreshes every 30 seconds • Last updated {datetime.now(ZoneInfo('Europe/London')).strftime('%H:%M:%S')} UK")
-    if "tv_last_sig" not in st.session_state:
-        st.session_state["tv_last_sig"] = get_tv_state_signature(tv_lg)
+    if "tv_last_sig" not in st.session_state: st.session_state["tv_last_sig"] = get_tv_state_signature(tv_lg)
+    if "tv_tick" not in st.session_state: st.session_state["tv_tick"] = 0
 
     @st.fragment(run_every=8)
-    def watch_tv_points_changes():
+    def render_tv_live_board():
+        st.session_state["tv_tick"] += 1
+        tick = st.session_state["tv_tick"]
         latest_sig = get_tv_state_signature(tv_lg)
         if latest_sig and latest_sig != st.session_state.get("tv_last_sig"):
-            st.session_state["tv_last_sig"] = latest_sig
-            clear_db_cache()
-            st.rerun()
+            st.session_state["tv_last_sig"] = latest_sig; clear_db_cache(); st.rerun()
+        sel_toks = [x.strip() for x in (tv_info.get("selected_fights") or "").split(",") if x.strip()]
+        c_ids = {x for x in sel_toks if not x.startswith("DATE:")}; s_dts = {x.replace("DATE:", "", 1) for x in sel_toks if x.startswith("DATE:")}
+        tv_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"] if tv_lg == "GLOBAL" else [f for f in all_fights if ((f.get("league_scope") or "").upper() == tv_lg or f["id"] in c_ids or ((f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and get_tiered_date_bucket(f.get("lock_time"))[0] in s_dts))]
+        next_bouts = [f for f in tv_fights if (f.get("status") or "").upper() == "OPEN"]
+        if next_bouts:
+            nb = next_bouts[0]; live_tag = "🔴 RINGWALK / IN PLAY" if is_locked(nb.get("lock_time")) else "🥊 NEXT BOUT UP"
+            x2_t = " 🔥 2X POINTS" if is_double_points_fight(nb) else ""
+            st.markdown(f"<div style='background:linear-gradient(90deg,#7f1d1d,#1e1b18); border:1px solid #d4af37; border-radius:10px; padding:8px 16px; margin-bottom:10px; font-size:17px; font-weight:800; color:#ffffff;'><span style='color:#fde68a; margin-right:10px;'>{live_tag}:</span> {nb['fighter_a']} VS {nb['fighter_b']}{x2_t} <span style='color:#cbd5e1; font-size:14px; font-weight:600; margin-left:10px;'>• {format_fight_times(nb.get('lock_time'))}</span></div>", unsafe_allow_html=True)
+        if tv_hof: st.markdown(f"<div class='hof-strip' style='font-size:16px;'>🏅 <strong>CLUB HALL OF FAME:</strong> {tv_hof}</div>", unsafe_allow_html=True)
+        all_tv_sp = get_all_sponsors_for_league(tv_spon, tv_slogo, tv_extra_sp)
+        if all_tv_sp:
+            slot = all_tv_sp[tick % len(all_tv_sp)]
+            sp_img = f"<img src='data:image/png;base64,{slot['logo']}' style='height:62px; width:auto; border-radius:8px;'/>" if slot.get("logo") else ""
+            st.markdown(f"<div class='sponsor-card' style='padding:14px 18px;'>{sp_img}<div><div style='font-size:13px; color:#e5c158; font-weight:800; letter-spacing:1px;'>🤝 OFFICIAL EVENT SPONSOR ({(tick % len(all_tv_sp))+1}/{len(all_tv_sp)})</div><div style='font-size:22px; color:#ffffff; font-weight:800;'>{slot.get('text') or tv_lg}</div></div></div>", unsafe_allow_html=True)
+        tv_board = {m: {"Player": m, "Winners": 0, "Exact Calls": 0, "Total Points": 0} for m in (get_league_roster(tv_lg, all_leagues, all_picks) if tv_lg != "GLOBAL" else [])}
+        for p in all_picks:
+            p_lg, f_obj = (p.get("league_code") or "GLOBAL").strip().upper(), fight_lookup.get(p["fight_id"], {})
+            if p_lg != tv_lg and not (tv_lg == "GLOBAL" and (f_obj.get("league_scope") or "GLOBAL").strip().upper() == "GLOBAL"): continue
+            ek = next((k for k in tv_board if k.lower() == p["username"].lower()), p["username"]); tv_board.setdefault(ek, {"Player": ek, "Winners": 0, "Exact Calls": 0, "Total Points": 0})
+            if f_obj and (f_obj.get("status") or "").strip().upper() == "FINISHED":
+                pts, ex = calculate_fight_points(p, f_obj); tv_board[ek]["Total Points"] += pts; tv_board[ek]["Exact Calls"] += (1 if ex else 0); tv_board[ek]["Winners"] += (1 if pts > 0 else 0)
+        col_tbl, col_qr = st.columns([2.5, 1])
+        with col_tbl:
+            if tv_board:
+                tv_df = pd.DataFrame(list(tv_board.values())).sort_values(by=["Total Points", "Exact Calls", "Winners", "Player"], ascending=[False, False, False, True]).reset_index(drop=True)
+                pages = max(1, (len(tv_df) + 9) // 10); pg = (tick // 2) % pages; start_i, end_i = pg * 10, min(len(tv_df), (pg + 1) * 10)
+                if pages > 1: st.caption(f"📄 Showing Ranks **#{start_i+1}–#{end_i}** of **{len(tv_df)}** players (auto-cycling)")
+                for idx in range(start_i, end_i):
+                    r = tv_df.iloc[idx]; bg = "#36290d" if idx == 0 else ("#161d2e" if idx == 1 else ("#261912" if idx == 2 else "#0d1017")); bd = "#d4af37" if idx == 0 else ("#94a3b8" if idx == 1 else ("#b45309" if idx == 2 else "#1f2536"))
+                    st.markdown(f"<div style='display:flex; justify-content:space-between; align-items:center; background:{bg}; border:2px solid {bd}; border-radius:12px; padding:10px 18px; margin-bottom:8px;'><div style='font-size:24px; font-weight:800; color:#ffffff;'><span style='color:#e5c158; margin-right:12px;'>#{idx+1}</span>{r['Player']} <span style='font-size:15px; color:#cbd5e1; font-weight:500; margin-left:10px;'>({r['Exact Calls']} Exact • {r['Winners']} Wins)</span></div><div style='font-size:28px; font-weight:900; color:#e5c158;'>{r['Total Points']} <span style='font-size:14px;'>PTS</span></div></div>", unsafe_allow_html=True)
+            else: st.info("Waiting for first players to lock in picks...")
+        with col_qr:
+            st.image(generate_qr_png_bytes(tv_join_url, tv_logo), caption="SCAN TO JOIN FREE", use_container_width=True)
+            if tv_lg != "GLOBAL" and tv_inv_code: st.markdown(f"<div style='text-align:center; background:#0d1017; border:1px solid #d4af37; border-radius:10px; padding:10px;'><div style='color:#9ca3af; font-size:12px;'>LEAGUE CODE</div><div style='color:#e5c158; font-size:22px; font-weight:800;'>{tv_inv_code}</div></div>", unsafe_allow_html=True)
+            if tv_prize: st.info(f"🏆 **Prize:** {tv_prize}")
+        st.caption(f"🔄 Live Venue Display • Auto-updates every 8s • Last sync {datetime.now(ZoneInfo('Europe/London')).strftime('%H:%M:%S')} UK")
 
-    watch_tv_points_changes()
+    render_tv_live_board()
     st.stop()
 
 qp_host = qp.get("host", "").strip()
@@ -1248,6 +1250,22 @@ if not is_logged_in and not is_admin_view and public_choice != "leaderboard":
         st.markdown(f"<div class='invite-hero'><h3 style='margin:0 0 6px 0; color:#4ade80;'>🎟️ You've Been Invited to: {qp_league}</h3><p style='margin:0; color:#e2e8f0;'>Hosted by <strong>{host_name}</strong> • Create a new account or log in below to enter</p>{prize_sub}</div>", unsafe_allow_html=True)
         if inv_spon or inv_slogo or inv_ex_sp or inv_hof:
             render_branded_league_header(qp_league, "", "", inv_spon, inv_slogo, inv_ex_sp, inv_hof)
+        with st.container(border=True):
+            st.markdown(f"#### ⚡ 5-Second Venue Quick-Join ({qp_league})")
+            with st.form("qr_quick_join_form"):
+                q1, q2, q3 = st.columns([2, 1.3, 1.3])
+                qj_user = q1.text_input("Your Nickname", placeholder="e.g. DaveWitham").strip()
+                qj_pin = q2.text_input("4-Digit PIN", type="password", max_chars=8, placeholder="e.g. 1234").strip()
+                if q3.form_submit_button("🥊 Enter Now", type="primary", use_container_width=True):
+                    t_u, s_pins = find_existing_nickname(qj_user, all_picks, all_leagues)
+                    if not is_clean_name(qj_user): st.error("⚠️ Use 3–20 clean characters.")
+                    elif len(qj_pin) < 4: st.error("⚠️ Enter at least a 4-digit PIN.")
+                    elif t_u and not check_pw(qj_pin, s_pins): st.error(f"🔒 **{t_u}** is taken — use your PIN or a new nickname.")
+                    else:
+                        final_u = t_u or qj_user; p_pin = pack_pin_and_recovery(qj_pin)
+                        record_league_member(qp_league, final_u, all_leagues, p_pin)
+                        st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = final_u, qj_pin, qp_league, qp_code, True; st.rerun()
+
     auth_tab_new, auth_tab_login, auth_tab_help = st.tabs(["🆕 Create Account", "🔓 Log In", "🔑 Help"])
     with auth_tab_new:
         st.subheader("Create Your Free Player Account")
@@ -1958,18 +1976,30 @@ elif selected_page == "🔐 Promoter Admin":
                     am = st.segmented_control("Method:", ["KO/TKO", "Decision", "Draw"], default="KO/TKO", key="adm_am") or "KO/TKO"
                     ar = st.pills("Exact Round (1–12):", list(range(1, 13)), default=6, key="adm_ar") if am == "KO/TKO" else None
                     if st.button("Save Official Result & Bonus Points", type="primary", use_container_width=True): supabase.table("fights").update({"status": "FINISHED", "actual_winner": aw, "actual_method": am, "actual_round": ar}).eq("id", tf["id"]).execute(); clear_db_cache(); st.rerun()
-        with st.expander("➕ 2. Add Missing Pro / Custom Fight", expanded=False):
-            with st.form("adm_add_pro_fight_form"):
-                a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
-                ac1, ac2 = st.columns(2); a_fa, a_fb = ac1.text_input("Fighter A (Red Corner)"), ac2.text_input("Fighter B (Blue Corner)")
-                aw1, aw2 = st.columns(2); a_wt, a_ti = aw1.text_input("Weight Division (Optional)"), aw2.text_input("Title Belt(s) (Optional)")
-                a_2x = st.checkbox("🔥 Flag as 2x Double-Points Main Event (+10 Winner / +6 Method / +10 Round Band)", key="adm_add_2x")
-                ad1, ad2 = st.columns(2); a_dt, a_tm = ad1.date_input("Fight Date"), ad2.time_input("Ringwalk Lock Time (UK)")
-                a_scope = st.text_input("League Scope (Leave GLOBAL for Main Card, or enter Local League Name)", value="GLOBAL").strip().upper() or "GLOBAL"
-                if st.form_submit_button("➕ Publish Bout", type="primary", use_container_width=True) and a_fa.strip() and a_fb.strip():
-                    lock_iso = datetime.combine(a_dt, a_tm).replace(tzinfo=uk_tz).astimezone(timezone.utc).isoformat()
-                    final_ti = f"{a_ti.strip()} [2X]".strip() if a_2x else a_ti.strip()
-                    supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": a_ev.strip(), "fighter_a": a_fa.strip(), "fighter_b": a_fb.strip(), "weight_class": a_wt.strip(), "title_info": final_ti, "lock_time": lock_iso, "status": "OPEN", "league_scope": a_scope}).execute(); clear_db_cache(); st.success(f"Added **{a_fa} vs {a_fb}** to **{a_scope}**!"); st.rerun()
+        with st.expander("➕ 2. Add Pro / Undercard / Bulk Saturday Card", expanded=False):
+            add_mode = st.segmented_control("Mode:", ["🥊 Single Bout", "📋 Bulk Paste Full Fight Card"], default="🥊 Single Bout", key="adm_add_mode") or "🥊 Single Bout"
+            if add_mode.startswith("🥊"):
+                with st.form("adm_add_pro_fight_form"):
+                    a_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
+                    ac1, ac2 = st.columns(2); a_fa, a_fb = ac1.text_input("Fighter A (Red Corner)"), ac2.text_input("Fighter B (Blue Corner)")
+                    aw1, aw2 = st.columns(2); a_wt, a_ti = aw1.text_input("Weight Division (Optional)"), aw2.text_input("Title Belt(s) (Optional)")
+                    a_2x = st.checkbox("🔥 Flag as 2x Double-Points Main Event", key="adm_add_2x")
+                    ad1, ad2 = st.columns(2); a_dt, a_tm = ad1.date_input("Fight Date"), ad2.time_input("Ringwalk Lock Time (UK)")
+                    a_scope = st.text_input("League Scope (GLOBAL = Auto-syncs to subscribed leagues!)", value="GLOBAL").strip().upper() or "GLOBAL"
+                    if st.form_submit_button("➕ Publish Bout", type="primary", use_container_width=True) and a_fa.strip() and a_fb.strip():
+                        lock_iso = datetime.combine(a_dt, a_tm).replace(tzinfo=uk_tz).astimezone(timezone.utc).isoformat()
+                        supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": a_ev.strip(), "fighter_a": a_fa.strip(), "fighter_b": a_fb.strip(), "weight_class": a_wt.strip(), "title_info": (f"{a_ti.strip()} [2X]".strip() if a_2x else a_ti.strip()), "lock_time": lock_iso, "status": "OPEN", "league_scope": a_scope}).execute(); clear_db_cache(); st.success("Published!"); st.rerun()
+            else:
+                with st.form("adm_bulk_pro_card_form"):
+                    b_ev = st.text_input("Event / TV Broadcaster", value="Pro Fight Night • 📺 DAZN UK")
+                    bd1, bd2 = st.columns(2); b_dt, b_tm = bd1.date_input("Card Date", key="blk_dt"), bd2.time_input("Default Lock Time (UK)", value=datetime.strptime("19:30", "%H:%M").time(), key="blk_tm")
+                    b_lines = st.text_area("Paste Full Card (1 per line — add [2X] in brackets for Main Event, e.g. Fighter A vs Fighter B (Heavyweight • [2X])):", height=130)
+                    if st.form_submit_button("⚡ Publish Entire Fight Card", type="primary", use_container_width=True) and b_lines.strip():
+                        parsed_card = parse_schedule_lines(b_lines, f"{b_dt.isoformat()} {b_tm.strftime('%H:%M')}", uk_tz)
+                        for fa_n, fb_n, b_nt, b_iso in parsed_card:
+                            is_main = "[2X]" in b_nt.upper(); clean_wt = clean_title_text(b_nt)
+                            supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": b_ev.strip(), "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": clean_wt, "title_info": ("[2X]" if is_main else ""), "lock_time": b_iso, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
+                        clear_db_cache(); st.success(f"Published {len(parsed_card)} bouts!"); st.rerun()
         with st.expander("📺 3. Edit TV Broadcaster, 2x Main Event, Weight Division & Titles", expanded=False):
             if adm_dkeys:
                 ed_opts = [f_by_date[k]['label'] for k in adm_dkeys]; ed_map = {f_by_date[k]['label']: k for k in adm_dkeys}
@@ -1996,7 +2026,9 @@ elif selected_page == "🔐 Promoter Admin":
                 if u_act.startswith("🔑"):
                     ap = st.text_input("New Temporary Password (6+ chars)", key="adm_rst_p").strip()
                     if st.button(f"Update Password for {sel_u}", type="primary", use_container_width=True) and len(ap) >= 6:
-                        update_user_credentials_everywhere(sel_u, hash_pw(ap), all_leagues)
+                        _, old_pins = find_existing_nickname(sel_u, all_picks, all_leagues)
+                        old_rec = next((unpack_pin_and_recovery(x)[1] for x in (old_pins or []) if unpack_pin_and_recovery(x)[1]), "")
+                        update_user_credentials_everywhere(sel_u, f"{hash_pw(ap)}|{old_rec}" if old_rec else hash_pw(ap), all_leagues)
                         st.success(f"Password reset across all leagues for **{sel_u}**!"); st.rerun()
                 elif st.button(f"🗑️ Permanently Delete {sel_u}", type="primary", use_container_width=True): delete_player_completely(sel_u, all_leagues); st.rerun()
         with st.expander(f"🗑️ 5. Manage / Delete Fights ({len(all_fights)}) & Local Leagues ({len([k for k in all_leagues if k != 'GLOBAL' and all_leagues[k].get('invite_code') not in ['REQ-PENDING', 'CHAT-WALL']])})", expanded=False):
