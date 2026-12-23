@@ -2,7 +2,6 @@ import os
 import re
 import io
 import uuid
-import time
 import base64
 import string
 import random
@@ -11,6 +10,7 @@ import urllib.parse
 from email.mime.text import MIMEText
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
+import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw
 
@@ -25,8 +25,8 @@ from media import (
 )
 from auth_db import (
     supabase, clear_db_cache, send_admin_alert_email, pack_pin_and_recovery,
-    unpack_pin_and_recovery, hash_pw, generate_invite_code, is_clean_name,
-    is_clean_text, find_existing_nickname, get_league_roster,
+    hash_pw, generate_invite_code, is_clean_name, is_clean_text,
+    find_existing_nickname, get_league_roster,
 )
 
 DEFAULT_APP_URL = "https://streamlit.app"
@@ -39,25 +39,20 @@ AMAZON_GEAR_TEXT = st.secrets.get("AMAZON_GEAR_TEXT", "🥊 Shop Official Boxing
 NOTIFY_EMAIL = st.secrets.get("NOTIFY_EMAIL", os.environ.get("NOTIFY_EMAIL", "freeboxingfightnightpredictor@gmail.com"))
 GMAIL_APP_PASSWORD = st.secrets.get("GMAIL_APP_PASSWORD", os.environ.get("GMAIL_APP_PASSWORD", ""))
 
-
 def build_invite_link(league_code, invite_code):
     return f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': league_code, 'code': invite_code})}"
-
 
 def build_tv_link(league_code):
     return f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'tv', 'league': league_code})}"
 
-
 def build_host_magic_link(league_code, host_user, host_pw):
     return f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': league_code, 'host': host_user, 'key': host_pw})}"
-
 
 def build_social_urls(msg_text, link_url):
     x_u = urllib.parse.urlunparse(("https", "twitter.com", "/intent/tweet", "", urllib.parse.urlencode({"text": msg_text}), ""))
     fb_u = urllib.parse.urlunparse(("https", "https://facebook.com", "/sharer/sharer.php", "", urllib.parse.urlencode({"u": link_url, "quote": msg_text}), ""))
     tg_u = urllib.parse.urlunparse(("https", "t.me", "/share/url", "", urllib.parse.urlencode({"url": link_url, "text": msg_text}), ""))
     return x_u, fb_u, tg_u
-
 
 def send_user_confirmation_email(to_email, org_name, league_name):
     if not NOTIFY_EMAIL or not GMAIL_APP_PASSWORD or not to_email:
@@ -82,7 +77,6 @@ def send_user_confirmation_email(to_email, org_name, league_name):
     except Exception:
         return False
 
-
 def render_monetization_banners():
     if AFFILIATE_URL:
         st.markdown(
@@ -99,7 +93,6 @@ def render_monetization_banners():
             unsafe_allow_html=True,
         )
 
-
 def render_footer():
     render_monetization_banners()
     if TIP_JAR_URL:
@@ -110,7 +103,6 @@ def render_footer():
     st.divider()
     st.caption("100% Free to Play • Entertainment only • 18+ GambleAware.org • As an Amazon Associate I earn from qualifying purchases.")
     st.caption("📩 Questions, Club/Pub Partnerships or Password Help: freeboxingfightnightpredictor@gmail.com")
-
 
 def generate_podium_recap_png_bytes(league_title, timeframe_lbl, df_standings, total_players, logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     W, H = 1080, 1080
@@ -200,7 +192,6 @@ def parse_schedule_lines(raw_text, default_dt_str, uk_tz):
             parsed_bouts.append((m_vs[0].strip(), m_vs[1].strip(), b_note, line_iso))
     return parsed_bouts
 
-
 def render_unpicked_reminder_box(league_code, invite_code, unpicked_names):
     if not unpicked_names:
         return
@@ -211,7 +202,6 @@ def render_unpicked_reminder_box(league_code, invite_code, unpicked_names):
         st.caption(f"Still awaiting picks from: **{names_str}**")
         st.code(rem_msg, language="text")
         st.link_button("📲 Send Reminder on WhatsApp", build_whatsapp_url(rem_msg), use_container_width=True)
-
 
 def render_ringside_corner(league_code, all_leagues, current_user="", is_admin=False):
     chat_key = f"CHAT_{league_code.strip().upper()}"
@@ -252,7 +242,6 @@ def render_ringside_corner(league_code, all_leagues, current_user="", is_admin=F
                     clear_db_cache()
                     st.rerun()
 
-
 def render_local_invite_kit(league_code, invite_code, key_suffix="kit", prize_note="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     inv_url = build_invite_link(league_code, invite_code)
     tv_url = build_tv_link(league_code)
@@ -278,7 +267,6 @@ def render_local_invite_kit(league_code, invite_code, key_suffix="kit", prize_no
     b3.link_button("📘 Facebook", fb_u, use_container_width=True)
     b4.link_button("✈️ Telegram", tg_u, use_container_width=True)
 
-
 def build_share_slip_text(username, league_code, user_picks_list, fight_lookup, invite_code=""):
     title = "Main Pro Card" if league_code == "GLOBAL" else league_code
     lines = [f"🥊 {username}'s Fight Night Picks ({title}):"]
@@ -291,7 +279,6 @@ def build_share_slip_text(username, league_code, user_picks_list, fight_lookup, 
     join_url = build_invite_link(league_code, invite_code) if (league_code != "GLOBAL" and invite_code) else APP_SHARE_URL
     lines.append(f"\nPlay 100% Free & Beat My Picks 👉 {join_url}")
     return "\n".join(lines)
-
 
 @st.dialog("✅ Picks Locked In!")
 def show_confirmation_modal(username, league_code, picks_list, fight_lookup, invite_code="", logo_b64=""):
@@ -323,8 +310,23 @@ def show_confirmation_modal(username, league_code, picks_list, fight_lookup, inv
     if st.button("View My Full Slip", type="primary", use_container_width=True):
         st.rerun()
 
-def render_concierge_setup_box(all_leagues, key_prefix="host"):
+VENUE_OFFER_HTML = """
+<div style='background:linear-gradient(135deg,#0c1018 0%,#141927 65%,#21170b 100%);border:1px solid rgba(212,175,55,0.55);border-radius:14px;padding:12px 14px;margin:8px 0;'>
+    <div style='color:#e5c158;font-weight:800;font-size:13.5px;margin-bottom:5px;'>🏟️ FOR BOXING CLUBS, GYMS, PUBS &amp; PROMOTERS — 100% FREE SETUP</div>
+    <div style='font-size:12px;color:#e5e7eb;line-height:1.5;'>
+        • <strong>🥊 Custom Show Card or Full Season Schedule:</strong> Pre-loaded with your home show bouts or Saturday schedule.<br/>
+        • <strong>📺 Live Venue Big-Screen TV Mode:</strong> Auto-refreshing scoreboard with QR code &amp; rotating local sponsors.<br/>
+        • <strong>🤝 Multi-Sponsor Showcase &amp; Printable A4 QR Poster (.pdf):</strong> Feature up to 3 local sponsors on your card, poster &amp; winner podium.
+    </div>
+</div>
+"""
+
+def render_concierge_setup_box(all_leagues, key_prefix="host", show_banner=False):
+    if show_banner:
+        st.markdown(VENUE_OFFER_HTML, unsafe_allow_html=True)
     with st.expander("📩 Request Done-For-You Club, Gym or Pub Setup + Sponsor Poster (Delivered by Email)", expanded=False):
+        if not show_banner:
+            st.markdown(VENUE_OFFER_HTML, unsafe_allow_html=True)
         u1, u2 = st.columns(2)
         req_logo = u1.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"req_logo_{key_prefix}")
         req_slogo = u2.file_uploader("🤝 Local Sponsor Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"req_slogo_{key_prefix}")
@@ -353,15 +355,11 @@ def render_concierge_setup_box(all_leagues, key_prefix="host"):
                     packed_req = f"CONTACT:{req_email}||DT:{dt_str}||PRIZE:{req_prize[:60]}||SPON:{req_spon_txt[:80]}||TIP:{'Yes' if tipped_chk else 'Free'}||BOUTS:{req_bouts}"
                     stored_note = pack_league_branding(packed_req, encode_logo_to_b64(req_logo), "", encode_logo_to_b64(req_slogo))
                     if supabase:
-                        supabase.table("leagues").insert({
-                            "league_name": safe_lg, "invite_code": "REQ-PENDING", "creator_username": req_org[:30],
-                            "selected_fights": "", "prize_note": stored_note, "members": ""
-                        }).execute()
+                        supabase.table("leagues").insert({"league_name": safe_lg, "invite_code": "REQ-PENDING", "creator_username": req_org[:30], "selected_fights": "", "prize_note": stored_note, "members": ""}).execute()
                         clear_db_cache()
                     send_admin_alert_email(f"🥊 Club/Venue Build Request: {req_org} ({safe_lg})", f"Email: {req_email}\nLeague: {safe_lg}\nDate: {dt_str}\n\n{req_bouts}")
                     send_user_confirmation_email(req_email, req_org, safe_lg)
                     st.success("🎉 **Request Sent!** Check your inbox (and Spam/Junk folder) for confirmation.")
-
 
 def render_host_league_manager(active_lg, check_user, all_fights, all_leagues, all_picks):
     league_info = all_leagues.get(active_lg, {})
@@ -431,11 +429,7 @@ def render_host_league_manager(active_lg, check_user, all_fights, all_leagues, a
                     parsed = parse_schedule_lines(bulk_bouts, f"{f_dt.isoformat()} {f_tm.strftime('%H:%M')}", ZoneInfo("Europe/London"))
                     for fa_n, fb_n, b_nt, b_iso in parsed:
                         if is_clean_text(fa_n) and is_clean_text(fb_n):
-                            supabase.table("fights").insert({
-                                "id": f"custom-{active_lg.lower()}-{uuid.uuid4().hex[:8]}", "event_name": ev_n.strip(),
-                                "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": b_nt,
-                                "lock_time": b_iso, "status": "OPEN", "league_scope": active_lg
-                            }).execute()
+                            supabase.table("fights").insert({"id": f"custom-{active_lg.lower()}-{uuid.uuid4().hex[:8]}", "event_name": ev_n.strip(), "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": b_nt, "lock_time": b_iso, "status": "OPEN", "league_scope": active_lg}).execute()
                     clear_db_cache()
                     st.rerun()
 
@@ -463,7 +457,6 @@ def render_host_league_manager(active_lg, check_user, all_fights, all_leagues, a
                 clear_db_cache()
                 st.session_state["active_league"] = "GLOBAL"
                 st.rerun()
-
 
 def render_full_admin_panel(all_fights, all_leagues, all_picks):
     uk_tz = ZoneInfo("Europe/London")
@@ -512,10 +505,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     host_pw = "RING" + "".join(random.choices(string.digits, k=3))
                     parsed_sched = parse_schedule_lines(ed_bouts, parts.get("DT", ""), uk_tz)
                     for fa_n, fb_n, b_nt, b_iso in parsed_sched:
-                        supabase.table("fights").insert({
-                            "id": f"custom-{rq['league_name'].lower()}-{uuid.uuid4().hex[:8]}", "event_name": f"{rq['creator_username']} Fight Night",
-                            "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": b_nt, "lock_time": b_iso, "status": "OPEN", "league_scope": rq["league_name"]
-                        }).execute()
+                        supabase.table("fights").insert({"id": f"custom-{rq['league_name'].lower()}-{uuid.uuid4().hex[:8]}", "event_name": f"{rq['creator_username']} Fight Night", "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": b_nt, "lock_time": b_iso, "status": "OPEN", "league_scope": rq["league_name"]}).execute()
                     brand = pack_league_branding(ed_prize[:80], rq_logo, ed_spon[:90], rq_slogo)
                     supabase.table("leagues").update({"invite_code": nc, "creator_username": host_u, "prize_note": brand, "members": f"AUTH:{host_u}:{pack_pin_and_recovery(host_pw)}"}).eq("league_name", rq["league_name"]).execute()
                     clear_db_cache()
@@ -555,11 +545,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 parsed = parse_schedule_lines(b_lines, f"{b_dt.isoformat()} {b_tm.strftime('%H:%M')}", uk_tz)
                 for fa_n, fb_n, b_nt, b_iso in parsed:
                     is_m = "[2X]" in b_nt.upper()
-                    supabase.table("fights").insert({
-                        "id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": b_ev.strip(),
-                        "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": clean_title_text(b_nt),
-                        "title_info": "[2X]" if is_m else "", "lock_time": b_iso, "status": "OPEN", "league_scope": "GLOBAL"
-                    }).execute()
+                    supabase.table("fights").insert({"id": f"pro-{uuid.uuid4().hex[:10]}", "event_name": b_ev.strip(), "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": clean_title_text(b_nt), "title_info": "[2X]" if is_m else "", "lock_time": b_iso, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
                 clear_db_cache()
                 st.rerun()
 
@@ -586,22 +572,47 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 clear_db_cache()
                 st.rerun()
 
-    with st.expander("👥 4. Player Accounts, Password Reset & Season Reset", expanded=False):
+    with st.expander("📦 4. Players, Password Reset, CSV Exports & Local Leagues", expanded=False):
+        if all_fights:
+            df_f = pd.DataFrame(all_fights)[["event_name", "fighter_a", "fighter_b", "league_scope", "status", "lock_time"]]
+            st.download_button("📥 Export Fights CSV", df_f.to_csv(index=False).encode("utf-8"), "fights-export.csv", "text/csv", use_container_width=True)
+        if all_picks:
+            f_names = {f["id"]: f"{f['fighter_a']} vs {f['fighter_b']}" for f in all_fights}
+            df_p = pd.DataFrame([{"Player": p["username"], "League": p.get("league_code", "GLOBAL"), "Bout": f_names.get(p["fight_id"], p["fight_id"]), "Pick": p["pick_winner"], "Method": p.get("pick_method", ""), "Round": p.get("pick_round")} for p in all_picks])
+            st.download_button("📥 Export Picks CSV", df_p.to_csv(index=False).encode("utf-8"), "picks-export.csv", "text/csv", use_container_width=True)
         players = sorted({(p.get("username") or "").strip() for p in all_picks if (p.get("username") or "").strip()}, key=lambda x: x.lower())
         if players:
             sel_u = st.selectbox("Select Player:", players)
             new_pw = st.text_input("New Temporary Password (4+ chars)", key="adm_npw").strip()
             p1, p2 = st.columns(2)
-            if p1.button("🔑 Reset Player Password", use_container_width=True) and len(new_pw) >= 4 and supabase:
+            if p1.button("🔑 Reset Password", use_container_width=True) and len(new_pw) >= 4 and supabase:
                 supabase.table("picks").update({"pin": hash_pw(new_pw)}).ilike("username", sel_u).execute()
                 clear_db_cache()
                 st.success(f"Password updated for **{sel_u}**!")
-            if p2.button("🗑️ Delete Player & Picks", use_container_width=True) and supabase:
+            if p2.button("🗑️ Delete Player", use_container_width=True) and supabase:
                 supabase.table("picks").delete().ilike("username", sel_u).execute()
                 clear_db_cache()
                 st.rerun()
+        lkeys = sorted([k for k in all_leagues.keys() if k != "GLOBAL" and all_leagues[k].get("invite_code") not in ["REQ-PENDING", "CHAT-WALL"]])
+        if lkeys:
+            dl_lg = st.selectbox("Manage Local League:", lkeys)
+            lg_pr, lg_lg, lg_sp, lg_slg, lg_ex, lg_hf = unpack_league_branding(all_leagues[dl_lg].get("prize_note", ""))
+            with st.form(f"adm_ed_lg_{dl_lg}"):
+                npr = st.text_input("Prize Note", value=lg_pr)
+                nhf = st.text_input("Hall of Fame", value=lg_hf)
+                nsp = st.text_input("Sponsor 1", value=lg_sp)
+                if st.form_submit_button("💾 Update League Branding", use_container_width=True) and supabase:
+                    supabase.table("leagues").update({"prize_note": pack_league_branding(npr[:80], lg_lg, nsp[:90], lg_slg, lg_ex, nhf[:110])}).eq("league_name", dl_lg).execute()
+                    clear_db_cache()
+                    st.rerun()
+            if st.button(f"🗑️ Delete League {dl_lg}", use_container_width=True) and supabase:
+                supabase.table("picks").delete().eq("league_code", dl_lg).execute()
+                supabase.table("fights").delete().eq("league_scope", dl_lg).execute()
+                supabase.table("leagues").delete().eq("league_name", dl_lg).execute()
+                clear_db_cache()
+                st.rerun()
         st.divider()
-        if st.checkbox("Confirm full season leaderboard reset (deletes all picks)", key="adm_rst_all"):
+        if st.checkbox("Confirm full season reset (deletes all picks)", key="adm_rst_all"):
             if st.button("🔄 Reset All Picks to 0", type="primary", use_container_width=True) and supabase:
                 supabase.table("picks").delete().neq("username", "").execute()
                 clear_db_cache()
