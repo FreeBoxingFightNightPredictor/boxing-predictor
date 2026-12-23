@@ -2,6 +2,7 @@ import os
 import re
 import json
 import urllib.request
+from fractions import Fraction
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import streamlit as st
@@ -205,9 +206,19 @@ def fetch_live_boxing_odds():
         pass
     return odds_map
 
-def get_bout_odds_badge(fighter_a, fighter_b, odds_map):
-    if not odds_map:
+def _dec_to_frac(dec_val):
+    try:
+        v = float(dec_val) - 1.0
+        if v <= 0:
+            return "EVS"
+        fr = Fraction(v).limit_denominator(25)
+        return "EVS" if (fr.numerator == 1 and fr.denominator == 1) else f"{fr.numerator}/{fr.denominator}"
+    except Exception:
         return ""
+
+def get_split_fighter_odds(fighter_a, fighter_b, odds_map):
+    if not odds_map:
+        return "", ""
     fa, fb = str(fighter_a or "").strip().lower(), str(fighter_b or "").strip().lower()
     hit = odds_map.get(f"{fa}|{fb}")
     if not hit:
@@ -218,6 +229,9 @@ def get_bout_odds_badge(fighter_a, fighter_b, odds_map):
                 hit = v
                 break
     if not hit:
-        return ""
+        return "", ""
     pa, pb, imp_a, imp_b = hit
-    return f"<span class='badge-pill' style='background:#0f172a; color:#93c5fd; border:1px solid #1d4ed8; margin-right:5px;'>📊 {imp_a}% ({pa:.2f}) vs {imp_b}% ({pb:.2f})</span>"
+    fa_frac, fb_frac = _dec_to_frac(pa), _dec_to_frac(pb)
+    red_sub = f"<div style='font-size:11px;font-weight:700;color:#fca5a5;margin-top:3px;'>📊 {fa_frac} <span style='color:#94a3b8;font-weight:600;'>({pa:.2f} • {imp_a}%)</span></div>"
+    blue_sub = f"<div style='font-size:11px;font-weight:700;color:#93c5fd;margin-top:3px;'>📊 {fb_frac} <span style='color:#94a3b8;font-weight:600;'>({pb:.2f} • {imp_b}%)</span></div>"
+    return red_sub, blue_sub
