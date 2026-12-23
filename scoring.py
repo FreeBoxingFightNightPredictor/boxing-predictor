@@ -51,7 +51,7 @@ def format_uk_dual_odds(odds_val):
         return "Odds TBD"
     frac_val = dec - 1.0
     best_num, best_den, best_err = 1, 1, 999.0
-    for den in:
+    for den in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 25, 33, 40, 50, 66, 100):
         num = max(1, round(frac_val * den))
         err = abs((num / den) - frac_val)
         if err < best_err:
@@ -177,8 +177,9 @@ def render_crowd_bar(fight_row, all_picks):
     tot = len(fp)
     ca = sum(1 for p in fp if p["pick_winner"] == fight_row["fighter_a"])
     cb = sum(1 for p in fp if p["pick_winner"] == fight_row["fighter_b"])
-    cd = tot - ca - cb
-    pa, pb, pd_pct = round(ca * 100 / tot), round(cb * 100 / tot), max(0, 100 - round(ca * 100 / tot) - round(cb * 100 / tot))
+    pa = round(ca * 100 / tot)
+    pb = round(cb * 100 / tot)
+    pd_pct = max(0, 100 - pa - pb)
     st.markdown(
         f"<div style='font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;margin-top:4px;'>"
         f"<span>🟥 {pa}%</span><span>🤝 {pd_pct}% ({tot} picks)</span><span>{pb}% 🟦</span></div>"
