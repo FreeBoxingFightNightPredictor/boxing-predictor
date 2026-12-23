@@ -21,7 +21,7 @@ from media import (
 )
 from auth_db import (
     supabase, clear_db_cache, send_admin_alert_email, pack_pin_and_recovery,
-    get_league_roster, leave_local_league, update_user_credentials_everywhere,
+    get_league_roster, leave_local_league, update_user_credentials_everywhere, generate_invite_code,
 )
 
 APP_SHARE_URL = "https://streamlit.app"
@@ -152,14 +152,17 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             "<div style='background:linear-gradient(90deg,#151924 0%,#261a0c 100%);border:1px solid rgba(212,175,55,0.55);border-radius:12px;padding:8px 12px;margin:4px 0 6px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;'>"
             "<div style='min-width:0;'>"
             "<div style='font-size:11px;font-weight:900;color:#e5c158;letter-spacing:0.3px;'>🏟️ HOSTING A BOXING CLUB, PUB OR SHOW NIGHT?</div>"
-            "<div style='font-size:11.5px;color:#e2e8f0;margin-top:1px;'>Free branded league • Custom bout card • Sponsor banner • Printable A4 QR poster & Live TV Leaderboard</div>"
+            "<div style='font-size:11.5px;color:#e2e8f0;margin-top:1px;'>Free branded league • Upload your club & sponsor logos • Custom bout card • A4 QR poster & Live TV Leaderboard</div>"
             "</div>"
             "<span style='flex-shrink:0;background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800;'>100% FREE</span>"
             "</div>",
             unsafe_allow_html=True,
         )
     with st.expander("✨ Request Free VIP League & Poster Setup (Done For You)", expanded=False):
-        st.caption("Tell us about your club, pub, or fight night—we'll build your branded predictor, load your bouts, and send your ready-to-print QR poster.")
+        st.caption("Upload your club/pub logo & sponsor logo below—we'll build your branded predictor in 1 click and send your A4 QR poster & TV link.")
+        u1, u2 = st.columns(2)
+        up_club_logo = u1.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"vip_clg_{key_prefix}")
+        up_spon_logo = u2.file_uploader("🤝 Sponsor Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"vip_slg_{key_prefix}")
         with st.form(f"concierge_{key_prefix}"):
             c1, c2 = st.columns(2)
             c_org = c1.text_input("Club / Pub / Show Name *", placeholder="e.g. Witham ABC / The Red Lion").strip()
@@ -167,15 +170,27 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             c3, c4 = st.columns(2)
             c_contact = c3.text_input("Your Name & WhatsApp / Email *", placeholder="e.g. Dave • 07700 900123").strip()
             c_date = c4.text_input("Event Date & Est. Players", placeholder="e.g. Sat 23 Jan • ~40 people").strip()
-            c_card = st.selectbox("Fight Card Needed", ["📺 Pro TV Fight Night", "🥊 Custom Amateur / Club Bouts", "🔥 Both Pro + Custom Bouts"])
-            c_note = st.text_input("Sponsors, Prizes or Extra Details (Optional)", placeholder="e.g. Sponsored by Smith Scaffolding • £50 bar tab prize").strip()
+            c5, c6 = st.columns(2)
+            c_prize = c5.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab").strip()
+            c_spon = c6.text_input("Sponsor Name / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding").strip()
+            c_note = st.text_input("Bouts / Card Notes (Optional)", placeholder="e.g. Pro TV card + 4 club amateur bouts").strip()
             if st.form_submit_button("🚀 Request Free VIP Setup", type="primary", use_container_width=True):
                 if not c_org or not c_contact:
                     st.error("⚠️ Please enter your Club/Pub Name and WhatsApp or Email so we can send your poster.")
                 else:
-                    body = f"Venue/Club: {c_org}\nType: {v_type}\nContact: {c_contact}\nDate & Size: {c_date}\nCard Needed: {c_card}\nNotes/Sponsors: {c_note}"
-                    send_admin_alert_email(f"👑 VIP Setup Request: {c_org}", body)
-                    st.success("✅ VIP Request Received! We'll build your branded league, load your bouts, and send your QR poster & TV link shortly.")
+                    cl_b64 = encode_logo_to_b64(up_club_logo)
+                    sp_b64 = encode_logo_to_b64(up_spon_logo)
+                    req_id = f"REQ_{int(datetime.now().timestamp())}"
+                    req_meta = json.dumps({"org": c_org, "type": v_type, "contact": c_contact, "date": c_date, "note": c_note})
+                    brand_blob = pack_league_branding(c_prize[:80], cl_b64, c_spon[:90], sp_b64, [], req_meta)
+                    if supabase:
+                        supabase.table("leagues").insert({
+                            "league_name": req_id, "invite_code": "PENDING", "creator_username": c_contact[:40],
+                            "selected_fights": "", "prize_note": brand_blob, "members": f"VIPREQ:{req_meta}",
+                        }).execute()
+                        clear_db_cache()
+                    send_admin_alert_email(f"👑 VIP Setup Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nContact: {c_contact}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nNotes: {c_note}")
+                    st.success("✅ VIP Request Received with your logos! We'll build your branded league and send your QR poster & TV link shortly.")
 def _fetch_espn_upcoming_bouts():
     found = []
     try:
@@ -253,19 +268,21 @@ def render_host_league_manager(league_code, active_user, all_fights, all_leagues
 def render_full_admin_panel(all_fights, all_leagues, all_picks):
     open_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "OPEN")
     fin_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "FINISHED")
-    lg_cnt = sum(1 for k in all_leagues if k != "GLOBAL")
+    vip_reqs = [k for k in all_leagues if k.startswith("REQ_")]
+    lg_cnt = sum(1 for k in all_leagues if k != "GLOBAL" and not k.startswith("REQ_"))
 
     st.markdown(
         f"<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#0b0e14;border:1px solid rgba(212,175,55,0.45);border-radius:12px;padding:8px 6px;margin:6px 0 8px 0;text-align:center;'>"
         f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>🟢 OPEN</div><div style='font-size:17px;font-weight:900;color:#fff;'>{open_cnt}</div></div>"
         f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>✅ GRADED</div><div style='font-size:17px;font-weight:900;color:#10b981;'>{fin_cnt}</div></div>"
+        f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>👑 VIP REQS</div><div style='font-size:17px;font-weight:900;color:#f87171;'>{len(vip_reqs)}</div></div>"
         f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>🏟️ CLUBS</div><div style='font-size:17px;font-weight:900;color:#e5c158;'>{lg_cnt}</div></div>"
-        f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>📋 PICKS</div><div style='font-size:17px;font-weight:900;color:#60a5fa;'>{len(all_picks)}</div></div>"
         f"</div>",
         unsafe_allow_html=True,
     )
 
-    adm_sec = st.segmented_control("Admin Section:", ["🏁 Grade", "➕ Add / Bulk", "✏️ Edit / Delay", "🏟️ / 👥"], default="🏁 Grade", key="adm_sec_nav", label_visibility="collapsed") or "🏁 Grade"
+    adm_tabs = ["🏁 Grade", "➕ Add / Bulk", "✏️ Edit / Delay", f"👑 VIP ({len(vip_reqs)})"]
+    adm_sec = st.segmented_control("Admin Section:", adm_tabs, default=adm_tabs[3] if vip_reqs else adm_tabs[0], key="adm_sec_nav", label_visibility="collapsed") or adm_tabs[0]
 
     if adm_sec == "🏁 Grade":
         open_f = sorted([f for f in all_fights if f["status"] == "OPEN"], key=lambda x: str(x.get("lock_time") or ""))
@@ -322,7 +339,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 bd1, bt1 = st.columns(2)
                 b_date = bd1.date_input("Card Date", value=uk_now.date())
                 b_time = bt1.time_input("Card Lock Time (UK)", value=time(20, 0))
-                raw_lines = st.text_area("Paste Bouts (add [2X] on Main Event line):", height=130, placeholder="Tyson Fury vs Oleksandr Usyk [2X]\nFabio Wardley vs Frazer Clarke\nHamzah Sheeraz vs Austin Williams")
+                raw_lines = st.text_area("Paste Bouts (add [2X] on Main Event line):", height=130, placeholder="Tyson Fury vs Oleksandr Usyk [2X]\nFabio Wardley vs Frazer Clarke")
                 if st.form_submit_button("🚀 Import Entire Fight Card", type="primary", use_container_width=True) and raw_lines.strip() and supabase:
                     iso_utc = datetime.combine(b_date, b_time, tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
                     base_ts = int(datetime.now().timestamp())
@@ -358,10 +375,11 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     supabase.table("fights").insert({"id": f"pro_{int(datetime.now().timestamp())}", "event_name": ev, "fighter_a": fa, "fighter_b": fb, "weight_class": wc_final, "lock_time": iso_utc, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
                     clear_db_cache()
                     st.rerun()
+
     elif adm_sec == "✏️ Edit / Delay":
         open_evs = sorted({f.get("event_name") or "Pro Fight Night" for f in all_fights if f["status"] == "OPEN"})
         if open_evs:
-            with st.expander("⏰ Fight Night Ringwalk Delay Shifter (Bulk Shift Event)", expanded=True):
+            with st.expander("⏰ Fight Night Ringwalk Delay Shifter", expanded=True):
                 sel_ev = st.selectbox("Select Event Running Late:", open_evs, key="adm_delay_ev")
                 d_mins = st.segmented_control("Shift All Open Bouts By:", [-15, 15, 30, 60], default=30, format_func=lambda m: f"{m:+d} min") or 30
                 dc1, dc2 = st.columns(2)
@@ -400,14 +418,66 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                         supabase.table("fights").delete().eq("id", ef["id"]).execute()
                         clear_db_cache()
                         st.rerun()
-
     else:
+        if "vip_built_pack" in st.session_state:
+            vp = st.session_state["vip_built_pack"]
+            st.success(f"🎉 **{vp['code']}** is LIVE with Club & Sponsor Logos!")
+            st.link_button("📲 Send VIP Welcome Kit & Magic Link on WhatsApp", build_whatsapp_url(vp["wa_msg"]), type="primary", use_container_width=True)
+            st.download_button("🖨️ Download Ready-to-Print A4 QR Poster (.pdf)", vp["pdf"], f"{vp['code'].lower()}-vip-poster.pdf", "application/pdf", use_container_width=True)
+            st.code(vp["magic_link"], language=None)
+
+        if vip_reqs:
+            st.markdown("### 👑 1-Click VIP Setup Queue")
+            sel_req = st.selectbox("Select Pending VIP Request:", vip_reqs, key="adm_vip_sel")
+            r_row = all_leagues[sel_req]
+            r_prize, r_clogo, r_spon, r_slogo, _, r_meta_raw = unpack_league_branding(r_row.get("prize_note", ""))
+            try:
+                r_meta = json.loads(r_meta_raw) if r_meta_raw else {}
+            except Exception:
+                r_meta = {}
+            st.info(f"**{r_meta.get('org', sel_req)}** ({r_meta.get('type', '')})\n\n📞 Contact: **{r_meta.get('contact', '')}** • 📅 {r_meta.get('date', '')}\n\n📝 {r_meta.get('note', '')}")
+            p1, p2 = st.columns(2)
+            if r_clogo:
+                p1.image(io.BytesIO(base64.b64decode(r_clogo)), caption="Uploaded Club Logo", width=90)
+            if r_slogo:
+                p2.image(io.BytesIO(base64.b64decode(r_slogo)), caption="Uploaded Sponsor Logo", width=90)
+
+            pro_dates = {get_tiered_date_bucket(f.get("lock_time"))[0]: get_tiered_date_bucket(f.get("lock_time"))[1] for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"}
+            sug_code = re.sub(r"[^A-Z0-9]", "", r_meta.get("org", "CLUB").upper())[:14] or "CLUBVIP"
+            with st.form("adm_1click_vip"):
+                vc1, vc2, vc3 = st.columns(3)
+                new_lg_code = vc1.text_input("League Code", value=sug_code).strip().upper()
+                new_host_u = vc2.text_input("Host Nickname", value=re.sub(r"[^a-zA-Z0-9_]", "", r_meta.get("org", "Host").replace(" ", ""))[:15] or "ClubHost").strip()
+                new_host_pin = vc3.text_input("Host PIN", value="2026").strip()
+                inc_dates = st.multiselect("Include Pro Fight Dates:", list(pro_dates.keys()), default=list(pro_dates.keys()), format_func=lambda k: pro_dates[k])
+                b_launch, b_del = st.columns(2)
+                if b_launch.form_submit_button("⚡ 1-Click Build League & Poster", type="primary", use_container_width=True) and supabase:
+                    if new_lg_code and new_lg_code != "GLOBAL" and new_lg_code not in all_leagues:
+                        inv_c = generate_invite_code()
+                        packed_pw = pack_pin_and_recovery(new_host_pin)
+                        final_brand = pack_league_branding(r_prize, r_clogo, r_spon, r_slogo)
+                        sel_toks = ",".join([f"DATE:{k}" for k in inc_dates])
+                        supabase.table("leagues").insert({"league_name": new_lg_code, "invite_code": inv_c, "creator_username": new_host_u, "selected_fights": sel_toks, "prize_note": final_brand, "members": f"AUTH:{new_host_u}:{packed_pw}"}).execute()
+                        supabase.table("leagues").delete().eq("league_name", sel_req).execute()
+                        clear_db_cache()
+                        join_lnk = build_invite_link(new_lg_code, inv_c)
+                        magic_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': new_lg_code, 'host': new_host_u, 'key': new_host_pin})}"
+                        tv_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'tv', 'league': new_lg_code})}"
+                        wa_txt = f"🥊 Your {r_meta.get('org', new_lg_code)} Fight Night Predictor is LIVE!\n\n👥 Player Join Link (Code: {inv_c}):\n{join_lnk}\n\n👑 Host Control Panel (1-Tap Login):\n{magic_lnk}\n\n📺 Venue Big-Screen TV Leaderboard:\n{tv_lnk}"
+                        pdf_out = build_qr_flyer_pdf_bytes(new_lg_code, inv_c, join_lnk, r_prize, r_clogo, r_spon, r_slogo)
+                        st.session_state["vip_built_pack"] = {"code": new_lg_code, "wa_msg": wa_txt, "pdf": pdf_out, "magic_link": magic_lnk}
+                        st.rerun()
+                if b_del.form_submit_button("🗑️ Dismiss Request", use_container_width=True) and supabase:
+                    supabase.table("leagues").delete().eq("league_name", sel_req).execute()
+                    clear_db_cache()
+                    st.rerun()
+
         if st.button("🔄 Force Refresh Database Cache", use_container_width=True):
             clear_db_cache()
             st.rerun()
-        priv_lgs = [k for k in sorted(all_leagues.keys()) if k != "GLOBAL"]
+        priv_lgs = [k for k in sorted(all_leagues.keys()) if k != "GLOBAL" and not k.startswith("REQ_")]
         if priv_lgs:
-            with st.expander(f"🏟️ Private Club / Pub Leagues ({len(priv_lgs)})", expanded=False):
+            with st.expander(f"🏟️ Active Private Leagues ({len(priv_lgs)})", expanded=False):
                 sel_l = st.selectbox("Manage League:", priv_lgs, key="adm_lg_sel")
                 l_obj = all_leagues[sel_l]
                 roster = get_league_roster(sel_l, all_leagues, all_picks)
