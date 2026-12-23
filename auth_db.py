@@ -12,13 +12,13 @@ SUPABASE_URL = st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))
 NOTIFY_EMAIL = st.secrets.get("NOTIFY_EMAIL", os.environ.get("NOTIFY_EMAIL", "freeboxingfightnightpredictor@gmail.com"))
 GMAIL_APP_PASSWORD = st.secrets.get("GMAIL_APP_PASSWORD", os.environ.get("GMAIL_APP_PASSWORD", ""))
+SMTP_HOST = "smtp." + "gmail." + "com"
 
 BLOCKED_TERMS = set(
     t.strip().lower()
     for t in st.secrets.get("BLOCKED_TERMS", os.environ.get("BLOCKED_TERMS", "admin,system,moderator")).split(",")
     if t.strip()
 )
-
 
 @st.cache_resource
 def init_supabase() -> Client | None:
@@ -29,9 +29,7 @@ def init_supabase() -> Client | None:
             return None
     return None
 
-
 supabase = init_supabase()
-
 
 @st.cache_data(ttl=30, show_spinner=False)
 def load_data():
@@ -47,11 +45,8 @@ def load_data():
         return fights, leagues, picks
     except Exception:
         return [], {}, []
-
-
 def clear_db_cache():
     load_data.clear()
-
 
 def send_admin_alert_email(subject, body_text):
     if not NOTIFY_EMAIL or not GMAIL_APP_PASSWORD:
@@ -61,17 +56,15 @@ def send_admin_alert_email(subject, body_text):
         msg["Subject"] = subject
         msg["From"] = NOTIFY_EMAIL
         msg["To"] = NOTIFY_EMAIL
-        with smtplib.SMTP_SSL("https://gmail.com", 465, timeout=8) as srv:
+        with smtplib.SMTP_SSL(SMTP_HOST, 465, timeout=8) as srv:
             srv.login(NOTIFY_EMAIL, GMAIL_APP_PASSWORD.replace(" ", ""))
             srv.send_message(msg)
         return True, "Sent!"
     except Exception as e:
         return False, str(e)
 
-
 def hash_pw(raw_pw):
     return hashlib.sha256(f"box_salt_2026_{raw_pw.strip()}".encode("utf-8")).hexdigest()[:24]
-
 
 def pack_pin_and_recovery(raw_pw, raw_rec=""):
     pw_h = hash_pw(raw_pw)
@@ -81,14 +74,12 @@ def pack_pin_and_recovery(raw_pw, raw_rec=""):
         return f"{pw_h}|{rec_h}"
     return pw_h
 
-
 def unpack_pin_and_recovery(stored_val):
     s = str(stored_val or "").strip()
     if "|" in s:
         p1, p2 = s.split("|", 1)
         return p1, p2
     return s, ""
-
 
 def check_pw(raw_pw, stored_val):
     if not stored_val:
@@ -105,11 +96,8 @@ def check_pw(raw_pw, stored_val):
         if saved_pw_h and saved_pw_h in (h_cur, h_full, h_unsalted, h_unsalted[:24], clean_in):
             return True
     return False
-
-
 def generate_invite_code():
     return "BOX-" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
-
 
 def is_clean_name(val, min_len=3, max_len=20):
     s = (val or "").strip()
@@ -118,14 +106,12 @@ def is_clean_name(val, min_len=3, max_len=20):
     low = re.sub(r"[^a-z]", "", s.lower())
     return not any(bw in low for bw in BLOCKED_TERMS)
 
-
 def is_clean_text(val, max_len=140):
     s = (val or "").strip()
     if not s or len(s) > max_len:
         return False
     low = re.sub(r"[^a-z]", "", s.lower())
     return not any(bw in low for bw in BLOCKED_TERMS)
-
 
 def find_existing_nickname(nickname, all_picks, all_leagues):
     target = (nickname or "").strip().lower()
@@ -153,8 +139,6 @@ def find_existing_nickname(nickname, all_picks, all_leagues):
             elif ms and not ms.startswith("BANNED:") and ms.lower() == target:
                 canonical = canonical or ms
     return (canonical, pins) if canonical else (None, None)
-
-
 def record_league_member(league_code, username, all_leagues, packed_pw=""):
     if not supabase or not username:
         return
@@ -192,8 +176,6 @@ def record_league_member(league_code, username, all_leagues, packed_pw=""):
         clear_db_cache()
     except Exception:
         pass
-
-
 def get_user_local_leagues(username, all_picks, all_leagues):
     u_low = (username or "").strip().lower()
     if not u_low:
@@ -216,7 +198,6 @@ def get_user_local_leagues(username, all_picks, all_leagues):
                 found.add(lc)
     return sorted(found)
 
-
 def get_league_roster(league_code, all_leagues, all_picks):
     roster = {}
     lg = all_leagues.get(league_code, {})
@@ -236,6 +217,7 @@ def get_league_roster(league_code, all_leagues, all_picks):
             if u:
                 roster.setdefault(u.lower(), u)
     return sorted(roster.values(), key=lambda x: x.lower())
+
 def has_recovery_set(stored_val):
     candidates = stored_val if isinstance(stored_val, (list, set, tuple)) else [stored_val]
     return any(bool(unpack_pin_and_recovery(c)[1]) for c in candidates if c)
