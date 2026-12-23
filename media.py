@@ -165,3 +165,16 @@ def build_whatsapp_url(share_text):
     encoded = urllib.parse.quote(str(share_text or ""), safe="")
     wa_base = "https://" + "api.whatsapp." + "com/send?text="
     return f"{wa_base}{encoded}"
+def draw_sponsor_footer_strip(draw_obj, canvas_w, y_top, spon_txt="", slogo_b64="", extra_sponsors=None):
+    all_sp = get_all_sponsors(spon_txt, slogo_b64, extra_sponsors)
+    if not all_sp:
+        return y_top
+    f_sp = load_pill_font(26, True)
+    labels = [s.get("text", "").strip() for s in all_sp if s.get("text", "").strip()]
+    if labels:
+        draw_obj.text((canvas_w // 2, y_top), "SPONSORED BY: " + " • ".join(labels[:3]), fill=(229, 193, 88), font=f_sp, anchor="mt")
+        return y_top + 42
+    return y_top
+
+build_whatsapp_share_url = build_whatsapp_url
+get_logo_b64 = get_default_brand_logo_b64
