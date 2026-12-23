@@ -16,7 +16,7 @@ html, body, .stApp {
 
 div[data-testid="stRadio"] > div {
     display: grid !important;
-    grid-template-columns: repeat(4, 1fr) !important;
+    grid-template-columns: repeat(5, 1fr) !important;
     background: #0b0e14;
     padding: 4px;
     border-radius: 14px;
