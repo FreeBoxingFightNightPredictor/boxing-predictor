@@ -117,6 +117,7 @@ def get_tiered_date_bucket(lock_time_str):
     if dt_uk.year < now_uk.year or (dt_uk.year == now_uk.year and dt_uk.month < now_uk.month):
         return f"M-{dt_uk.strftime('%Y-%m')}", f"📁 {dt_uk.strftime('%b %Y')}", int(datetime(dt_uk.year, dt_uk.month, 1, tzinfo=uk_tz).timestamp())
     return f"D-{dt_uk.strftime('%Y-%m-%d')}", dt_uk.strftime("%a %d %b"), int(dt_uk.timestamp())
+
 def get_countdown_badge(lock_time_str, status="OPEN"):
     st_up = (status or "OPEN").upper()
     if st_up == "FINISHED":
@@ -139,7 +140,6 @@ def get_countdown_badge(lock_time_str, status="OPEN"):
         return f"<span class='badge-pill' style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;'>🔔 {mins}m LEFT</span>"
     except Exception:
         return ""
-
 def calculate_fight_points(pick_row, fight_row):
     if not fight_row or (fight_row.get("status") or "").upper() != "FINISHED":
         return 0, False
@@ -170,6 +170,7 @@ def calculate_fight_points(pick_row, fight_row):
                 pts += 5
                 exact = True
     return pts * mult, exact
+
 def compute_player_summary(user_picks_list, fight_lookup):
     pts_tot, exact_tot, wins_tot, scored_tot, streak, best_streak = 0, 0, 0, 0, 0, 0
     ordered = sorted(user_picks_list, key=lambda x: str(fight_lookup.get(x["fight_id"], {}).get("lock_time") or ""))
@@ -201,40 +202,28 @@ def render_crowd_bar(fight_row, all_picks):
     pd_pct = max(0, 100 - pa - pb)
     st.markdown(f"<div style='font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;margin-top:4px;'><span>🟥 {pa}%</span><span>🤝 {pd_pct}% ({tot} picks)</span><span>{pb}% 🟦</span></div><div style='display:flex;height:5px;border-radius:99px;overflow:hidden;background:#1e293b;margin-bottom:6px;'><div style='width:{pa}%;background:#dc2626;'></div><div style='width:{pd_pct}%;background:#64748b;'></div><div style='width:{pb}%;background:#2563eb;'></div></div>", unsafe_allow_html=True)
 
-@st.cache_data(ttl=7200, show_spinner=False)
+@st.cache_data(ttl=3600, show_spinner=False)
 def fetch_live_boxing_odds():
+    odds_key = st.secrets.get("ODDS_API_KEY", "")
     odds_map = {}
-    hdrs = {"User-Agent": "Mozilla/5.0"}
+    if not odds_key:
+        return odds_map
     try:
-        espn_u = "https://" + "site.api.espn." + "com/apis/site/v2/sports/boxing/scoreboard"
-        with urllib.request.urlopen(urllib.request.Request(espn_u, headers=hdrs), timeout=6) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        for ev in data.get("events", []):
-            for comp in ev.get("competitions", []):
-                odds_l = comp.get("odds") or []
-                comps = comp.get("competitors", [])
-                if odds_l and len(comps) == 2:
-                    o0 = odds_l[0]
-                    n1 = (comps[0].get("athlete", {}).get("displayName") or "").strip().lower()
-                    n2 = (comps[1].get("athlete", {}).get("displayName") or "").strip().lower()
-                    ml1 = (o0.get("homeTeamOdds") or {}).get("moneyLine") or (o0.get("awayTeamOdds") or {}).get("moneyLine")
-                    ml2 = (o0.get("awayTeamOdds") or {}).get("moneyLine") or (o0.get("homeTeamOdds") or {}).get("moneyLine")
-                    if n1 and ml1:
-                        odds_map[n1], odds_map[n1.split()[-1]] = str(ml1), str(ml1)
-                    if n2 and ml2:
-                        odds_map[n2], odds_map[n2.split()[-1]] = str(ml2), str(ml2)
-    except Exception:
-        pass
-    try:
-        dk_u = "https://" + "sportsbook-nash.draftkings." + "com/api/sportscontent/dkusnj/v1/leagues/42648/categories/487"
-        with urllib.request.urlopen(urllib.request.Request(dk_u, headers=hdrs), timeout=6) as resp:
-            dk = json.loads(resp.read().decode("utf-8"))
-        for sel in dk.get("selections", []):
-            lbl = (sel.get("label") or "").strip().lower()
-            dec = sel.get("displayOdds", {}).get("decimal") or sel.get("trueOdds")
-            if lbl and dec:
-                odds_map.setdefault(lbl, str(dec))
-                odds_map.setdefault(lbl.split()[-1], str(dec))
+        host = "api." + "the-odds-api." + "com"
+        u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={odds_key}&regions=uk,eu,us&markets=h2h&oddsFormat=decimal"
+        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            events = json.loads(resp.read().decode("utf-8"))
+        for ev in events:
+            for bm in (ev.get("bookmakers") or []):
+                for mk in (bm.get("markets") or []):
+                    if mk.get("key") == "h2h":
+                        for out in (mk.get("outcomes") or []):
+                            nm = (out.get("name") or "").strip().lower()
+                            pr = out.get("price")
+                            if nm and pr:
+                                odds_map.setdefault(nm, str(pr))
+                                odds_map.setdefault(nm.split()[-1], str(pr))
     except Exception:
         pass
     return odds_map
