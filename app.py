@@ -253,9 +253,11 @@ if current_tab == "🥊 Card":
         for item in avail_fights:
             bk, bl, _ = get_tiered_date_bucket(item.get("lock_time"))
             d_groups.setdefault(bk, {"label": bl, "fights": []})["fights"].append(item)
-        s_dkeys = sorted(d_groups.keys(), key=lambda k: (0 if k.startswith("Y-") else (1 if k.startswith("M-") else 2), k))
-        today_dk = f"D-{datetime.now(ZoneInfo('Europe/London')).strftime('%Y-%m-%d')}"
-        def_dk = next((k for k in s_dkeys if k.startswith("D-") and k >= today_dk), s_dkeys[-1])
+        now_uk = datetime.now(ZoneInfo("Europe/London"))
+        cur_ym = f"M-{now_uk.strftime('%Y-%m')}"
+        today_dk = f"D-{now_uk.strftime('%Y-%m-%d')}"
+        s_dkeys = sorted(d_groups.keys(), key=lambda k: (0 if k.startswith("M-") and k < cur_ym else (1 if k.startswith("D-") else (2 if k.startswith("M-") else 3)), k))
+        def_dk = next((k for k in s_dkeys if (k.startswith("D-") and k >= today_dk) or (k.startswith("M-") and k >= cur_ym) or k.startswith("Y-")), s_dkeys[-1])
         d_opts = [f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})" for k in s_dkeys]
         d_map = {f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})": k for k in s_dkeys}
         chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_dk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
