@@ -3,7 +3,8 @@ import re
 import io
 import base64
 import random
-from datetime import datetime
+import hashlib
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
@@ -22,9 +23,10 @@ from media import (
 )
 from auth_db import (
     supabase, load_data, clear_db_cache, send_admin_alert_email,
-    pack_pin_and_recovery, check_pw, generate_invite_code,
-    is_clean_name, find_existing_nickname,
+    pack_pin_and_recovery, unpack_pin_and_recovery, hash_pw, check_pw,
+    generate_invite_code, is_clean_name, find_existing_nickname,
     record_league_member, get_user_local_leagues, get_league_roster,
+    has_recovery_set, check_recovery_word, update_user_credentials_everywhere, leave_local_league,
 )
 from features import (
     APP_SHARE_URL, build_invite_link, build_social_urls, render_footer,
@@ -47,6 +49,17 @@ qp_view = qp.get("view", "").strip().lower()
 qp_host = qp.get("host", "").strip()
 qp_key = qp.get("key", "").strip()
 
+def get_tv_state_sig(tv_lg):
+    if not supabase:
+        return ""
+    try:
+        f_r = supabase.table("fights").select("id,status,actual_winner,actual_method,actual_round").execute().data or []
+        p_r = supabase.table("picks").select("username,fight_id,league_code,pick_winner,pick_method,pick_round").execute().data or []
+        f_s = sorted(f"{r['id']}:{r.get('status')}:{r.get('actual_winner')}:{r.get('actual_method')}:{r.get('actual_round')}" for r in f_r)
+        p_s = sorted(f"{r.get('username')}:{r.get('fight_id')}:{r.get('league_code')}:{r.get('pick_winner')}" for r in p_r if (r.get("league_code") or "GLOBAL").upper() == tv_lg or tv_lg == "GLOBAL")
+        return hashlib.sha256(("|".join(f_s) + "||" + "|".join(p_s)).encode()).hexdigest()[:16]
+    except Exception:
+        return ""
 
 def render_league_branding(league_name, prize_txt="", logo_b64="", spon_txt="", slogo_b64="", extra_sp=None, hof_txt=""):
     if logo_b64 or prize_txt:
@@ -65,30 +78,22 @@ def render_league_branding(league_name, prize_txt="", logo_b64="", spon_txt="", 
     if all_sp:
         slot = all_sp[int(datetime.now().timestamp() // 8) % len(all_sp)]
         img_h = f"<img src='data:image/png;base64,{slot['logo']}' style='height:38px; border-radius:6px;'/>" if slot.get("logo") else ""
-        st.markdown(
-            f"<div class='sponsor-card'>{img_h}<div><div style='font-size:10px; color:#e5c158; font-weight:800;'>🤝 OFFICIAL LOCAL SPONSOR</div>"
-            f"<div style='font-size:13px; color:#fff; font-weight:600;'>{slot.get('text') or league_name}</div></div></div>",
-            unsafe_allow_html=True,
-        )
-
-
+        st.markdown(f"<div class='sponsor-card'>{img_h}<div><div style='font-size:10px; color:#e5c158; font-weight:800;'>🤝 OFFICIAL LOCAL SPONSOR</div><div style='font-size:13px; color:#fff; font-weight:600;'>{slot.get('text') or league_name}</div></div></div>", unsafe_allow_html=True)
 if qp_league and qp_host and qp_key and qp_league in all_leagues and not st.session_state.get("profile_confirmed"):
     _, h_pins = find_existing_nickname(qp_host, all_picks, all_leagues)
     if h_pins and check_pw(qp_key, h_pins):
-        st.session_state["active_user"] = qp_host
-        st.session_state["active_pw"] = qp_key
-        st.session_state["active_league"] = qp_league
-        st.session_state["active_invite"] = all_leagues[qp_league].get("invite_code", "")
-        st.session_state["profile_confirmed"] = True
-        st.session_state["next_tab"] = "🏟️ Host"
+        st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = qp_host, qp_key, qp_league, all_leagues[qp_league].get("invite_code", ""), True, "🏟️ Host"
         st.query_params.clear()
         st.rerun()
+
 if qp_view == "tv":
     tv_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
     tv_info = all_leagues.get(tv_lg, {})
     tv_prize, tv_logo, tv_spon, tv_slogo, tv_ex, tv_hof = unpack_league_branding(tv_info.get("prize_note", ""))
     tv_code = tv_info.get("invite_code", "") if tv_lg != "GLOBAL" else ""
     tv_join = build_invite_link(tv_lg, tv_code) if (tv_lg != "GLOBAL" and tv_code) else APP_SHARE_URL
+    if "tv_sig" not in st.session_state:
+        st.session_state["tv_sig"] = get_tv_state_sig(tv_lg)
 
     t1, t2 = st.columns([4, 1])
     t1.markdown(f"<h2 style='margin:0; font-family:Cinzel,serif; color:#e5c158;'>📺 LIVE LEADERBOARD — {tv_lg if tv_lg != 'GLOBAL' else 'MAIN PRO CARD'}</h2>", unsafe_allow_html=True)
@@ -98,7 +103,11 @@ if qp_view == "tv":
 
     @st.fragment(run_every=8)
     def tv_live_board():
-        clear_db_cache()
+        new_sig = get_tv_state_sig(tv_lg)
+        if new_sig and new_sig != st.session_state.get("tv_sig"):
+            st.session_state["tv_sig"] = new_sig
+            clear_db_cache()
+            st.rerun()
         f_live, l_live, p_live = load_data()
         f_map = {x["id"]: x for x in f_live}
         if tv_spon or tv_slogo or tv_ex or tv_hof:
@@ -116,7 +125,6 @@ if qp_view == "tv":
                 board[ek]["Points"] += pts
                 board[ek]["Exact"] += 1 if ex else 0
                 board[ek]["Winners"] += 1 if pts > 0 else 0
-
         col_l, col_r = st.columns([2.4, 1])
         with col_l:
             if board:
@@ -137,7 +145,6 @@ if qp_view == "tv":
     tv_live_board()
     st.stop()
 
-
 @st.dialog("🔒 Lock In Your Picks")
 def quick_auth_modal(pending_rows, target_lg, target_inv, logo_b64=""):
     st.caption(f"Locking in **{len(pending_rows)}** pick(s) for **{target_lg}** • 100% Free")
@@ -157,38 +164,25 @@ def quick_auth_modal(pending_rows, target_lg, target_inv, logo_b64=""):
                 final_u = canon_u or u_in
                 packed_pw = pack_pin_and_recovery(p_in, r_in)
                 for row in pending_rows:
-                    row["username"] = final_u
-                    row["pin"] = packed_pw
+                    row["username"], row["pin"] = final_u, packed_pw
                 if supabase:
                     supabase.table("picks").upsert(pending_rows, on_conflict="username,fight_id,league_code").execute()
                     record_league_member(target_lg, final_u, all_leagues, packed_pw)
                     clear_db_cache()
-                st.session_state["active_user"] = final_u
-                st.session_state["active_pw"] = p_in
-                st.session_state["active_league"] = target_lg
-                st.session_state["active_invite"] = target_inv
-                st.session_state["profile_confirmed"] = True
+                st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = final_u, p_in, target_lg, target_inv, True
                 st.session_state["confirm_popup"] = {"player": final_u, "league": target_lg, "invite": target_inv, "picks": pending_rows, "logo": logo_b64}
                 st.session_state["next_tab"] = "📋 Slip"
                 st.rerun()
-
-
 invited_lg = all_leagues.get(qp_league) if (qp_league and qp_league != "GLOBAL" and qp_league in all_leagues and qp_code == all_leagues[qp_league].get("invite_code", "").upper()) else None
 if invited_lg and not st.session_state.get("active_league"):
-    st.session_state["active_league"] = qp_league
-    st.session_state["active_invite"] = qp_code
+    st.session_state["active_league"], st.session_state["active_invite"] = qp_league, qp_code
 
 is_logged_in = bool(st.session_state.get("profile_confirmed") and st.session_state.get("active_user"))
 active_user = st.session_state.get("active_user", "")
 active_league = st.session_state.get("active_league", "GLOBAL")
 
 logo_b64 = get_default_brand_logo_b64()
-st.markdown(
-    f"<div class='hero-banner'><img src='data:image/png;base64,{logo_b64}' class='hero-logo'/>"
-    f"<div class='hero-text'><h1>FINAL BELL <span>PREDICTOR</span></h1>"
-    f"<p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p></div></div>",
-    unsafe_allow_html=True,
-)
+st.markdown(f"<div class='hero-banner'><img src='data:image/png;base64,{logo_b64}' class='hero-logo'/><div class='hero-text'><h1>FINAL BELL <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p></div></div>", unsafe_allow_html=True)
 
 TABS = ["🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host"]
 if "next_tab" in st.session_state:
@@ -207,8 +201,7 @@ if current_tab == "🥊 Card":
             picked_lg = st.pills("Predictor:", sw_lbls, default=cur_lbl, key="card_lg_sw", label_visibility="collapsed")
             if picked_lg and picked_lg != cur_lbl:
                 new_lg = "GLOBAL" if picked_lg == "🌍 Main Pro" else picked_lg.replace("🏠 ", "").strip()
-                st.session_state["active_league"] = new_lg
-                st.session_state["active_invite"] = all_leagues.get(new_lg, {}).get("invite_code", "")
+                st.session_state["active_league"], st.session_state["active_invite"] = new_lg, all_leagues.get(new_lg, {}).get("invite_code", "")
                 st.rerun()
     lg_info = all_leagues.get(active_league, {})
     inv_code = lg_info.get("invite_code", "") if active_league != "GLOBAL" else ""
@@ -244,6 +237,19 @@ if current_tab == "🥊 Card":
         st.info("No fights scheduled on this card yet.")
     else:
         user_picks = {p["fight_id"]: p for p in all_picks if is_logged_in and p["username"].lower() == active_user.lower() and (p.get("league_code") or "GLOBAL").upper() == active_league}
+        global_picks = {p["fight_id"]: p for p in all_picks if is_logged_in and p["username"].lower() == active_user.lower() and (p.get("league_code") or "GLOBAL").upper() == "GLOBAL"}
+        if is_logged_in and active_league != "GLOBAL":
+            copyable = [gp for fid, gp in global_picks.items() if fid in {x["id"] for x in avail_fights if x["status"] == "OPEN" and not is_locked(x["lock_time"])} and fid not in user_picks]
+            if copyable and st.button(f"📋 Copy My {len(copyable)} Main Pro Pick(s) Into {active_league}", use_container_width=True):
+                for gp in copyable:
+                    fr = fight_lookup[gp["fight_id"]]
+                    st.session_state[f"w_{active_league}_{gp['fight_id']}"] = f"🟥 {gp['pick_winner']}" if gp["pick_winner"] == fr["fighter_a"] else (f"🟦 {gp['pick_winner']}" if gp["pick_winner"] == fr["fighter_b"] else "🤝 Draw")
+                    if gp.get("pick_method") in ["KO/TKO", "Decision"]:
+                        st.session_state[f"m_{active_league}_{gp['fight_id']}"] = "💥 KO/TKO (+3)" if gp["pick_method"] == "KO/TKO" else "📋 Decision (+3)"
+                    gc = round_num_to_group_code(gp.get("pick_round"))
+                    if gc:
+                        st.session_state[f"r_{active_league}_{gp['fight_id']}"] = f"{'⚡' if gc == 2 else ('🔥' if gc == 6 else '🏁')} {ROUND_GROUP_MAP[gc]}"
+                st.rerun()
         d_groups = {}
         for item in avail_fights:
             bk, bl, _ = get_tiered_date_bucket(item.get("lock_time"))
@@ -256,6 +262,14 @@ if current_tab == "🥊 Card":
         chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_dk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
         vis_fights = d_groups[d_map[chosen_d]]["fights"]
         open_vis = [vf for vf in vis_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
+
+        fc1, fc2 = st.columns([2, 1.3])
+        done_cnt = sum(1 for vf in open_vis if st.session_state.get(f"w_{active_league}_{vf['id']}") is not None or vf["id"] in user_picks)
+        if open_vis:
+            fc1.progress(min(1.0, done_cnt / len(open_vis)), text=f"📊 **{done_cnt}/{len(open_vis)}** open bouts picked")
+        f_view = fc2.segmented_control("Show:", ["All", "🆕 Unpicked"], default="All", key=f"fv_{active_league}", label_visibility="collapsed") or "All"
+        shown_fights = [vf for vf in vis_fights if vf["id"] not in user_picks and vf["status"] == "OPEN" and not is_locked(vf["lock_time"])] if f_view.startswith("🆕") else vis_fights
+
         with st.expander("⚙️ Card & League Tools (Randomise, Invite QR, Roster)", expanded=False):
             tc1, tc2 = st.columns(2)
             if tc1.button("🎲 Randomise Open", use_container_width=True, disabled=not open_vis):
@@ -276,15 +290,15 @@ if current_tab == "🥊 Card":
                 if inv_code:
                     render_unpicked_reminder_box(active_league, inv_code, [m for m in roster if m.lower() not in picked_u])
                     render_local_invite_kit(active_league, inv_code, key_suffix="card_drawer", prize_note=lg_prize, logo_b64=lg_logo, spon_txt=lg_spon, slogo_b64=lg_slogo, extra_sponsors=lg_ex)
-
         rows_to_save = []
-        for f in vis_fights:
+        for f in shown_fights:
             locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
             ex_pick = user_picks.get(f["id"], {})
             with st.container(border=True):
-                b1, b2 = st.columns([3, 1.3])
+                b1, b2 = st.columns([2.8, 1.5])
                 b1.caption(f"🏟️ {f['event_name']} • **{format_fight_times(f['lock_time'])}**")
-                b2.markdown(f"<div style='text-align:right;'>{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
+                u_tag = "<span class='badge-pill' style='background:#3b240b; color:#f3d98b; border:1px solid #d4af37; margin-right:4px;'>🆕 UNPICKED</span>" if (not locked and not ex_pick) else ""
+                b2.markdown(f"<div style='text-align:right;'>{u_tag}{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
 
                 rec_a = f"({f['record_a']}) • " if f.get("record_a") else ""
                 rec_b = f" • ({f['record_b']})" if f.get("record_b") else ""
@@ -331,7 +345,6 @@ if current_tab == "🥊 Card":
                             else:
                                 pr = None
                         rows_to_save.append({"username": active_user, "pin": pack_pin_and_recovery(st.session_state.get("active_pw", "")) if is_logged_in else "", "league_code": active_league, "league_pin": inv_code, "fight_id": f["id"], "pick_winner": pw, "pick_method": pm, "pick_round": pr})
-
         if open_vis:
             btn_lbl = f"🔒 Lock In {len(rows_to_save)} Pick(s)" if is_logged_in else f"🔒 Lock In {len(rows_to_save)} Pick(s) (Set PIN)"
             if st.button(btn_lbl, type="primary", use_container_width=True, disabled=(len(rows_to_save) == 0)):
@@ -345,18 +358,19 @@ if current_tab == "🥊 Card":
                 else:
                     quick_auth_modal(rows_to_save, active_league, inv_code, lg_logo)
 
-    render_concierge_setup_box(all_leagues, key_prefix="card_bottom")
+    render_concierge_setup_box(all_leagues, key_prefix="card_bottom", show_banner=True)
+
 elif current_tab == "📋 Slip":
     if "confirm_popup" in st.session_state:
         pop = st.session_state.pop("confirm_popup")
         show_confirmation_modal(pop["player"], pop["league"], pop["picks"], fight_lookup, pop.get("invite", ""), pop.get("logo", ""))
 
     if not is_logged_in:
-        st.subheader("🔓 Log In or Create Free Account")
+        st.subheader("🔓 Log In, Create Account or Recover PIN")
         with st.form("slip_login_form"):
             c1, c2 = st.columns(2)
             lu = c1.text_input("Nickname", placeholder="e.g. RingKing99").strip()
-            lp = c2.text_input("PIN / Password", type="password").strip()
+            lp = c2.text_input("PIN / Password (4+ chars)", type="password").strip()
             if st.form_submit_button("Enter My Slip", type="primary", use_container_width=True):
                 canon_u, saved_pins = find_existing_nickname(lu, all_picks, all_leagues)
                 if not is_clean_name(lu) or len(lp) < 4:
@@ -366,10 +380,26 @@ elif current_tab == "📋 Slip":
                 else:
                     final_u = canon_u or lu
                     record_league_member(active_league, final_u, all_leagues, pack_pin_and_recovery(lp))
-                    st.session_state["active_user"] = final_u
-                    st.session_state["active_pw"] = lp
-                    st.session_state["profile_confirmed"] = True
+                    st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"] = final_u, lp, True
                     st.rerun()
+
+        with st.expander("🔑 Forgot Nickname or Reset Password?", expanded=False):
+            sq = st.text_input("Search Nickname (min 2 letters):", key="find_nick_in").strip()
+            if len(sq) >= 2:
+                found_u = sorted({p["username"] for p in all_picks if sq.lower() in p["username"].lower()})
+                st.success("Matching nicknames: " + ", ".join(found_u[:12])) if found_u else st.info("No matches found.")
+            with st.form("reset_pw_form"):
+                r1, r2 = st.columns(2)
+                ru = r1.text_input("Exact Nickname").strip()
+                rw = r2.text_input("Recovery Word", type="password").strip()
+                npw = st.text_input("New PIN / Password (4+ chars)", type="password").strip()
+                if st.form_submit_button("Reset Password Now", use_container_width=True):
+                    cu, pins = find_existing_nickname(ru, all_picks, all_leagues)
+                    if not cu or len(npw) < 4 or not has_recovery_set(pins) or not check_recovery_word(rw, pins):
+                        st.error("🔒 Could not verify nickname or recovery word (or no recovery word set).")
+                    else:
+                        update_user_credentials_everywhere(cu, pack_pin_and_recovery(npw, rw), all_leagues)
+                        st.success("✅ Password updated! Log in above.")
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == active_user.lower() and (p.get("league_code") or "GLOBAL").upper() == active_league]
         p_sum = compute_player_summary(my_rows, fight_lookup)
@@ -378,6 +408,19 @@ elif current_tab == "📋 Slip":
         m2.metric("🎯 Exact", p_sum["exact"])
         m3.metric("📈 Win %", f"{p_sum['acc']}%" if p_sum["scored"] else "—")
         m4.metric("🔥 Streak", f"{p_sum['streak']}x")
+
+        _, cur_pins = find_existing_nickname(active_user, all_picks, all_leagues)
+        with st.expander("🛡️ Recovery Word & League Settings", expanded=False):
+            with st.form("set_rec_form"):
+                new_rec = st.text_input("Set / Update Recovery Word", placeholder="e.g. favourite boxer").strip()
+                if st.form_submit_button("💾 Save Recovery Word") and len(new_rec) >= 2:
+                    update_user_credentials_everywhere(active_user, pack_pin_and_recovery(st.session_state.get("active_pw", ""), new_rec), all_leagues)
+                    st.success("✅ Recovery word saved!")
+            if active_league != "GLOBAL" and all_leagues.get(active_league, {}).get("creator_username", "").lower() != active_user.lower():
+                if st.button(f"🚪 Leave {active_league} League", use_container_width=True):
+                    leave_local_league(active_league, active_user, all_leagues)
+                    st.session_state["active_league"] = "GLOBAL"
+                    st.rerun()
 
         if not my_rows:
             st.info("No picks locked in for this card yet — tap **🥊 Card** to make your picks!")
@@ -396,6 +439,7 @@ elif current_tab == "📋 Slip":
                         sc2.warning("🔒 Locked")
                     else:
                         sc2.info("⏳ Open")
+
             inv_c = all_leagues.get(active_league, {}).get("invite_code", "")
             s_txt = build_share_slip_text(active_user, active_league, my_rows, fight_lookup, inv_c)
             s_lnk = build_invite_link(active_league, inv_c) if (active_league != "GLOBAL" and inv_c) else APP_SHARE_URL
@@ -405,14 +449,16 @@ elif current_tab == "📋 Slip":
             b2.link_button("𝕏 X", sx, use_container_width=True)
             b3.link_button("📘 Facebook", sfb, use_container_width=True)
             b4.link_button("✈️ Telegram", stg, use_container_width=True)
-
 elif current_tab == "🏆 Table":
     th1, th2 = st.columns([2.6, 1.3])
     th1.subheader(f"🏆 {active_league if active_league != 'GLOBAL' else 'Main Pro'} Standings")
     if th2.button("📺 Venue TV Mode", use_container_width=True):
-        st.query_params["view"] = "tv"
-        st.query_params["league"] = active_league
+        st.query_params["view"], st.query_params["league"] = "tv", active_league
         st.rerun()
+
+    cur_yr = datetime.now(ZoneInfo("Europe/London")).year
+    tf_opts = [f"🏆 {cur_yr} Season", "📅 Last 7 Days", "🌐 All-Time"]
+    t_frame = st.segmented_control("Timeframe:", tf_opts, default=tf_opts[0], key="lb_tf") or tf_opts[0]
 
     lb_prize, lb_logo, lb_spon, lb_slogo, lb_ex, lb_hof = unpack_league_branding(all_leagues.get(active_league, {}).get("prize_note", ""))
     if active_league != "GLOBAL" and (lb_logo or lb_prize or lb_spon or lb_slogo or lb_ex or lb_hof):
@@ -420,38 +466,61 @@ elif current_tab == "🏆 Table":
 
     render_ringside_corner(active_league, all_leagues, current_user=active_user)
 
-    board = {m: {"Player": m, "Winners": 0, "Exact Calls": 0, "Total Points": 0} for m in (get_league_roster(active_league, all_leagues, all_picks) if active_league != "GLOBAL" else [])}
+    crowd_pct = {fid: {w: sum(1 for x in [p for p in all_picks if p["fight_id"] == fid] if x["pick_winner"] == w) / max(1, len([p for p in all_picks if p["fight_id"] == fid])) for w in {x["pick_winner"] for x in [p for p in all_picks if p["fight_id"] == fid]}} for fid in fight_lookup}
+    board = {m: {"Player": m, "Winners": 0, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best": 0, "_upsets": 0, "_has": False} for m in (get_league_roster(active_league, all_leagues, all_picks) if active_league != "GLOBAL" else [])}
+    breakdown_rows = []
+
     for p in all_picks:
         p_lg = (p.get("league_code") or "GLOBAL").upper()
         f_obj = fight_lookup.get(p["fight_id"], {})
         if p_lg != active_league and not (active_league == "GLOBAL" and (f_obj.get("league_scope") or "GLOBAL").upper() == "GLOBAL"):
             continue
         ek = next((k for k in board if k.lower() == p["username"].lower()), p["username"])
-        board.setdefault(ek, {"Player": ek, "Winners": 0, "Exact Calls": 0, "Total Points": 0})
+        board.setdefault(ek, {"Player": ek, "Winners": 0, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best": 0, "_upsets": 0, "_has": True})["_has"] = True
         if f_obj and (f_obj.get("status") or "").upper() == "FINISHED":
+            lk_dt = datetime.fromisoformat(str(f_obj.get("lock_time") or "").replace(" ", "T").replace("Z", "+00:00"))
+            if t_frame.startswith("🏆") and lk_dt.astimezone(ZoneInfo("Europe/London")).year != cur_yr:
+                continue
+            if t_frame.startswith("📅") and lk_dt < (datetime.now(timezone.utc) - timedelta(days=7)):
+                continue
             pts, ex = calculate_fight_points(p, f_obj)
             board[ek]["Total Points"] += pts
             board[ek]["Exact Calls"] += 1 if ex else 0
             board[ek]["Winners"] += 1 if pts > 0 else 0
-
+            breakdown_rows.append({"Player": ek, "Bout": f"{f_obj['fighter_a']} vs {f_obj['fighter_b']}", "Pick": p["pick_winner"], "Result": f_obj.get("actual_winner"), "Pts": pts})
+            if pts > 0:
+                board[ek]["_streak"] += 1
+                board[ek]["_best"] = max(board[ek]["_best"], board[ek]["_streak"])
+                if crowd_pct.get(f_obj["id"], {}).get(p["pick_winner"], 1.0) < 0.25:
+                    board[ek]["_upsets"] += 1
+            else:
+                board[ek]["_streak"] = 0
     if board:
-        df_lb = pd.DataFrame(list(board.values())).sort_values(by=["Total Points", "Exact Calls", "Winners", "Player"], ascending=[False, False, False, True]).reset_index(drop=True)
+        rows_out = [{"Player": v["Player"], "Badges": " • ".join((["⏳ Pending"] if not v["_has"] else []) + ([f"🔥 {v['_best']}x Streak"] if v["_best"] >= 3 else []) + (["🎯 Sniper"] if v["Exact Calls"] >= 2 else []) + (["💎 Underdog Hunter"] if v["_upsets"] >= 1 else [])) or "✅ Picks In", "Winners": v["Winners"], "Exact Calls": v["Exact Calls"], "Total Points": v["Total Points"]} for v in board.values()]
+        df_lb = pd.DataFrame(rows_out).sort_values(by=["Total Points", "Exact Calls", "Winners", "Player"], ascending=[False, False, False, True]).reset_index(drop=True)
+        scores_t = [tuple(df_lb.loc[i, ["Total Points", "Exact Calls", "Winners"]]) for i in range(len(df_lb))]
+        ranks = [("👑 Joint #1" if scores_t.count(sc) > 1 else "👑 #1 Winner") if (scores_t.index(sc) == 0 and sc[0] > 0) else (f"T-#{scores_t.index(sc)+1}" if scores_t.count(sc) > 1 else f"#{scores_t.index(sc)+1}") for sc in scores_t]
         for idx, r in df_lb.iterrows():
+            you_tag = " ⭐ YOU" if (active_user and r["Player"].lower() == active_user.lower()) else ""
             with st.container(border=True):
                 c1, c2 = st.columns([3, 1])
-                c1.markdown(f"**#{idx+1} {r['Player']}**\n\n🎯 {r['Exact Calls']} Exact • ✅ {r['Winners']} Winners")
+                c1.markdown(f"**{ranks[idx]} {r['Player']}{you_tag}**\n\n🎯 {r['Exact Calls']} Exact • ✅ {r['Winners']} Winners • {r['Badges']}")
                 c2.markdown(f"<div style='text-align:right; font-size:20px; font-weight:900; color:#e5c158;'>{r['Total Points']} PTS</div>", unsafe_allow_html=True)
-        pod_bytes = generate_podium_recap_png_bytes(active_league, "Current Standings", df_lb, len(df_lb), lb_logo, lb_spon, lb_slogo, lb_ex)
+        pod_bytes = generate_podium_recap_png_bytes(active_league, t_frame, df_lb, len(df_lb), lb_logo, lb_spon, lb_slogo, lb_ex)
         st.download_button("🏆 Download Sunday Winner Podium (.png)", pod_bytes, f"{active_league.lower()}-podium.png", "image/png", use_container_width=True)
+        if breakdown_rows:
+            with st.expander("📊 Points Breakdown by Finished Bout", expanded=False):
+                st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else:
         st.info("No points scored yet — standings update automatically as fights finish!")
+
 elif current_tab == "🏟️ Host":
     st.subheader("🏟️ Private Club, Pub & Mates Leagues")
     if is_logged_in and active_league != "GLOBAL" and all_leagues.get(active_league, {}).get("creator_username", "").lower() == active_user.lower():
         render_host_league_manager(active_league, active_user, all_fights, all_leagues, all_picks)
         st.divider()
 
-    render_concierge_setup_box(all_leagues, key_prefix="host_top")
+    render_concierge_setup_box(all_leagues, key_prefix="host_top", show_banner=True)
 
     h_mode = st.segmented_control("Action:", ["🏠 Join League", "➕ Create Free League", "🔐 Admin"], default="🏠 Join League") or "🏠 Join League"
     if h_mode.startswith("🏠"):
@@ -465,9 +534,7 @@ elif current_tab == "🏟️ Host":
                 else:
                     if is_logged_in:
                         record_league_member(j_lg, active_user, all_leagues)
-                    st.session_state["active_league"] = j_lg
-                    st.session_state["active_invite"] = j_cd
-                    st.session_state["next_tab"] = "🥊 Card"
+                    st.session_state["active_league"], st.session_state["active_invite"], st.session_state["next_tab"] = j_lg, j_cd, "🥊 Card"
                     st.rerun()
     elif h_mode.startswith("➕"):
         c_logo = st.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"])
