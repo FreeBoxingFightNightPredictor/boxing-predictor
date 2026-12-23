@@ -35,6 +35,7 @@ WEIGHT_DIVISIONS = [
 ]
 
 MONTH_MAP = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+
 def normalize_name(name):
     return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
 
@@ -69,6 +70,7 @@ def parse_flexible_date(text, default_year):
         except Exception:
             pass
     return None
+
 def fetch_espn_bouts():
     bouts = []
     seen_ids = set()
@@ -112,6 +114,7 @@ def fetch_espn_bouts():
                     st_type = (comp.get("status") or {}).get("type") or {}
                     is_done = bool(st_type.get("completed"))
                     winner_name, method_str, round_num = "", "", None
+
                     if is_done:
                         w_obj = next((c for c in fighters if c.get("winner")), None)
                         if w_obj:
@@ -127,13 +130,7 @@ def fetch_espn_bouts():
                             method_str = "Decision"
                         else:
                             method_str = "Official Result"
-                    bouts.append({
-                        "id": f"espn-{cid or hashlib.md5(f'{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}",
-                        "event_name": " • ".join(ev_parts) if ev_parts else "Pro Fight Night",
-                        "fighter_a": fa, "fighter_b": fb, "record_a": rec_a, "record_b": rec_b,
-                        "weight_class": w_cls, "title_info": t_inf, "lock_time": dt_obj.isoformat(),
-                        "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num
-                    })
+                    bouts.append({"id": f"espn-{cid or hashlib.md5(f'{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}", "event_name": " • ".join(ev_parts) if ev_parts else "Pro Fight Night", "fighter_a": fa, "fighter_b": fb, "record_a": rec_a, "record_b": rec_b, "weight_class": w_cls, "title_info": t_inf, "lock_time": dt_obj.isoformat(), "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num})
         except Exception as e:
             print(f"ESPN week {wk} error: {e}")
     print(f"ESPN API parsed {len(bouts)} bouts.")
@@ -145,34 +142,41 @@ def fetch_boxlive_bouts():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
             page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
-            page.goto(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", wait_until="networkidle", timeout=35000)
-            page.wait_for_timeout(3000)
-            html = page.content()
+            page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "stylesheet", "font", "media"] else route.continue_())
+            page.goto(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", wait_until="domcontentloaded", timeout=25000)
+            page.wait_for_timeout(2500)
             body_txt = page.inner_text("body")
             browser.close()
-        print(f"Box.Live Chromium HTML len: {len(html)} | Text len: {len(body_txt)}")
-        cur_dt, cur_venue = now_utc + timedelta(days=3), "Pro Fight Night"
+        print(f"Box.Live text len: {len(body_txt)}")
+        ringwalk_by_day = {rw.group(1)[:10]: rw.group(1) for rw in re.finditer(r"Estimated Ringwalk:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)", body_txt)}
+        weight_by_pair = {}
         lines = [ln.strip() for ln in body_txt.splitlines() if ln.strip()]
         for i, ln in enumerate(lines):
+            if ln.lower() == "vs" and 0 < i < len(lines) - 1:
+                pk = frozenset([normalize_name(lines[i - 1]), normalize_name(lines[i + 1])])
+                w_c, t_i = extract_weight_and_titles(" ".join(lines[i + 2:i + 5]))
+                if w_c or t_i: weight_by_pair[pk] = (w_c, t_i)
+        cur_dt, cur_venue = None, "Pro Fight Night"
+        for ln in lines:
             d_chk = parse_flexible_date(ln, now_utc.year)
-            if d_chk and len(ln) < 45:
-                cur_dt = d_chk.replace(year=d_chk.year + 1) if d_chk < now_utc - timedelta(days=1) else d_chk
-            if any(v in ln.lower() for v in ["arena", "stadium", "hall", "centre", "center", "japan", "london", "tokyo", "las vegas", "riyadh"]) and len(ln) < 75 and "vs" not in ln.lower():
-                cur_venue = ln.title()
-            if ln.upper() == "VS" and 0 < i < len(lines) - 1:
-                fa, fb = lines[i - 1], lines[i + 1]
+            if d_chk and len(ln) < 40 and "," in ln:
+                cur_dt = d_chk.replace(year=d_chk.year + 1) if d_chk < now_utc - timedelta(days=1) else d_chk; cur_venue = "Pro Fight Night"; continue
+            if cur_dt and any(v in ln.lower() for v in ["arena", "stadium", "hall", "centre", "center", "dome", "palace", "casino", "hotel", "forum"]) and len(ln) < 85 and "vs" not in ln.lower():
+                cur_venue = ln; continue
+            clean_ln = re.sub(r"^[\-\•\*]\s*", "", ln)
+            if cur_dt and re.search(r"\bvs\.?\b", clean_ln, flags=re.IGNORECASE) and len(clean_ln) < 75:
+                parts = re.split(r"\bvs\.?\b", clean_ln, maxsplit=1, flags=re.IGNORECASE)
+                fa, fb = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[0].strip()), re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[1].strip())
                 pk = frozenset([normalize_name(fa), normalize_name(fb)])
-                if 2 <= len(fa) <= 32 and 2 <= len(fb) <= 32 and pk not in seen_pairs:
-                    seen_pairs.add(pk)
-                    w_cls, t_inf = extract_weight_and_titles(" ".join(lines[i + 2:i + 5]))
-                    bid = "boxlive-" + hashlib.md5(f"{cur_dt.strftime('%Y-%m-%d')}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
-                    bouts.append({"id": bid, "event_name": cur_venue, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": cur_dt.isoformat(), "completed": False, "winner": "", "method": "", "round": None})
-        if not bouts:
-            print("Box.Live sample text:", " | ".join(lines[:35]))
+                if 2 <= len(fa) <= 35 and 2 <= len(fb) <= 35 and pk not in seen_pairs:
+                    seen_pairs.add(pk); day_k = cur_dt.strftime("%Y-%m-%d"); lock_iso = ringwalk_by_day.get(day_k, cur_dt.isoformat()); w_cls, t_inf = weight_by_pair.get(pk, ("", ""))
+                    bid = "boxlive-" + hashlib.md5(f"{day_k}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
+                    bouts.append({"id": bid, "event_name": cur_venue, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": lock_iso, "completed": False, "winner": "", "method": "", "round": None})
     except Exception as e:
         print(f"Box.Live Playwright error: {e}")
     print(f"Box.Live parsed {len(bouts)} bouts.")
     return bouts
+
 def fetch_wiki_schedule_rows():
     schedule_rows = []
     cur_year = datetime.now(timezone.utc).year
