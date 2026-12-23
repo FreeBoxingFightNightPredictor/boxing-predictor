@@ -2,8 +2,8 @@ name: Auto-Sync Boxing Fights & Results
 
 on:
   schedule:
-    - cron: '0 */6 * * *'  # Runs automatically every 8 hours
-  workflow_dispatch:       # Lets you click "Run workflow" manually anytime to test
+    - cron: '0 */8 * * *'
+  workflow_dispatch:
 
 jobs:
   sync:
@@ -13,7 +13,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install requests supabase cloudscraper
+      - run: |
+          pip install requests supabase playwright
+          playwright install chromium
       - env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
