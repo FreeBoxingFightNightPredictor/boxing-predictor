@@ -187,6 +187,10 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
         )
     with st.expander("✨ Request Free VIP League & Poster Setup (Emailed To You)", expanded=False):
         st.caption("Upload your club/pub logo & sponsor logo below—we'll build your branded predictor in 1 click and email your A4 QR poster & TV link.")
+        t1, t2 = st.columns([2.2, 1.3])
+        t1.markdown("<div style='font-size:11.5px;color:#f3d98b;padding-top:6px;'>💛 <strong>100% Free Service</strong> — Love what we're building for grass-roots boxing? Optional promoter tips keep it free for clubs!</div>", unsafe_allow_html=True)
+        t2.link_button("☕ Tip the Promoter", TIP_PROMOTER_URL, use_container_width=True)
+
         u1, u2 = st.columns(2)
         up_club_logo = u1.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"vip_clg_{key_prefix}")
         up_spon_logo = u2.file_uploader("🤝 Sponsor Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"vip_slg_{key_prefix}")
@@ -203,6 +207,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             c7, c8 = st.columns(2)
             c_spon = c7.text_input("Sponsor Name / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding").strip()
             c_note = c8.text_input("Bouts / Card Notes (Optional)", placeholder="e.g. Pro TV card + 4 club bouts").strip()
+            c_tip = st.checkbox("☕ I tipped / would like to support the promoter (Optional)", value=False)
             if st.form_submit_button("📩 Request Free VIP Setup via Email", type="primary", use_container_width=True):
                 if not c_org or not c_name or "@" not in c_email:
                     st.error("⚠️ Please enter your Club/Pub Name, Your Name, and a valid Email Address.")
@@ -210,7 +215,9 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                     cl_b64 = encode_logo_to_b64(up_club_logo)
                     sp_b64 = encode_logo_to_b64(up_spon_logo)
                     req_id = f"REQ_{int(datetime.now().timestamp())}"
-                    req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": c_note})
+                    tip_tag = "☕ Tipped Promoter" if c_tip else ""
+                    full_note = f"{tip_tag} • {c_note}".strip(" •")
+                    req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": full_note})
                     brand_blob = pack_league_branding(c_prize[:80], cl_b64, c_spon[:90], sp_b64, [], req_meta)
                     if supabase:
                         supabase.table("leagues").insert({
@@ -218,7 +225,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                             "selected_fights": "", "prize_note": brand_blob, "members": f"VIPREQ:{req_meta}",
                         }).execute()
                         clear_db_cache()
-                    send_admin_alert_email(f"👑 VIP Setup Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nNotes: {c_note}")
+                    send_admin_alert_email(f"👑 VIP Setup Request: {c_org} {tip_tag}".strip(), f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nNotes: {full_note}")
                     st.success(f"✅ VIP Request Received! We'll build your branded league and email your A4 QR poster & TV link to **{c_email}** shortly.")
 def _fetch_espn_upcoming_bouts():
     found = []
