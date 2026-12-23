@@ -1,4 +1,7 @@
+import os
 import re
+import json
+import urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import streamlit as st
@@ -8,153 +11,213 @@ ROUND_GROUP_MAP = {
     6: "Mid (Rds 5–8)",
     10: "Late (Rds 9–12)",
 }
-ROUND_GROUP_PILLS = [
-    "⚡ Early (1–4)",
-    "🔥 Mid (5–8)",
-    "🏁 Late (9–12)",
-]
+ROUND_GROUP_PILLS = ["⚡ Early (1–4)", "🔥 Mid (5–8)", "🏁 Late (9–12)"]
 
-def round_num_to_group_code(r_val):
+def round_num_to_group_code(rnd_val):
+    if rnd_val is None or str(rnd_val).strip() == "":
+        return None
     try:
-        rn = int(r_val)
+        r = int(float(rnd_val))
     except Exception:
         return None
-    if 1 <= rn <= 4:
+    if r <= 4:
         return 2
-    if 5 <= rn <= 8:
+    if r <= 8:
         return 6
-    if 9 <= rn <= 12:
-        return 10
-    return None
+    return 10
 
-def format_round_group_label(r_val):
-    gc = round_num_to_group_code(r_val)
-    if gc in ROUND_GROUP_MAP:
-        return ROUND_GROUP_MAP[gc]
-    return f"Rd {r_val}" if r_val else ""
+def format_round_group_label(rnd_val):
+    gc = round_num_to_group_code(rnd_val)
+    return ROUND_GROUP_MAP.get(gc, "")
 
-def is_double_points_fight(f_obj):
-    ti = (f_obj.get("title_info") or "").upper()
-    wc = (f_obj.get("weight_class") or "").upper()
-    return "[2X]" in ti or "MAIN EVENT" in ti or "[2X]" in wc
+def is_double_points_fight(fight_obj):
+    if not isinstance(fight_obj, dict):
+        return False
+    blob = f"{fight_obj.get('weight_class') or ''} {fight_obj.get('title_info') or ''} {fight_obj.get('event_name') or ''}".upper()
+    return "[2X]" in blob or "MAIN EVENT" in blob
 
 def clean_title_text(raw_title):
     s = re.sub(r"\[2X\]", "", str(raw_title or ""), flags=re.IGNORECASE).strip()
-    return s.strip("•- ").strip()
-def is_locked(lock_time_str):
+    return s[:42]
+def _parse_iso_dt(dt_str):
+    if not dt_str:
+        return None
     try:
-        dt = datetime.fromisoformat(str(lock_time_str).replace(" ", "T").replace("Z", "+00:00"))
+        s = str(dt_str).strip().replace(" ", "T").replace("Z", "+00:00")
+        dt = datetime.fromisoformat(s)
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        return datetime.now(timezone.utc) >= dt
+        return dt
     except Exception:
+        return None
+
+def is_locked(lock_time_str):
+    dt = _parse_iso_dt(lock_time_str)
+    if not dt:
         return False
+    return datetime.now(timezone.utc) >= dt
 
 def format_fight_times(lock_time_str):
-    try:
-        dt = datetime.fromisoformat(str(lock_time_str).replace(" ", "T").replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        uk_dt = dt.astimezone(ZoneInfo("Europe/London"))
-        et_dt = dt.astimezone(ZoneInfo("America/New_York"))
-        return f"{uk_dt.strftime('%a %d %b • %H:%M')} UK / {et_dt.strftime('%I:%M %p').lstrip('0')} ET"
-    except Exception:
-        return str(lock_time_str or "")
+    dt = _parse_iso_dt(lock_time_str)
+    if not dt:
+        return "TBD"
+    uk = dt.astimezone(ZoneInfo("Europe/London"))
+    et = dt.astimezone(ZoneInfo("America/New_York"))
+    return f"{uk.strftime('%a %d %b • %H:%M')} UK ({et.strftime('%I:%M%p').lstrip('0')} ET)"
 
 def get_tiered_date_bucket(lock_time_str):
-    uk_tz = ZoneInfo("Europe/London")
-    now_uk = datetime.now(uk_tz)
-    try:
-        dt_uk = datetime.fromisoformat(str(lock_time_str).replace(" ", "T").replace("Z", "+00:00"))
-        if dt_uk.tzinfo is None:
-            dt_uk = dt_uk.replace(tzinfo=timezone.utc)
-        dt_uk = dt_uk.astimezone(uk_tz)
-    except Exception:
-        return "D-9999-12-31", "TBD", 9999999999
-
-    if dt_uk.year > now_uk.year:
-        return f"Y-{dt_uk.year}", f"📅 {dt_uk.year} Schedule", int(datetime(dt_uk.year, 1, 1, tzinfo=uk_tz).timestamp())
-    if dt_uk.year == now_uk.year and dt_uk.month > now_uk.month:
-        return f"M-{dt_uk.strftime('%Y-%m')}", f"🗓️ {dt_uk.strftime('%b %Y')}", int(datetime(dt_uk.year, dt_uk.month, 1, tzinfo=uk_tz).timestamp())
-    if dt_uk.year < now_uk.year or (dt_uk.year == now_uk.year and dt_uk.month < now_uk.month):
-        return f"M-{dt_uk.strftime('%Y-%m')}", f"📁 {dt_uk.strftime('%b %Y')}", int(datetime(dt_uk.year, dt_uk.month, 1, tzinfo=uk_tz).timestamp())
-    return f"D-{dt_uk.strftime('%Y-%m-%d')}", dt_uk.strftime("%a %d %b"), int(dt_uk.timestamp())
-
+    dt = _parse_iso_dt(lock_time_str)
+    if not dt:
+        return ("Y-9999", "📅 TBD", "9999-12-31")
+    uk = dt.astimezone(ZoneInfo("Europe/London"))
+    now_uk = datetime.now(ZoneInfo("Europe/London"))
+    exact_d = uk.strftime("%Y-%m-%d")
+    if uk.year > now_uk.year:
+        return (f"Y-{uk.year}", f"📅 {uk.year} Schedule", exact_d)
+    if uk.year == now_uk.year and uk.month == now_uk.month:
+        return (f"D-{exact_d}", uk.strftime("%a %d %b"), exact_d)
+    ym = uk.strftime("%Y-%m")
+    icon = "📁" if ym < now_uk.strftime("%Y-%m") else "🗓️"
+    return (f"M-{ym}", f"{icon} {uk.strftime('%b %Y')}", exact_d)
 def get_countdown_badge(lock_time_str, status="OPEN"):
-    st_up = (status or "OPEN").upper()
+    st_up = str(status or "OPEN").upper()
     if st_up == "FINISHED":
-        return "<span class='badge-pill' style='background:#064e3b;color:#a7f3d0;border:1px solid #10b981;'>✅ OFFICIAL</span>"
+        return "<span class='badge-pill' style='background:#064e3b;color:#a7f3d0;border:1px solid #10b981;'>✅ FINAL</span>"
     if st_up == "CANCELLED":
         return "<span class='badge-pill' style='background:#1f2937;color:#9ca3af;border:1px solid #4b5563;'>🚫 VOID</span>"
-    try:
-        dt = datetime.fromisoformat(str(lock_time_str).replace(" ", "T").replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        diff = (dt - datetime.now(timezone.utc)).total_seconds()
-        if diff <= 0:
-            return "<span class='badge-pill' style='background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;'>🔒 LOCKED</span>"
-        hrs = int(diff // 3600)
-        mins = int((diff % 3600) // 60)
-        if hrs >= 48:
-            return f"<span class='badge-pill' style='background:#1e293b;color:#cbd5e1;border:1px solid #475569;'>⏳ {hrs // 24}d {hrs % 24}h</span>"
-        if hrs >= 1:
-            return f"<span class='badge-pill' style='background:#451a03;color:#fde68a;border:1px solid #f59e0b;'>⏱️ {hrs}h {mins}m</span>"
-        return f"<span class='badge-pill' style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;'>🔔 {mins}m LEFT</span>"
-    except Exception:
-        return ""
-def calculate_fight_points(pick_row, fight_row):
-    if not fight_row or (fight_row.get("status") or "").upper() != "FINISHED":
+    dt = _parse_iso_dt(lock_time_str)
+    if not dt:
+        return "<span class='badge-pill' style='background:#1e293b;color:#cbd5e1;'>⏳ OPEN</span>"
+    diff = (dt - datetime.now(timezone.utc)).total_seconds()
+    if diff <= 0:
+        return "<span class='badge-pill' style='background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;'>🔒 LOCKED</span>"
+    hrs = int(diff // 3600)
+    mins = int((diff % 3600) // 60)
+    if hrs >= 48:
+        lbl = f"⏳ {hrs // 24}d {hrs % 24}h"
+    elif hrs >= 1:
+        lbl = f"⏳ {hrs}h {mins}m"
+    else:
+        lbl = f"🔥 {max(1, mins)}m left"
+    return f"<span class='badge-pill' style='background:#172554;color:#93c5fd;border:1px solid #2563eb;'>{lbl}</span>"
+
+def calculate_fight_points(pick_row, fight_obj):
+    if not pick_row or not fight_obj:
         return 0, False
-    act_w = (fight_row.get("actual_winner") or "").strip()
-    act_m = (fight_row.get("actual_method") or "").strip()
-    act_r = fight_row.get("actual_round")
-    pk_w = (pick_row.get("pick_winner") or "").strip()
-    pk_m = (pick_row.get("pick_method") or "").strip()
-    pk_r = pick_row.get("pick_round")
-    if not act_w or pk_w.lower() != act_w.lower():
+    if str(fight_obj.get("status") or "").upper() != "FINISHED":
         return 0, False
-    mult = 2 if is_double_points_fight(fight_row) else 1
-    if act_w.lower() == "draw":
-        return 10 * mult, True
-    pts, exact = 5, False
-    if pk_m and act_m and pk_m.lower() == act_m.lower():
+    pw = str(pick_row.get("pick_winner") or "").strip()
+    aw = str(fight_obj.get("actual_winner") or "").strip()
+    if not pw or not aw or pw.lower() != aw.lower():
+        return 0, False
+
+    pts = 5
+    exact = False
+    pm = str(pick_row.get("pick_method") or "").strip().upper()
+    am = str(fight_obj.get("actual_method") or "").strip().upper()
+
+    if pw.lower() == "draw" and aw.lower() == "draw":
         pts += 3
-        if pk_m.lower() == "decision":
+        exact = True
+    elif pm and am and pm == am:
+        pts += 3
+        if pm == "DECISION":
             exact = True
-        elif pk_m.lower() == "ko/tko":
-            pk_gc, act_gc = round_num_to_group_code(pk_r), round_num_to_group_code(act_r)
-            if pk_gc is not None and act_gc is not None and pk_gc == act_gc:
+        elif pm == "KO/TKO":
+            pg = round_num_to_group_code(pick_row.get("pick_round"))
+            ag = round_num_to_group_code(fight_obj.get("actual_round"))
+            if pg is not None and ag is not None and pg == ag:
                 pts += 5
                 exact = True
-    return pts * mult, exact
 
-def compute_player_summary(user_picks_list, fight_lookup):
-    pts_tot, exact_tot, wins_tot, scored_tot, streak, best_streak = 0, 0, 0, 0, 0, 0
-    ordered = sorted(user_picks_list, key=lambda x: str(fight_lookup.get(x["fight_id"], {}).get("lock_time") or ""))
+    if is_double_points_fight(fight_obj):
+        pts *= 2
+    return pts, exact
+def compute_player_summary(user_rows, fight_lookup):
+    pts_total, exact_cnt, wins_cnt, scored_cnt, streak = 0, 0, 0, 0, 0
+    ordered = sorted(user_rows, key=lambda r: str((fight_lookup.get(r["fight_id"]) or {}).get("lock_time") or ""))
     for p in ordered:
         f = fight_lookup.get(p["fight_id"])
-        if not f or (f.get("status") or "").upper() != "FINISHED":
+        if not f or str(f.get("status") or "").upper() != "FINISHED":
             continue
-        scored_tot += 1
+        scored_cnt += 1
         pts, ex = calculate_fight_points(p, f)
-        pts_tot += pts
+        pts_total += pts
         if pts > 0:
-            wins_tot += 1
-            exact_tot += 1 if ex else 0
+            wins_cnt += 1
+            exact_cnt += 1 if ex else 0
             streak += 1
-            best_streak = max(best_streak, streak)
         else:
             streak = 0
-    acc = round((wins_tot / scored_tot) * 100) if scored_tot else 0
-    return {"pts": pts_tot, "exact": exact_tot, "wins": wins_tot, "scored": scored_tot, "acc": acc, "streak": best_streak}
+    acc = round((wins_cnt / scored_cnt) * 100) if scored_cnt else 0
+    return {"pts": pts_total, "exact": exact_cnt, "wins": wins_cnt, "scored": scored_cnt, "acc": acc, "streak": streak}
 
-def render_crowd_bar(fight_row, all_picks):
-    fp = [p for p in all_picks if p["fight_id"] == fight_row["id"]]
+def render_crowd_bar(fight_obj, all_picks):
+    fid = fight_obj.get("id")
+    fp = [p for p in all_picks if p.get("fight_id") == fid]
     if not fp:
         return
     tot = len(fp)
-    ca = sum(1 for p in fp if p["pick_winner"] == fight_row["fighter_a"])
-    cb = sum(1 for p in fp if p["pick_winner"] == fight_row["fighter_b"])
-    pa, pb = round(ca * 100 / tot), round(cb * 100 / tot)
+    fa, fb = fight_obj.get("fighter_a", ""), fight_obj.get("fighter_b", "")
+    ca = sum(1 for p in fp if p.get("pick_winner") == fa)
+    cb = sum(1 for p in fp if p.get("pick_winner") == fb)
+    pa = round((ca / tot) * 100)
+    pb = round((cb / tot) * 100)
     pd_pct = max(0, 100 - pa - pb)
-    st.markdown(f"<div style='font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;margin-top:4px;'><span>🟥 {pa}%</span><span>🤝 {pd_pct}% ({tot} picks)</span><span>{pb}% 🟦</span></div><div style='display:flex;height:5px;border-radius:99px;overflow:hidden;background:#1e293b;margin-bottom:6px;'><div style='width:{pa}%;background:#dc2626;'></div><div style='width:{pd_pct}%;background:#64748b;'></div><div style='width:{pb}%;background:#2563eb;'></div></div>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div style='margin:3px 0 6px 0;'>"
+        f"<div style='display:flex;justify-content:space-between;font-size:10px;color:#94a3b8;font-weight:700;margin-bottom:2px;'>"
+        f"<span>🟥 {pa}%</span><span>👥 {tot} Pick{'s' if tot != 1 else ''}{f' • 🤝 {pd_pct}%' if pd_pct else ''}</span><span>{pb}% 🟦</span>"
+        f"</div>"
+        f"<div style='display:flex;height:5px;border-radius:99px;overflow:hidden;background:#1e293b;'>"
+        f"<div style='width:{pa}%;background:#dc2626;'></div>"
+        f"<div style='width:{pd_pct}%;background:#64748b;'></div>"
+        f"<div style='width:{pb}%;background:#2563eb;'></div>"
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
+@st.cache_data(ttl=21600, show_spinner=False)
+def fetch_live_boxing_odds():
+    odds_map = {}
+    api_key = st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip()
+    if not api_key:
+        return odds_map
+    try:
+        host = "api.the-odds-api." + "com"
+        u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={api_key}&regions=uk&markets=h2h&oddsFormat=decimal"
+        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as resp:
+            events = json.loads(resp.read().decode("utf-8"))
+        for ev in events:
+            h_team = (ev.get("home_team") or "").strip().lower()
+            a_team = (ev.get("away_team") or "").strip().lower()
+            bms = ev.get("bookmakers") or []
+            if not bms:
+                continue
+            outcomes = ((bms[0].get("markets") or [{}])[0].get("outcomes") or [])
+            prices = {o.get("name", "").strip().lower(): float(o.get("price", 0)) for o in outcomes if o.get("price")}
+            pa, pb = prices.get(h_team, 0.0), prices.get(a_team, 0.0)
+            if pa > 1.0 and pb > 1.0:
+                imp_a = round((1.0 / pa) / ((1.0 / pa) + (1.0 / pb)) * 100)
+                imp_b = 100 - imp_a
+                odds_map[f"{h_team}|{a_team}"] = (pa, pb, imp_a, imp_b)
+                odds_map[f"{a_team}|{h_team}"] = (pb, pa, imp_b, imp_a)
+    except Exception:
+        pass
+    return odds_map
+
+def get_bout_odds_badge(fighter_a, fighter_b, odds_map):
+    if not odds_map:
+        return ""
+    fa, fb = str(fighter_a or "").strip().lower(), str(fighter_b or "").strip().lower()
+    hit = odds_map.get(f"{fa}|{fb}")
+    if not hit:
+        la, lb = fa.split()[-1] if fa else "", fb.split()[-1] if fb else ""
+        for k, v in odds_map.items():
+            ka, kb = k.split("|", 1)
+            if la and lb and la in ka and lb in kb:
+                hit = v
+                break
+    if not hit:
+        return ""
+    pa, pb, imp_a, imp_b = hit
+    return f"<span class='badge-pill' style='background:#0f172a; color:#93c5fd; border:1px solid #1d4ed8; margin-right:5px;'>📊 {imp_a}% ({pa:.2f}) vs {imp_b}% ({pb:.2f})</span>"
