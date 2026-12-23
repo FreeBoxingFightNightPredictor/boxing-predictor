@@ -2,6 +2,7 @@ import os
 import re
 import hashlib
 import requests
+import cloudscraper
 from datetime import datetime, timezone, timedelta
 from supabase import create_client
 
@@ -34,6 +35,7 @@ WEIGHT_DIVISIONS = [
 ]
 
 MONTH_MAP = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+
 def normalize_name(name):
     return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
 
@@ -68,6 +70,7 @@ def parse_flexible_date(text, default_year):
         except Exception:
             pass
     return None
+
 def fetch_espn_bouts():
     bouts = []
     seen_ids = set()
@@ -111,6 +114,7 @@ def fetch_espn_bouts():
                     st_type = (comp.get("status") or {}).get("type") or {}
                     is_done = bool(st_type.get("completed"))
                     winner_name, method_str, round_num = "", "", None
+
                     if is_done:
                         w_obj = next((c for c in fighters if c.get("winner")), None)
                         if w_obj:
@@ -140,9 +144,9 @@ def fetch_espn_bouts():
 
 def fetch_boxlive_bouts():
     bouts, seen_pairs, now_utc = [], set(), datetime.now(timezone.utc)
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"}
     try:
-        res = requests.get(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", headers=headers, timeout=20)
+        http = cloudscraper.create_scraper(browser={"browser": "chrome", "platform": "windows", "mobile": False})
+        res = http.get(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", timeout=20)
         print(f"Box.Live status: {res.status_code} | HTML len: {len(res.text)}")
         if res.status_code != 200:
             return bouts
@@ -170,6 +174,7 @@ def fetch_boxlive_bouts():
         print(f"Box.Live scrape error: {e}")
     print(f"Box.Live parsed {len(bouts)} bouts.")
     return bouts
+
 def fetch_wiki_schedule_rows():
     schedule_rows = []
     cur_year = datetime.now(timezone.utc).year
@@ -178,7 +183,7 @@ def fetch_wiki_schedule_rows():
     event_pages = []
     for target_year in [cur_year, cur_year + 1]:
         try:
-            res = requests.get(url, params={"action": "parse", "page": f"{target_year}_in_boxing", "prop": "text", "format": "json"}, headers=headers, timeout=15)
+            res = requests.get(url, params={"action": "parse", "page": f"{target_year}_in_boxing", "prop": "text", "redirects": 1, "format": "json"}, headers=headers, timeout=15)
             data = res.json() if res.status_code == 200 else {}
             html = data.get("parse", {}).get("text", {}).get("*", "")
             print(f"Wikipedia API ({target_year}) status: {res.status_code} | HTML len: {len(html)}")
@@ -213,7 +218,7 @@ def fetch_wiki_schedule_rows():
 
     for slug, ev_dt, ev_tv, ev_ven in event_pages[:20]:
         try:
-            ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "format": "json"}, headers=headers, timeout=12)
+            ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "redirects": 1, "format": "json"}, headers=headers, timeout=12)
             ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "") if ev_res.status_code == 200 else ""
             for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_html, flags=re.DOTALL | re.IGNORECASE):
                 ecells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", erow, flags=re.DOTALL | re.IGNORECASE)]
