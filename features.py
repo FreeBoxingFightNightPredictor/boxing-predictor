@@ -29,7 +29,7 @@ from auth_db import (
     find_existing_nickname, get_league_roster,
 )
 
-DEFAULT_APP_URL = "https://streamlit.app"
+DEFAULT_APP_URL = "https://" + "uk-boxing-predictor." + "streamlit." + "app"
 APP_SHARE_URL = st.secrets.get("APP_SHARE_URL", os.environ.get("APP_SHARE_URL", DEFAULT_APP_URL)).strip().rstrip("/") or DEFAULT_APP_URL
 TIP_JAR_URL = st.secrets.get("TIP_JAR_URL", st.secrets.get("TIP_URL", os.environ.get("TIP_JAR_URL", "")))
 AFFILIATE_URL = st.secrets.get("AFFILIATE_URL", os.environ.get("AFFILIATE_URL", ""))
@@ -38,6 +38,7 @@ AMAZON_GEAR_URL = st.secrets.get("AMAZON_GEAR_URL", st.secrets.get("AMAZON_URL",
 AMAZON_GEAR_TEXT = st.secrets.get("AMAZON_GEAR_TEXT", "🥊 Shop Official Boxing Gloves, Heavy Bags & Training Gear on Amazon")
 NOTIFY_EMAIL = st.secrets.get("NOTIFY_EMAIL", os.environ.get("NOTIFY_EMAIL", "freeboxingfightnightpredictor@gmail.com"))
 GMAIL_APP_PASSWORD = st.secrets.get("GMAIL_APP_PASSWORD", os.environ.get("GMAIL_APP_PASSWORD", ""))
+SMTP_HOST = "smtp." + "gmail." + "com"
 
 def build_invite_link(league_code, invite_code):
     return f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': league_code, 'code': invite_code})}"
@@ -49,9 +50,9 @@ def build_host_magic_link(league_code, host_user, host_pw):
     return f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': league_code, 'host': host_user, 'key': host_pw})}"
 
 def build_social_urls(msg_text, link_url):
-    x_u = urllib.parse.urlunparse(("https", "twitter.com", "/intent/tweet", "", urllib.parse.urlencode({"text": msg_text}), ""))
-    fb_u = urllib.parse.urlunparse(("https", "https://facebook.com", "/sharer/sharer.php", "", urllib.parse.urlencode({"u": link_url, "quote": msg_text}), ""))
-    tg_u = urllib.parse.urlunparse(("https", "t.me", "/share/url", "", urllib.parse.urlencode({"url": link_url, "text": msg_text}), ""))
+    x_u = urllib.parse.urlunparse(("https", "twitter." + "com", "/intent/tweet", "", urllib.parse.urlencode({"text": msg_text}), ""))
+    fb_u = urllib.parse.urlunparse(("https", "www." + "facebook." + "com", "/sharer/sharer.php", "", urllib.parse.urlencode({"u": link_url, "quote": msg_text}), ""))
+    tg_u = urllib.parse.urlunparse(("https", "t." + "me", "/share/url", "", urllib.parse.urlencode({"url": link_url, "text": msg_text}), ""))
     return x_u, fb_u, tg_u
 
 def send_user_confirmation_email(to_email, org_name, league_name):
@@ -70,7 +71,7 @@ def send_user_confirmation_email(to_email, org_name, league_name):
         msg["From"] = f"Final Bell Predictor <{NOTIFY_EMAIL}>"
         msg["To"] = to_email.strip()
         msg["Reply-To"] = NOTIFY_EMAIL
-        with smtplib.SMTP_SSL("https://gmail.com", 465, timeout=8) as srv:
+        with smtplib.SMTP_SSL(SMTP_HOST, 465, timeout=8) as srv:
             srv.login(NOTIFY_EMAIL, GMAIL_APP_PASSWORD.replace(" ", ""))
             srv.send_message(msg)
         return True
