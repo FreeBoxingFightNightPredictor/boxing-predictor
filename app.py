@@ -16,7 +16,7 @@ from scoring import (
     is_double_points_fight, clean_title_text, is_locked,
     format_fight_times, get_tiered_date_bucket, get_countdown_badge,
     calculate_fight_points, compute_player_summary, render_crowd_bar,
-    fetch_live_boxing_odds, get_split_fighter_odds,
+    fetch_live_boxing_odds_and_sync, get_split_fighter_odds,
 )
 from media import (
     get_default_brand_logo_b64, encode_logo_to_b64, pack_league_branding,
@@ -42,6 +42,10 @@ inject_mobile_css()
 
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
 all_fights, all_leagues, all_picks = load_data()
+live_odds, newly_synced = fetch_live_boxing_odds_and_sync(supabase)
+if newly_synced > 0:
+    clear_db_cache()
+    all_fights, all_leagues, all_picks = load_data()
 fight_lookup = {f["id"]: f for f in all_fights}
 qp = st.query_params
 qp_league = qp.get("league", "").strip().upper()
@@ -320,7 +324,6 @@ if current_tab == "🥊 Card":
                 if inv_code:
                     render_unpicked_reminder_box(active_league, inv_code, [m for m in roster if m.lower() not in picked_u])
                     render_local_invite_kit(active_league, inv_code, key_suffix="card_drawer", prize_note=lg_prize, logo_b64=lg_logo, spon_txt=lg_spon, slogo_b64=lg_slogo, extra_sponsors=lg_ex)
-        live_odds = fetch_live_boxing_odds()
         rows_to_save = []
         for f in shown_fights:
             locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
