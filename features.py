@@ -24,7 +24,7 @@ from auth_db import (
     get_league_roster, leave_local_league, update_user_credentials_everywhere,
 )
 
-APP_SHARE_URL = "https://uk-boxing-predictor.streamlit.app/"
+APP_SHARE_URL = "https://streamlit.app"
 
 def build_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
@@ -147,15 +147,35 @@ def show_confirmation_modal(player, league, picks, fight_lookup, invite_code="",
         st.rerun()
 
 def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
-    with st.expander("🏟️ Running a Boxing Club, Pub or Gym Night? Request Free Setup", expanded=False):
+    if show_banner:
+        st.markdown(
+            "<div style='background:linear-gradient(90deg,#151924 0%,#261a0c 100%);border:1px solid rgba(212,175,55,0.55);border-radius:12px;padding:8px 12px;margin:4px 0 6px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;'>"
+            "<div style='min-width:0;'>"
+            "<div style='font-size:11px;font-weight:900;color:#e5c158;letter-spacing:0.3px;'>🏟️ HOSTING A BOXING CLUB, PUB OR SHOW NIGHT?</div>"
+            "<div style='font-size:11.5px;color:#e2e8f0;margin-top:1px;'>Free branded league • Custom bout card • Sponsor banner • Printable A4 QR poster & Live TV Leaderboard</div>"
+            "</div>"
+            "<span style='flex-shrink:0;background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800;'>100% FREE</span>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    with st.expander("✨ Request Free VIP League & Poster Setup (Done For You)", expanded=False):
+        st.caption("Tell us about your club, pub, or fight night—we'll build your branded predictor, load your bouts, and send your ready-to-print QR poster.")
         with st.form(f"concierge_{key_prefix}"):
-            c_org = st.text_input("Club / Pub / Group Name").strip()
-            c_contact = st.text_input("Your Name & Email or WhatsApp").strip()
-            c_note = st.text_input("Event Date & Details (Optional)").strip()
-            if st.form_submit_button("📩 Request Free Custom League", use_container_width=True) and c_org and c_contact:
-                send_admin_alert_email(f"🏟️ Concierge Setup Request: {c_org}", f"Contact: {c_contact}\nNotes: {c_note}")
-                st.success("✅ Request sent! We'll set up your branded league and QR poster shortly.")
-
+            c1, c2 = st.columns(2)
+            c_org = c1.text_input("Club / Pub / Show Name *", placeholder="e.g. Witham ABC / The Red Lion").strip()
+            v_type = c2.selectbox("Venue / Event Type", ["🥊 Amateur Boxing Club", "🍺 Pub / Sports Bar", "🔥 White-Collar / Gym Show", "👥 Mates / Workplace League"])
+            c3, c4 = st.columns(2)
+            c_contact = c3.text_input("Your Name & WhatsApp / Email *", placeholder="e.g. Dave • 07700 900123").strip()
+            c_date = c4.text_input("Event Date & Est. Players", placeholder="e.g. Sat 23 Jan • ~40 people").strip()
+            c_card = st.selectbox("Fight Card Needed", ["📺 Pro TV Fight Night", "🥊 Custom Amateur / Club Bouts", "🔥 Both Pro + Custom Bouts"])
+            c_note = st.text_input("Sponsors, Prizes or Extra Details (Optional)", placeholder="e.g. Sponsored by Smith Scaffolding • £50 bar tab prize").strip()
+            if st.form_submit_button("🚀 Request Free VIP Setup", type="primary", use_container_width=True):
+                if not c_org or not c_contact:
+                    st.error("⚠️ Please enter your Club/Pub Name and WhatsApp or Email so we can send your poster.")
+                else:
+                    body = f"Venue/Club: {c_org}\nType: {v_type}\nContact: {c_contact}\nDate & Size: {c_date}\nCard Needed: {c_card}\nNotes/Sponsors: {c_note}"
+                    send_admin_alert_email(f"👑 VIP Setup Request: {c_org}", body)
+                    st.success("✅ VIP Request Received! We'll build your branded league, load your bouts, and send your QR poster & TV link shortly.")
 def _fetch_espn_upcoming_bouts():
     found = []
     try:
@@ -180,6 +200,7 @@ def _fetch_espn_upcoming_bouts():
     except Exception:
         pass
     return found
+
 def render_host_league_manager(league_code, active_user, all_fights, all_leagues, all_picks):
     lg = all_leagues.get(league_code, {})
     inv_code = lg.get("invite_code", "")
