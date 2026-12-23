@@ -55,6 +55,13 @@ def send_admin_alert_email(subject, body, to_override="", pdf_bytes=None, pdf_fi
 def hash_pw(raw_pw):
     return hashlib.sha256(str(raw_pw or "").strip().encode("utf-8")).hexdigest()[:24]
 
+def _all_hash_variants(raw_str):
+    s = str(raw_str or "").strip()
+    if not s:
+        return set()
+    full = hashlib.sha256(s.encode("utf-8")).hexdigest()
+    return {s, full, full[:16], full[:24], full[:32]}
+
 def pack_pin_and_recovery(raw_pin, raw_rec=""):
     ph = hash_pw(raw_pin)
     rc = str(raw_rec or "").strip().lower()
@@ -72,10 +79,10 @@ def unpack_pin_and_recovery(packed_str):
 def check_pw(raw_input, saved_pins_set):
     if not raw_input or not saved_pins_set:
         return False
-    cand = hash_pw(raw_input)
+    cands = _all_hash_variants(raw_input)
     for sp in saved_pins_set:
         p_hash, _ = unpack_pin_and_recovery(sp)
-        if cand == p_hash or str(raw_input).strip() == p_hash:
+        if p_hash and p_hash in cands:
             return True
     return False
 
@@ -85,8 +92,8 @@ def has_recovery_set(saved_pins_set):
 def check_recovery_word(raw_word, saved_pins_set):
     if not raw_word or not saved_pins_set:
         return False
-    cand = hash_pw(str(raw_word).strip().lower())
-    return any(cand == unpack_pin_and_recovery(sp)[1] for sp in saved_pins_set)
+    cands = _all_hash_variants(str(raw_word).strip().lower())
+    return any(unpack_pin_and_recovery(sp)[1] in cands for sp in saved_pins_set)
 def generate_invite_code():
     return f"BOX-{random.randint(100000, 999999)}"
 
@@ -119,16 +126,28 @@ def find_existing_nickname(target_nick, all_picks, all_leagues):
                         pins.add(parts[2])
     return canon, pins
 def record_league_member(league_code, username, all_leagues, packed_pin=""):
-    if not supabase or not league_code or league_code == "GLOBAL" or league_code.startswith("REQ_"):
+    if not supabase or not username:
+        return
+    ul = username.strip().lower()
+    existing_packed = packed_pin
+    for k, lg in all_leagues.items():
+        if k == "GLOBAL" or k.startswith("REQ_"):
+            continue
+        for tok in str(lg.get("members") or "").split("|"):
+            if tok.startswith("AUTH:"):
+                parts = tok.split(":", 2)
+                if len(parts) == 3 and parts[1].strip().lower() == ul and "~R:" in parts[2]:
+                    if not existing_packed or "~R:" not in existing_packed:
+                        existing_packed = parts[2]
+    if not league_code or league_code == "GLOBAL" or league_code.startswith("REQ_"):
         return
     lg = all_leagues.get(league_code)
     if not lg:
         return
     raw_mem = str(lg.get("members") or "")
     toks = [t for t in raw_mem.split("|") if t]
-    ul = username.strip().lower()
     toks = [t for t in toks if not (t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == ul)]
-    toks.append(f"AUTH:{username.strip()}:{packed_pin}")
+    toks.append(f"AUTH:{username.strip()}:{existing_packed}")
     supabase.table("leagues").update({"members": "|".join(toks)}).eq("league_name", league_code).execute()
     clear_db_cache()
 
