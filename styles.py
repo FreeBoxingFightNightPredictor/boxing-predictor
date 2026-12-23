@@ -55,43 +55,47 @@ def inject_mobile_css():
             color: #cbd5e1 !important;
             margin: 4px 0 0 0 !important;
         }
-        div[data-testid="stRadio"] > div {
+        div[data-testid="stRadio"] > label {
+            display: none !important;
+        }
+        div[data-testid="stRadio"] > div[role="radiogroup"] {
             display: grid !important;
             grid-template-columns: repeat(5, 1fr) !important;
+            width: 100% !important;
             background: #0b0e14 !important;
             padding: 4px !important;
             border-radius: 14px !important;
             border: 1px solid rgba(212, 175, 55, 0.4) !important;
-            gap: 3px !important;
+            gap: 4px !important;
         }
-        div[data-testid="stRadio"] label {
+        div[data-testid="stRadio"] div[role="radiogroup"] label {
             display: flex !important;
             flex-direction: column !important;
             align-items: center !important;
             justify-content: center !important;
-            padding: 7px 2px !important;
+            padding: 8px 4px !important;
             margin: 0 !important;
             border-radius: 10px !important;
             border: 1px solid transparent !important;
             cursor: pointer !important;
-            min-height: 44px !important;
+            width: 100% !important;
         }
-        div[data-testid="stRadio"] label > div:first-child {
+        div[data-testid="stRadio"] div[role="radiogroup"] label > div:first-child {
             display: none !important;
         }
-        div[data-testid="stRadio"] label p {
-            font-size: 11.5px !important;
+        div[data-testid="stRadio"] div[role="radiogroup"] label p {
+            font-size: 12px !important;
             font-weight: 700 !important;
             line-height: 1.2 !important;
             text-align: center !important;
             white-space: nowrap !important;
             margin: 0 !important;
         }
-        div[data-testid="stRadio"] label:has(input:checked) {
+        div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {
             background: linear-gradient(135deg, #7f1d1d 0%, #450a0a 100%) !important;
             border: 1px solid #d4af37 !important;
         }
-        div[data-testid="stRadio"] label:has(input:checked) p {
+        div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) p {
             color: #fde68a !important;
         }
         .bout-split {
