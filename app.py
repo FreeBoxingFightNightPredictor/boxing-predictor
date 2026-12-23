@@ -563,7 +563,6 @@ elif current_tab == "🏆 Table":
         st.download_button("🏆 Download Sunday Winner Podium (.png)", pod_bytes, f"{active_league.lower()}-podium.png", "image/png", use_container_width=True)
         if breakdown_rows:
             with st.expander("📊 Points Breakdown by Finished Bout", expanded=False):
-                st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True
                 st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else:
         st.info("No points scored yet — standings update automatically as fights finish!")
