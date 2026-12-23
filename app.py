@@ -212,44 +212,6 @@ if current_tab == "🥊 Card":
                 new_lg = "GLOBAL" if picked_lg == "🌍 Main Pro" else picked_lg.replace("🏠 ", "").strip()
                 st.session_state["active_league"], st.session_state["active_invite"] = new_lg, all_leagues.get(new_lg, {}).get("invite_code", "")
                 st.rerun()
-invited_lg = all_leagues.get(qp_league) if (qp_league and qp_league != "GLOBAL" and qp_league in all_leagues and qp_code == all_leagues[qp_league].get("invite_code", "").upper()) else None
-if invited_lg and not st.session_state.get("active_league"):
-    st.session_state["active_league"], st.session_state["active_invite"] = qp_league, qp_code
-
-is_logged_in = bool(st.session_state.get("profile_confirmed") and st.session_state.get("active_user"))
-active_user = st.session_state.get("active_user", "")
-active_league = st.session_state.get("active_league", "GLOBAL")
-
-logo_b64 = get_default_brand_logo_b64()
-st.markdown(f"<div class='hero-banner'><img src='data:image/png;base64,{logo_b64}' class='hero-logo'/><div class='hero-text'><h1>FINAL BELL <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p></div></div>", unsafe_allow_html=True)
-
-auth_pill = "🚪 Out" if is_logged_in else "🔓 Log In"
-TABS = ["🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host", auth_pill]
-if "next_tab" in st.session_state:
-    st.session_state["nav_tab"] = st.session_state.pop("next_tab")
-if "nav_tab" not in st.session_state or st.session_state["nav_tab"] not in TABS:
-    st.session_state["nav_tab"] = "🥊 Card"
-current_tab = st.segmented_control("Nav", TABS, key="nav_tab", label_visibility="collapsed") or "🥊 Card"
-
-if current_tab == "🚪 Out":
-    st.session_state["profile_confirmed"] = False
-    st.session_state["next_tab"] = "🥊 Card"
-    st.rerun()
-elif current_tab == "🔓 Log In":
-    current_tab = "📋 Slip"
-
-if current_tab == "🥊 Card":
-    if is_logged_in:
-        u_lgs = get_user_local_leagues(active_user, all_picks, all_leagues)
-        sw_codes = ["GLOBAL"] + u_lgs + ([active_league] if active_league not in (["GLOBAL"] + u_lgs) else [])
-        if len(sw_codes) > 1:
-            sw_lbls = [("🌍 Main Pro" if c == "GLOBAL" else f"🏠 {c}") for c in sw_codes]
-            cur_lbl = "🌍 Main Pro" if active_league == "GLOBAL" else f"🏠 {active_league}"
-            picked_lg = st.pills("Predictor:", sw_lbls, default=cur_lbl, key="card_lg_sw", label_visibility="collapsed")
-            if picked_lg and picked_lg != cur_lbl:
-                new_lg = "GLOBAL" if picked_lg == "🌍 Main Pro" else picked_lg.replace("🏠 ", "").strip()
-                st.session_state["active_league"], st.session_state["active_invite"] = new_lg, all_leagues.get(new_lg, {}).get("invite_code", "")
-                st.rerun()
     lg_info = all_leagues.get(active_league, {})
     inv_code = lg_info.get("invite_code", "") if active_league != "GLOBAL" else ""
     lg_prize, lg_logo, lg_spon, lg_slogo, lg_ex, lg_hof = unpack_league_branding(lg_info.get("prize_note", ""))
