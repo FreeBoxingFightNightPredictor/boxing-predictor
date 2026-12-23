@@ -219,10 +219,6 @@ if current_tab == "🥊 Card":
         st.caption(f"🌍 **Main Pro Card** • {'Player: **' + active_user + '**' if is_logged_in else 'Tap winners below (No login needed to browse)'}")
     else:
         st.caption(f"🏠 **League: {active_league}** • {'Player: **' + active_user + '**' if is_logged_in else 'Invited Guest — Tap picks below!'}")
-    else:
-        if c_top2.button("🔓 Log In", use_container_width=True, key="top_login"):
-            st.session_state["next_tab"] = "📋 Slip"
-            st.rerun()
 
     if active_league != "GLOBAL" and (lg_logo or lg_prize or lg_spon or lg_slogo or lg_ex or lg_hof):
         render_league_branding(active_league, lg_prize, lg_logo, lg_spon, lg_slogo, lg_ex, lg_hof)
@@ -383,14 +379,17 @@ elif current_tab == "📋 Slip":
                 else:
                     final_u = canon_u or lu
                     record_league_member(active_league, final_u, all_leagues, pack_pin_and_recovery(lp))
-                    st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"] = final_u, lp, True
+                    st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = final_u, lp, True, "📋 Slip"
                     st.rerun()
 
         with st.expander("🔑 Forgot Nickname or Reset Password?", expanded=False):
             sq = st.text_input("Search Nickname (min 2 letters):", key="find_nick_in").strip()
             if len(sq) >= 2:
                 found_u = sorted({p["username"] for p in all_picks if sq.lower() in p["username"].lower()})
-                st.success("Matching nicknames: " + ", ".join(found_u[:12])) if found_u else st.info("No matches found.")
+                if found_u:
+                    st.success("Matching nicknames: " + ", ".join(found_u[:12]))
+                else:
+                    st.info("No matches found.")
             with st.form("reset_pw_form"):
                 r1, r2 = st.columns(2)
                 ru = r1.text_input("Exact Nickname").strip()
@@ -412,7 +411,6 @@ elif current_tab == "📋 Slip":
         m3.metric("📈 Win %", f"{p_sum['acc']}%" if p_sum["scored"] else "—")
         m4.metric("🔥 Streak", f"{p_sum['streak']}x")
 
-        _, cur_pins = find_existing_nickname(active_user, all_picks, all_leagues)
         with st.expander("🛡️ Recovery Word & League Settings", expanded=False):
             with st.form("set_rec_form"):
                 new_rec = st.text_input("Set / Update Recovery Word", placeholder="e.g. favourite boxer").strip()
