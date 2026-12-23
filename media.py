@@ -28,31 +28,27 @@ def get_default_brand_logo_b64():
     img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    shield_outer = [(44, 24), (316, 24), (316, 200), (180, 338), (44, 200)]
-    shield_inner = [(62, 42), (298, 42), (298, 192), (180, 314), (62, 192)]
-    d.polygon(shield_outer, fill=(212, 175, 55))
-    d.polygon(shield_inner, fill=(15, 20, 32))
+    d.rounded_rectangle([12, 12, sz - 12, sz - 12], radius=72, fill=(13, 17, 26), outline=(212, 175, 55), width=10)
+    d.pieslice([28, 28, sz - 28, sz - 28], start=180, end=360, fill=(115, 22, 26))
+    d.rectangle([28, 264, sz - 28, 282], fill=(212, 175, 55))
 
-    chest = [(74, 54), (286, 54), (286, 184), (180, 294), (74, 184)]
-    d.polygon(chest, fill=(140, 24, 28))
+    # Timekeeper silhouette (left) swinging hammer
+    d.ellipse([68, 96, 118, 146], fill=(243, 217, 139))
+    d.polygon([(46, 264), (62, 154), (124, 154), (142, 264)], fill=(229, 193, 88))
+    d.line([(114, 168), (176, 122)], fill=(243, 217, 139), width=16)
+    d.line([(168, 128), (218, 166)], fill=(255, 255, 255), width=8)
+    d.rounded_rectangle([206, 148, 232, 184], radius=6, fill=(220, 38, 38), outline=(254, 240, 138), width=3)
 
-    for ry in (154, 182, 210):
-        d.line([(68, ry), (292, ry)], fill=(243, 217, 139), width=7)
-    d.rounded_rectangle([62, 140, 82, 224], radius=6, fill=(212, 175, 55))
-    d.rounded_rectangle([278, 140, 298, 224], radius=6, fill=(212, 175, 55))
+    # Brass ringside bell on wooden base (right)
+    d.rounded_rectangle([216, 244, 326, 264], radius=6, fill=(146, 114, 34))
+    d.pieslice([226, 154, 316, 248], start=180, end=360, fill=(212, 175, 55), outline=(254, 240, 138), width=4)
+    d.rectangle([222, 200, 320, 244], fill=(212, 175, 55))
+    d.rounded_rectangle([216, 232, 326, 248], radius=7, fill=(254, 240, 138))
 
-    gold = (254, 240, 138)
-    d.rectangle([108, 74, 128, 142], fill=gold)
-    d.rectangle([108, 74, 166, 91], fill=gold)
-    d.rectangle([108, 102, 156, 118], fill=gold)
-
-    d.rectangle([188, 74, 208, 142], fill=gold)
-    d.rounded_rectangle([188, 74, 250, 110], radius=14, fill=gold)
-    d.rounded_rectangle([188, 104, 254, 142], radius=14, fill=gold)
-    d.rounded_rectangle([208, 86, 232, 100], radius=5, fill=(140, 24, 28))
-    d.rounded_rectangle([208, 116, 236, 130], radius=5, fill=(140, 24, 28))
-
-    d.ellipse([164, 236, 196, 268], fill=(243, 217, 139), outline=(15, 20, 32), width=3)
+    # Impact spark & acoustic sound-wave arcs
+    d.ellipse([212, 162, 236, 186], fill=(255, 255, 255))
+    d.arc([246, 108, 344, 206], start=280, end=355, fill=(254, 240, 138), width=6)
+    d.arc([258, 84, 352, 184], start=285, end=355, fill=(212, 175, 55), width=5)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
