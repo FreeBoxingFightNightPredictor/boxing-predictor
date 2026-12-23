@@ -2,7 +2,7 @@ import os
 import re
 import hashlib
 import requests
-import cloudscraper
+from playwright.sync_api import sync_playwright
 from datetime import datetime, timezone, timedelta
 from supabase import create_client
 
@@ -145,14 +145,17 @@ def fetch_espn_bouts():
 def fetch_boxlive_bouts():
     bouts, seen_pairs, now_utc = [], set(), datetime.now(timezone.utc)
     try:
-        http = cloudscraper.create_scraper(browser={"browser": "chrome", "platform": "windows", "mobile": False})
-        res = http.get(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", timeout=20)
-        print(f"Box.Live status: {res.status_code} | HTML len: {len(res.text)}")
-        if res.status_code != 200:
-            return bouts
-        blocks = re.split(r'(?=<div[^>]+class="[^"]*(?:fight-card|event-card|card-header|schedule-event)[^"]*")', res.text, flags=re.IGNORECASE)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
+            page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
+            page.goto(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", wait_until="domcontentloaded", timeout=30000)
+            page.wait_for_timeout(5000)
+            html = page.content()
+            browser.close()
+        print(f"Box.Live Chromium HTML len: {len(html)}")
+        blocks = re.split(r'(?=<div[^>]+class="[^"]*(?:fight-card|event-card|card-header|schedule-event)[^"]*")', html, flags=re.IGNORECASE)
         if len(blocks) <= 1:
-            blocks = [res.text]
+            blocks = [html]
         for blk in blocks:
             dt_found = parse_flexible_date(re.sub(r"<[^>]+>", " ", blk[:1200]), now_utc.year) or (now_utc + timedelta(days=3))
             if dt_found < now_utc - timedelta(days=1):
@@ -171,7 +174,7 @@ def fetch_boxlive_bouts():
                 bid = "boxlive-" + hashlib.md5(f"{dt_found.strftime('%Y-%m-%d')}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
                 bouts.append({"id": bid, "event_name": venue_lbl, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": dt_found.isoformat(), "completed": False, "winner": "", "method": "", "round": None})
     except Exception as e:
-        print(f"Box.Live scrape error: {e}")
+        print(f"Box.Live Playwright error: {e}")
     print(f"Box.Live parsed {len(bouts)} bouts.")
     return bouts
 
