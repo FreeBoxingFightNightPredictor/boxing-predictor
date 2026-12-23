@@ -29,7 +29,11 @@ APP_SHARE_URL = "https://streamlit.app"
 TIP_PROMOTER_URL = st.secrets.get("TIP_URL", st.secrets.get("KO_FI_URL", os.environ.get("TIP_URL", "https://ko-fi.com")))
 AMAZON_TITLE = st.secrets.get("AMAZON_TITLE", os.environ.get("AMAZON_TITLE", "🥊 Train Like a Pro – Top Rated Boxing Gear"))
 AMAZON_TEXT = st.secrets.get("AMAZON_TEXT", os.environ.get("AMAZON_TEXT", "Shop Top-Rated Boxing Gloves, Hand Wraps & Punch Bags on Amazon UK"))
-AMAZON_URL = st.secrets.get("AMAZON_URL", os.environ.get("AMAZON_URL", "https://amzn.to"))
+AMAZON_URL = st.secrets.get("AMAZON_URL", os.environ.get("AMAZON_URL", ""))
+AMZ_GLOVES = st.secrets.get("AMAZON_URL_GLOVES", os.environ.get("AMAZON_URL_GLOVES", AMAZON_URL))
+AMZ_WRAPS = st.secrets.get("AMAZON_URL_WRAPS", os.environ.get("AMAZON_URL_WRAPS", AMAZON_URL))
+AMZ_GUARDS = st.secrets.get("AMAZON_URL_GUARDS", os.environ.get("AMAZON_URL_GUARDS", AMAZON_URL))
+AMZ_BAGS = st.secrets.get("AMAZON_URL_BAGS", os.environ.get("AMAZON_URL_BAGS", AMAZON_URL))
 
 def build_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
@@ -45,17 +49,17 @@ def build_social_urls(share_text, link_url):
     )
 
 def render_footer():
-    if AMAZON_URL:
+    if any([AMZ_GLOVES, AMZ_WRAPS, AMZ_GUARDS, AMZ_BAGS]):
         rel_attr = "nofollow sponsored noopener noreferrer"
         st.markdown(
             f"<div style='background:#0b0e14;border:1px solid rgba(212,175,55,0.45);border-radius:12px;padding:9px 11px;margin-top:20px;text-align:center;'>"
             f"<div style='font-size:11.5px;font-weight:800;color:#e5c158;letter-spacing:0.3px;'>{AMAZON_TITLE}</div>"
             f"<div style='font-size:10.5px;color:#cbd5e1;margin:2px 0 7px 0;'>{AMAZON_TEXT}</div>"
             f"<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:11px;'>"
-            f"<a href='{AMAZON_URL}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🥊 Gloves</a>"
-            f"<a href='{AMAZON_URL}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🩹 Wraps</a>"
-            f"<a href='{AMAZON_URL}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🛡️ Guards</a>"
-            f"<a href='{AMAZON_URL}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🎒 Bags</a>"
+            f"<a href='{AMZ_GLOVES}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🥊 Gloves</a>"
+            f"<a href='{AMZ_WRAPS}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🩹 Wraps</a>"
+            f"<a href='{AMZ_GUARDS}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🛡️ Guards</a>"
+            f"<a href='{AMZ_BAGS}' target='_blank' rel='{rel_attr}' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🎒 Bags</a>"
             f"</div>"
             f"<div style='font-size:9.5px;color:#94a3b8;margin-top:6px;'>As an Amazon Associate I earn from qualifying purchases.</div>"
             f"</div>",
