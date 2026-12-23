@@ -405,11 +405,16 @@ elif current_tab == "📋 Slip":
     else:
         my_rows = [p for p in all_picks if p["username"].lower() == active_user.lower() and (p.get("league_code") or "GLOBAL").upper() == active_league]
         p_sum = compute_player_summary(my_rows, fight_lookup)
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("🏆 Points", p_sum["pts"])
-        m2.metric("🎯 Exact", p_sum["exact"])
-        m3.metric("📈 Win %", f"{p_sum['acc']}%" if p_sum["scored"] else "—")
-        m4.metric("🔥 Streak", f"{p_sum['streak']}x")
+        acc_str = f"{p_sum['acc']}%" if p_sum["scored"] else "—"
+        st.markdown(
+            f"<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#0b0e14;border:1px solid rgba(212,175,55,0.4);border-radius:12px;padding:8px 6px;margin-bottom:8px;text-align:center;'>"
+            f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>🏆 PTS</div><div style='font-size:18px;font-weight:900;color:#e5c158;'>{p_sum['pts']}</div></div>"
+            f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>🎯 EXACT</div><div style='font-size:18px;font-weight:900;color:#fff;'>{p_sum['exact']}</div></div>"
+            f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>📈 WIN %</div><div style='font-size:18px;font-weight:900;color:#fff;'>{acc_str}</div></div>"
+            f"<div><div style='font-size:10px;color:#94a3b8;font-weight:700;'>🔥 STREAK</div><div style='font-size:18px;font-weight:900;color:#f87171;'>{p_sum['streak']}x</div></div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
 
         with st.expander("🛡️ Recovery Word & League Settings", expanded=False):
             with st.form("set_rec_form"):
@@ -431,15 +436,21 @@ elif current_tab == "📋 Slip":
                 if not f:
                     continue
                 r_txt = f" • {format_round_group_label(p['pick_round'])}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
-                with st.container(border=True):
-                    sc1, sc2 = st.columns([3, 1.2])
-                    sc1.markdown(f"**{f['fighter_a']} vs {f['fighter_b']}**\n\nPick: **{p['pick_winner']}** ({p.get('pick_method', '')}){r_txt}")
-                    if f["status"] == "FINISHED":
-                        sc2.success(f"+{calculate_fight_points(p, f)[0]} pts")
-                    elif is_locked(f["lock_time"]):
-                        sc2.warning("🔒 Locked")
-                    else:
-                        sc2.info("⏳ Open")
+                if f["status"] == "FINISHED":
+                    pts_val = calculate_fight_points(p, f)[0]
+                    bg_b, fg_b, bd_b, st_txt = ("#064e3b", "#a7f3d0", "#10b981", f"+{pts_val} pts") if pts_val > 0 else ("#1f1618", "#fca5a5", "#7f1d1d", "0 pts")
+                elif is_locked(f["lock_time"]):
+                    bg_b, fg_b, bd_b, st_txt = "#291d0b", "#fde68a", "#b45309", "🔒 Locked"
+                else:
+                    bg_b, fg_b, bd_b, st_txt = "#111827", "#93c5fd", "#1d4ed8", "⏳ Open"
+                st.markdown(
+                    f"<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0a0d13;border:1px solid #1e2536;border-radius:10px;padding:8px 11px;margin-bottom:6px;'>"
+                    f"<div style='min-width:0;'><div style='font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div>"
+                    f"<div style='font-size:11.5px;color:#cbd5e1;margin-top:2px;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div>"
+                    f"<div style='flex-shrink:0;background:{bg_b};color:{fg_b};border:1px solid {bd_b};border-radius:8px;padding:4px 9px;font-size:12px;font-weight:800;'>{st_txt}</div>"
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
 
             inv_c = all_leagues.get(active_league, {}).get("invite_code", "")
             s_txt = build_share_slip_text(active_user, active_league, my_rows, fight_lookup, inv_c)
@@ -496,6 +507,7 @@ elif current_tab == "🏆 Table":
                     board[ek]["_upsets"] += 1
             else:
                 board[ek]["_streak"] = 0
+
     if board:
         rows_out = [{"Player": v["Player"], "Badges": " • ".join((["⏳ Pending"] if not v["_has"] else []) + ([f"🔥 {v['_best']}x Streak"] if v["_best"] >= 3 else []) + (["🎯 Sniper"] if v["Exact Calls"] >= 2 else []) + (["💎 Underdog Hunter"] if v["_upsets"] >= 1 else [])) or "✅ Picks In", "Winners": v["Winners"], "Exact Calls": v["Exact Calls"], "Total Points": v["Total Points"]} for v in board.values()]
         df_lb = pd.DataFrame(rows_out).sort_values(by=["Total Points", "Exact Calls", "Winners", "Player"], ascending=[False, False, False, True]).reset_index(drop=True)
@@ -503,10 +515,15 @@ elif current_tab == "🏆 Table":
         ranks = [("👑 Joint #1" if scores_t.count(sc) > 1 else "👑 #1 Winner") if (scores_t.index(sc) == 0 and sc[0] > 0) else (f"T-#{scores_t.index(sc)+1}" if scores_t.count(sc) > 1 else f"#{scores_t.index(sc)+1}") for sc in scores_t]
         for idx, r in df_lb.iterrows():
             you_tag = " ⭐ YOU" if (active_user and r["Player"].lower() == active_user.lower()) else ""
-            with st.container(border=True):
-                c1, c2 = st.columns([3, 1])
-                c1.markdown(f"**{ranks[idx]} {r['Player']}{you_tag}**\n\n🎯 {r['Exact Calls']} Exact • ✅ {r['Winners']} Winners • {r['Badges']}")
-                c2.markdown(f"<div style='text-align:right; font-size:20px; font-weight:900; color:#e5c158;'>{r['Total Points']} PTS</div>", unsafe_allow_html=True)
+            bd_col = "#d4af37" if idx == 0 and r["Total Points"] > 0 else "#1e2536"
+            st.markdown(
+                f"<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0a0d13;border:1px solid {bd_col};border-radius:10px;padding:8px 11px;margin-bottom:6px;'>"
+                f"<div style='min-width:0;'><div style='font-size:13.5px;font-weight:800;color:#fff;'>{ranks[idx]} {r['Player']}{you_tag}</div>"
+                f"<div style='font-size:11px;color:#94a3b8;margin-top:2px;'>🎯 {r['Exact Calls']} Exact • ✅ {r['Winners']} Wins • {r['Badges']}</div></div>"
+                f"<div style='flex-shrink:0;font-size:16px;font-weight:900;color:#e5c158;'>{r['Total Points']} PTS</div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
         pod_bytes = generate_podium_recap_png_bytes(active_league, t_frame, df_lb, len(df_lb), lb_logo, lb_spon, lb_slogo, lb_ex)
         st.download_button("🏆 Download Sunday Winner Podium (.png)", pod_bytes, f"{active_league.lower()}-podium.png", "image/png", use_container_width=True)
         if breakdown_rows:
