@@ -16,6 +16,7 @@ from scoring import (
     is_double_points_fight, clean_title_text, format_uk_dual_odds, is_locked,
     format_fight_times, get_tiered_date_bucket, get_countdown_badge,
     calculate_fight_points, compute_player_summary, render_crowd_bar,
+    fetch_live_boxing_odds, lookup_fighter_odds,
 )
 from media import (
     get_default_brand_logo_b64, encode_logo_to_b64, pack_league_branding,
@@ -42,6 +43,7 @@ inject_mobile_css()
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
 all_fights, all_leagues, all_picks = load_data()
 fight_lookup = {f["id"]: f for f in all_fights}
+live_odds = fetch_live_boxing_odds()
 qp = st.query_params
 qp_league = qp.get("league", "").strip().upper()
 qp_code = qp.get("code", "").strip().upper()
@@ -303,7 +305,9 @@ if current_tab == "🥊 Card":
 
                 rec_a = f"({f['record_a']}) • " if f.get("record_a") else ""
                 rec_b = f" • ({f['record_b']})" if f.get("record_b") else ""
-                st.markdown(f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div><div class='fighter-meta'>{rec_a}{format_uk_dual_odds(f.get('odds_a'))}</div></div><div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div><div class='fighter-meta'>{format_uk_dual_odds(f.get('odds_b'))}{rec_b}</div></div></div>", unsafe_allow_html=True)
+                odds_a_txt = lookup_fighter_odds(f["fighter_a"], f.get("odds_a"), live_odds)
+                odds_b_txt = lookup_fighter_odds(f["fighter_b"], f.get("odds_b"), live_odds)
+                st.markdown(f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div><div class='fighter-meta'>{rec_a}{odds_a_txt}</div></div><div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div><div class='fighter-meta'>{odds_b_txt}{rec_b}</div></div></div>", unsafe_allow_html=True)
 
                 w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", f.get("weight_class") or "", flags=re.IGNORECASE).strip()
                 t_inf = clean_title_text(f.get("title_info"))
