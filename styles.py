@@ -72,68 +72,6 @@ def inject_mobile_css():
             line-height: 1.3 !important;
         }
 
-        /* 5-Tab Top Navigation Bar — Clean Pills, Zero Radio Circles */
-        div[data-testid="stRadio"] {
-            width: 100% !important;
-            margin-bottom: 4px !important;
-        }
-        div[data-testid="stRadio"] > label {
-            display: none !important;
-        }
-        div[data-testid="stRadio"] div[role="radiogroup"] {
-            display: grid !important;
-            grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-            width: 100% !important;
-            background: #0b0e14 !important;
-            padding: 4px !important;
-            border-radius: 14px !important;
-            border: 1px solid rgba(212, 175, 55, 0.42) !important;
-            gap: 4px !important;
-            box-sizing: border-box !important;
-        }
-        div[data-testid="stRadio"] div[role="radiogroup"] label {
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            padding: 9px 2px !important;
-            margin: 0 !important;
-            border-radius: 10px !important;
-            border: 1px solid transparent !important;
-            cursor: pointer !important;
-            min-width: 0 !important;
-            width: 100% !important;
-            box-sizing: border-box !important;
-            transition: all 0.15s ease !important;
-        }
-        div[data-testid="stRadio"] div[role="radiogroup"] label > *:not([data-testid="stMarkdownContainer"]) {
-            display: none !important;
-            width: 0 !important;
-            height: 0 !important;
-            margin: 0 !important;
-            padding: 0 !important;
-        }
-        div[data-testid="stRadio"] div[role="radiogroup"] label [data-testid="stMarkdownContainer"] {
-            width: 100% !important;
-            text-align: center !important;
-        }
-        div[data-testid="stRadio"] div[role="radiogroup"] label p {
-            font-size: 11.5px !important;
-            font-weight: 800 !important;
-            line-height: 1.2 !important;
-            text-align: center !important;
-            white-space: nowrap !important;
-            color: #cbd5e1 !important;
-            margin: 0 !important;
-        }
-        div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {
-            background: linear-gradient(135deg, #881313 0%, #450a0a 100%) !important;
-            border: 1px solid #d4af37 !important;
-            box-shadow: 0 2px 8px rgba(212, 175, 55, 0.25) !important;
-        }
-        div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) p {
-            color: #fde68a !important;
-        }
-
         /* Red vs Blue Corner Split Card */
         .bout-split {
             display: grid;
