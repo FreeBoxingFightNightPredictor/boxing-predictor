@@ -1,3 +1,4 @@
+import os
 import io
 import json
 import base64
@@ -18,17 +19,30 @@ def load_pill_font(size=24, bold=True):
     return ImageFont.load_default()
 
 def get_default_brand_logo_b64():
-    img = Image.new("RGBA", (180, 180), (0, 0, 0, 0))
+    sz = 360
+    img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([8, 8, 172, 172], radius=36, fill=(18, 22, 34), outline=(212, 175, 55), width=6)
-    d.ellipse([34, 38, 146, 142], fill=(185, 28, 28), outline=(243, 217, 139), width=4)
-    d.rounded_rectangle([54, 118, 126, 148], radius=10, fill=(127, 29, 29), outline=(212, 175, 55), width=3)
-    f = load_pill_font(34, True)
-    d.text((90, 82), "FB", fill=(255, 255, 255), font=f, anchor="mm")
+
+    d.rounded_rectangle([10, 10, sz - 10, sz - 10], radius=72, fill=(13, 17, 26), outline=(212, 175, 55), width=10)
+    d.rounded_rectangle([26, 26, sz - 26, sz - 26], radius=58, fill=(24, 14, 18), outline=(146, 114, 34), width=4)
+
+    d.rounded_rectangle([156, 44, 204, 74], radius=10, fill=(212, 175, 55))
+    d.line([(204, 58), (268, 86)], fill=(203, 213, 225), width=9)
+    d.ellipse([254, 72, 286, 104], fill=(220, 38, 38), outline=(254, 240, 138), width=4)
+
+    d.pieslice([82, 68, 278, 250], start=180, end=360, fill=(212, 175, 55), outline=(254, 240, 138), width=5)
+    d.polygon([(82, 159), (278, 159), (298, 222), (62, 222)], fill=(198, 158, 42))
+    d.rounded_rectangle([54, 212, 306, 238], radius=13, fill=(243, 217, 139), outline=(161, 124, 28), width=4)
+    d.arc([104, 86, 240, 210], start=195, end=255, fill=(255, 251, 235), width=8)
+    d.ellipse([162, 232, 198, 264], fill=(161, 124, 28), outline=(243, 217, 139), width=3)
+
+    d.rounded_rectangle([42, 266, sz - 42, 324], radius=16, fill=(153, 27, 27), outline=(212, 175, 55), width=4)
+    f_lbl = load_pill_font(34, True)
+    d.text((sz // 2, 295), "FINAL BELL", fill=(254, 240, 138), font=f_lbl, anchor="mm")
+
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
-
 def encode_logo_to_b64(uploaded_file, max_px=260):
     if not uploaded_file:
         return ""
@@ -40,6 +54,7 @@ def encode_logo_to_b64(uploaded_file, max_px=260):
         return base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception:
         return ""
+
 def pack_league_branding(prize="", logo_b64="", sponsor_txt="", sponsor_logo_b64="", extra_sponsors=None, hof_txt=""):
     payload = {
         "p": str(prize or "").strip(),
@@ -69,7 +84,6 @@ def get_all_sponsors(spon_txt="", slogo_b64="", extra_sponsors=None):
         if isinstance(item, dict) and (item.get("text") or item.get("logo")):
             out.append({"text": str(item.get("text") or "").strip(), "logo": str(item.get("logo") or "").strip()})
     return out
-
 def build_whatsapp_url(text_msg):
     return f"https://whatsapp.com{urllib.parse.quote(str(text_msg or ''), safe='')}"
 
@@ -92,6 +106,7 @@ def generate_qr_png_bytes(url_str, center_logo_b64=""):
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
 def build_qr_flyer_pdf_bytes(league_code, invite_code, join_url, prize_note="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     w, h = 1240, 1754
     img = Image.new("RGB", (w, h), (10, 13, 20))
@@ -116,13 +131,13 @@ def build_qr_flyer_pdf_bytes(league_code, invite_code, join_url, prize_note="", 
         y += frame_h + 26
     except Exception:
         y += 20
-
     f_title = load_pill_font(62, True)
     f_sub = load_pill_font(30, True)
     d.text((w // 2, y), str(league_code or "FIGHT NIGHT").upper(), fill=(229, 193, 88), font=f_title, anchor="mt")
     y += 76
     d.text((w // 2, y), "CAN YOU CALL EVERY WINNER & ROUND?", fill=(226, 232, 240), font=f_sub, anchor="mt")
     y += 62
+
     qr_raw = Image.open(io.BytesIO(generate_qr_png_bytes(join_url, badge_b64))).convert("RGBA")
     qr_raw = qr_raw.resize((520, 520), Image.NEAREST)
     card_x1, card_y1, card_x2, card_y2 = (w - 580) // 2, y, (w + 580) // 2, y + 580
