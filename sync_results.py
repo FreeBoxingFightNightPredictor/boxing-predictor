@@ -10,9 +10,13 @@ SUPABASE_KEY = os.environ["SUPABASE_KEY"]
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-ODDS_HOST = "https://the-odds-api.com"
-ESPN_HOST = "https://espn.com"
-SPORTSDB_HOST = "https://thesportsdb.com"
+ODDS_HOST = "api." + "the-odds-api." + "com"
+ESPN_HOST = "site." + "api." + "espn." + "com"
+SPORTSDB_HOST = "www." + "thesportsdb." + "com"
+WIKI_HOST = "en." + "wikipedia." + "org"
+WIKI_HEADERS = {
+    "User-Agent": "BoxingFightNightPredictor/1.0 (https://streamlit.app; freeboxingfightnightpredictor@gmail.com)"
+}
 
 
 def norm(name):
@@ -31,7 +35,7 @@ def parse_method_and_round(detail_text, winner):
     if winner == "Draw":
         return "Draw", None
     up = (detail_text or "").upper()
-    rd_m = re.search(r"\b(?:R|RD|ROUND)\s*0?([1-9]|1[0-2])\b", up)
+    rd_m = re.search(r"\b(?:R|RD|ROUND|KO|TKO|RTD|DQ)\s*0?([1-9]|1[0-2])\b", up)
     rd_num = int(rd_m.group(1)) if rd_m else None
     if any(k in up for k in ["KO", "TKO", "RTD", "STOPPAGE", "DQ"]):
         return "KO/TKO", rd_num
@@ -55,10 +59,122 @@ def upsert_result(results, fa, fb, entry, ev_id=""):
             results[k] = entry
 
 
-def fetch_completed_results():
+def fetch_wiki_results(open_fights):
+    results = {}
+    now_utc = datetime.now(timezone.utc)
+    past_open = []
+    for f in open_fights:
+        try:
+            dt = datetime.fromisoformat(str(f.get("lock_time") or "").replace(" ", "T").replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            if dt <= now_utc:
+                past_open.append(f)
+        except Exception:
+            continue
+
+    if not past_open:
+        return results
+
+    cur_year = now_utc.year
+    years_to_check = [cur_year - 1, cur_year] if now_utc.month == 1 else [cur_year]
+    url = f"https://{WIKI_HOST}/w/api.php"
+    html_pages = []
+    event_slugs = []
+
+    uk_keywords = [
+        "def.", "vs", "uk", "london", "manchester", "birmingham",
+        "glasgow", "belfast", "sheffield", "leeds", "liverpool",
+        "newcastle", "cardiff"
+    ]
+
+    for yr in years_to_check:
+        try:
+            res = requests.get(
+                url,
+                params={"action": "parse", "page": f"{yr}_in_boxing", "prop": "text", "redirects": 1, "format": "json"},
+                headers=WIKI_HEADERS,
+                timeout=15,
+            )
+            if res.status_code == 200:
+                html = res.json().get("parse", {}).get("text", {}).get("*", "")
+                if html:
+                    html_pages.append(html)
+                    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
+                        if any(k in row.lower() for k in uk_keywords):
+                            for slug in re.findall(r'href="/wiki/([^"#]+)"', row):
+                                if ":" not in slug and slug not in event_slugs and not slug.endswith("_in_boxing"):
+                                    event_slugs.append(slug)
+        except Exception as e:
+            print(f"Wikipedia ({yr}) error:", e)
+
+    for slug in event_slugs[:15]:
+        try:
+            ev_res = requests.get(
+                url,
+                params={"action": "parse", "page": slug, "prop": "text", "redirects": 1, "format": "json"},
+                headers=WIKI_HEADERS,
+                timeout=12,
+            )
+            if ev_res.status_code == 200:
+                ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "")
+                if ev_html and "def." in ev_html.lower():
+                    html_pages.append(ev_html)
+        except Exception:
+            continue
+
+    row_texts = []
+    for html in html_pages:
+        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
+            clean_row = re.sub(r"\[[^\]]+\]", " ", re.sub(r"<[^>]+>", " ", row))
+            clean_row = re.sub(r"\s+", " ", clean_row).strip()
+            if re.search(r"\bdef\.?\b", clean_row, flags=re.IGNORECASE):
+                row_texts.append(clean_row)
+
+    for f in past_open:
+        fa, fb = f.get("fighter_a") or "", f.get("fighter_b") or ""
+        fa_n, fb_n = norm(fa), norm(fb)
+        fa_l, fb_l = last_name_norm(fa), last_name_norm(fb)
+        for rtxt in row_texts:
+            r_norm = norm(rtxt)
+            has_a = (len(fa_n) >= 5 and fa_n in r_norm) or (len(fa_l) >= 4 and fa_l in r_norm)
+            has_b = (len(fb_n) >= 5 and fb_n in r_norm) or (len(fb_l) >= 4 and fb_l in r_norm)
+            if not (has_a and has_b):
+                continue
+            def_m = re.search(r"\bdef\.?\b", rtxt, flags=re.IGNORECASE)
+            if not def_m:
+                continue
+            before_def = norm(rtxt[: def_m.start()])
+            after_def = norm(rtxt[def_m.end() :])
+            a_before = (len(fa_n) >= 5 and fa_n in before_def) or (len(fa_l) >= 4 and fa_l in before_def)
+            b_before = (len(fb_n) >= 5 and fb_n in before_def) or (len(fb_l) >= 4 and fb_l in before_def)
+            a_after = (len(fa_n) >= 5 and fa_n in after_def) or (len(fa_l) >= 4 and fa_l in after_def)
+            b_after = (len(fb_n) >= 5 and fb_n in after_def) or (len(fb_l) >= 4 and fb_l in after_def)
+
+            winner = ""
+            if a_before and b_after:
+                winner = fa
+            elif b_before and a_after:
+                winner = fb
+            if not winner:
+                continue
+
+            if re.search(r"\b(draw|majority draw|split draw|technical draw)\b", rtxt, flags=re.IGNORECASE):
+                winner = "Draw"
+            method, rd_num = parse_method_and_round(rtxt[def_m.end() :], winner)
+            upsert_result(
+                results,
+                fa,
+                fb,
+                {"status": "FINISHED", "winner": winner, "method": method, "round": rd_num},
+                f["id"],
+            )
+            break
+
+    return results
+def fetch_completed_results(open_fights):
     results = {}
 
-    # 1. The Odds API v4 Scores Endpoint
     if ODDS_API_KEY:
         try:
             sport_keys = ["boxing_boxing"]
@@ -98,10 +214,11 @@ def fetch_completed_results():
         except Exception as e:
             print("Odds API error:", e)
 
-    # 2. ESPN Boxing Scoreboard API (Yesterday & Today UTC)
     try:
         now_utc = datetime.now(timezone.utc)
-        date_range = f"{(now_utc - timedelta(days=2)).strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
+        date_range = (
+            f"{(now_utc - timedelta(days=2)).strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
+        )
         er = requests.get(
             f"https://{ESPN_HOST}/apis/site/v2/sports/boxing/scoreboard",
             params={"dates": date_range, "limit": 100},
@@ -112,7 +229,7 @@ def fetch_completed_results():
                 for comp in ev.get("competitions") or []:
                     st_type = comp.get("status", {}).get("type", {})
                     st_name = (st_type.get("name") or "").upper()
-                    cands = comp.get("competitors", [])
+                    cands = comp.get("competitors") or []
                     if len(cands) < 2:
                         continue
                     names = [c.get("athlete", {}).get("displayName", "") for c in cands]
@@ -139,7 +256,6 @@ def fetch_completed_results():
     except Exception as e:
         print("ESPN error:", e)
 
-    # 3. TheSportsDB v1 API (Last 4 Days)
     for d_off in range(0, 4):
         day_str = (datetime.now(timezone.utc) - timedelta(days=d_off)).strftime("%Y-%m-%d")
         try:
@@ -178,6 +294,18 @@ def fetch_completed_results():
         except Exception as e:
             print("TheSportsDB error:", e)
 
+    unmatched = []
+    for f in open_fights:
+        k_full = tuple(sorted([norm(f.get("fighter_a")), norm(f.get("fighter_b"))]))
+        k_last = tuple(sorted([last_name_norm(f.get("fighter_a")), last_name_norm(f.get("fighter_b"))]))
+        if not (results.get(f["id"]) or results.get(k_full) or results.get(k_last)):
+            unmatched.append(f)
+
+    if unmatched:
+        wiki_res = fetch_wiki_results(unmatched)
+        for k, val in wiki_res.items():
+            results.setdefault(k, val)
+
     return results
 
 
@@ -187,7 +315,7 @@ def main():
     )
     if not open_fights:
         return
-    completed = fetch_completed_results()
+    completed = fetch_completed_results(open_fights)
     updated_count = 0
     for f in open_fights:
         k_full = tuple(sorted([norm(f.get("fighter_a")), norm(f.get("fighter_b"))]))
