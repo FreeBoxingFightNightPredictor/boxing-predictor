@@ -14,10 +14,10 @@ def inject_mobile_css():
         }
         .block-container,
         div[data-testid="stAppViewBlockContainer"] {
-            padding-top: 0.55rem !important;
-            padding-bottom: 3.5rem !important;
-            padding-left: 0.65rem !important;
-            padding-right: 0.65rem !important;
+            padding-top: 0.45rem !important;
+            padding-bottom: 3rem !important;
+            padding-left: 0.6rem !important;
+            padding-right: 0.6rem !important;
             max-width: 820px !important;
             width: 100% !important;
             box-sizing: border-box !important;
@@ -31,45 +31,44 @@ def inject_mobile_css():
             height: 0 !important;
         }
 
-        /* Hero Banner */
+        /* Compact Hero Banner */
         .hero-banner {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             background: linear-gradient(135deg, #0b0e14 0%, #151a26 60%, #26190d 100%);
             border: 1.5px solid rgba(212, 175, 55, 0.55);
-            border-radius: 16px;
-            padding: 11px 14px;
-            margin-bottom: 9px;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            border-radius: 14px;
+            padding: 9px 12px;
+            margin-bottom: 7px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
             width: 100%;
             box-sizing: border-box;
         }
         .hero-logo {
-            width: 52px;
-            height: 52px;
-            border-radius: 12px;
+            width: 46px;
+            height: 46px;
+            border-radius: 10px;
             object-fit: cover;
             flex-shrink: 0;
             border: 1px solid rgba(212, 175, 55, 0.4);
         }
         .hero-text h1 {
             font-family: 'Cinzel', serif !important;
-            font-size: 18px !important;
+            font-size: 16.5px !important;
             font-weight: 900 !important;
             color: #ffffff !important;
             margin: 0 !important;
             line-height: 1.15 !important;
-            letter-spacing: 0.3px !important;
         }
         .hero-text h1 span {
             color: #e5c158 !important;
         }
         .hero-text p {
-            font-size: 11px !important;
+            font-size: 10.5px !important;
             color: #cbd5e1 !important;
-            margin: 4px 0 0 0 !important;
-            line-height: 1.3 !important;
+            margin: 3px 0 0 0 !important;
+            line-height: 1.25 !important;
         }
 
         /* Red vs Blue Corner Split Card */
@@ -81,21 +80,20 @@ def inject_mobile_css():
             background: linear-gradient(90deg, rgba(127, 29, 29, 0.16) 0%, #0a0d13 42%, #0a0d13 58%, rgba(30, 58, 138, 0.16) 100%);
             border: 1px solid #1e2536;
             border-radius: 12px;
-            padding: 10px;
-            margin: 6px 0;
+            padding: 9px 10px;
+            margin: 5px 0;
         }
         .corner-red { text-align: left; min-width: 0; }
         .corner-blue { text-align: right; min-width: 0; }
-        .corner-tag-r { font-size: 10px; font-weight: 800; color: #f87171; text-transform: uppercase; letter-spacing: 0.4px; }
-        .corner-tag-b { font-size: 10px; font-weight: 800; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.4px; }
-        .fighter-name { font-size: 15px; font-weight: 800; color: #ffffff; line-height: 1.2; margin: 2px 0; word-break: break-word; }
-        .fighter-meta { font-size: 11px; color: #94a3b8; font-weight: 600; }
+        .corner-tag-r { font-size: 9.5px; font-weight: 800; color: #f87171; text-transform: uppercase; letter-spacing: 0.4px; }
+        .corner-tag-b { font-size: 9.5px; font-weight: 800; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.4px; }
+        .fighter-name { font-size: 14.5px; font-weight: 800; color: #ffffff; line-height: 1.2; margin: 2px 0; word-break: break-word; }
         .vs-badge {
             background: #141926;
             color: #e5c158;
             font-weight: 900;
-            font-size: 11px;
-            padding: 4px 7px;
+            font-size: 10.5px;
+            padding: 4px 6px;
             border-radius: 8px;
             border: 1px solid rgba(212, 175, 55, 0.4);
         }
@@ -103,11 +101,11 @@ def inject_mobile_css():
         /* Badges, Sponsors & Hall of Fame */
         .badge-pill {
             display: inline-block;
-            font-size: 10.5px;
+            font-size: 10px;
             font-weight: 700;
-            padding: 2px 8px;
+            padding: 2px 7px;
             border-radius: 999px;
-            margin-top: 3px;
+            margin-top: 2px;
         }
         .sponsor-card {
             display: flex;
@@ -116,27 +114,33 @@ def inject_mobile_css():
             background: linear-gradient(90deg, #0d1017, #1c1710);
             border: 1px solid rgba(212, 175, 55, 0.45);
             border-radius: 12px;
-            padding: 8px 12px;
-            margin: 6px 0;
+            padding: 7px 11px;
+            margin: 5px 0;
         }
         .hof-strip {
             background: #141824;
             border-left: 3px solid #d4af37;
             border-radius: 8px;
-            padding: 6px 10px;
-            font-size: 12px;
+            padding: 5px 10px;
+            font-size: 11.5px;
             color: #f3d98b;
-            margin: 5px 0;
+            margin: 4px 0;
         }
 
-        /* Mobile Touch Targets */
+        /* Compact Single-Row Nav & Pill Controls */
+        div[data-baseweb="button-group"] {
+            flex-wrap: wrap !important;
+            gap: 3px !important;
+        }
         div[data-baseweb="button-group"] button {
-            min-height: 44px !important;
+            min-height: 36px !important;
+            padding: 4px 7px !important;
+            font-size: 11.5px !important;
             font-weight: 700 !important;
-            border-radius: 10px !important;
+            border-radius: 9px !important;
         }
         div.stButton > button[kind="primary"] {
-            min-height: 48px !important;
+            min-height: 46px !important;
             font-weight: 800 !important;
             font-size: 15px !important;
             border-radius: 12px !important;
