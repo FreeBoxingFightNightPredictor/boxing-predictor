@@ -38,16 +38,36 @@ def is_double_points_fight(f_obj):
     ti = (f_obj.get("title_info") or "").upper()
     wc = (f_obj.get("weight_class") or "").upper()
     return "[2X]" in ti or "MAIN EVENT" in ti or "[2X]" in wc
+
 def clean_title_text(raw_title):
     s = re.sub(r"\[2X\]", "", str(raw_title or ""), flags=re.IGNORECASE).strip()
     return s.strip("•- ").strip()
 
 def format_uk_dual_odds(odds_val):
-    try:
-        dec = float(odds_val)
-    except Exception:
+    raw = str(odds_val or "").strip()
+    if not raw or raw.upper() in ("NONE", "NULL", "TBD", "N/A", "-"):
         return "Odds TBD"
-    if dec <= 1.0:
+    dec = None
+    if "/" in raw:
+        parts = raw.split("/", 1)
+        try:
+            num_in, den_in = float(parts[0].strip()), float(parts[1].strip())
+            if den_in > 0 and num_in > 0:
+                dec = (num_in / den_in) + 1.0
+        except Exception:
+            dec = None
+    else:
+        try:
+            val = float(raw.replace("+", ""))
+            if raw.startswith("+") and val > 0:
+                dec = (val / 100.0) + 1.0
+            elif val < 0:
+                dec = (100.0 / abs(val)) + 1.0
+            elif val > 1.0:
+                dec = val
+        except Exception:
+            dec = None
+    if not dec or dec <= 1.0:
         return "Odds TBD"
     frac_val = dec - 1.0
     best_num, best_den, best_err = 1, 1, 999.0
@@ -78,6 +98,7 @@ def format_fight_times(lock_time_str):
         return f"{uk_dt.strftime('%a %d %b • %H:%M')} UK / {et_dt.strftime('%I:%M %p').lstrip('0')} ET"
     except Exception:
         return str(lock_time_str or "")
+
 def get_tiered_date_bucket(lock_time_str):
     uk_tz = ZoneInfo("Europe/London")
     now_uk = datetime.now(uk_tz)
@@ -119,6 +140,7 @@ def get_countdown_badge(lock_time_str, status="OPEN"):
         return f"<span class='badge-pill' style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;'>🔔 {mins}m LEFT</span>"
     except Exception:
         return ""
+
 def calculate_fight_points(pick_row, fight_row):
     if not fight_row or (fight_row.get("status") or "").upper() != "FINISHED":
         return 0, False
