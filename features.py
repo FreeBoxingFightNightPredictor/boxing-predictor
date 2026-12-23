@@ -158,8 +158,8 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             "</div>",
             unsafe_allow_html=True,
         )
-    with st.expander("✨ Request Free VIP League & Poster Setup (Done For You)", expanded=False):
-        st.caption("Upload your club/pub logo & sponsor logo below—we'll build your branded predictor in 1 click and send your A4 QR poster & TV link.")
+    with st.expander("✨ Request Free VIP League & Poster Setup (Emailed To You)", expanded=False):
+        st.caption("Upload your club/pub logo & sponsor logo below—we'll build your branded predictor in 1 click and email your A4 QR poster & TV link.")
         u1, u2 = st.columns(2)
         up_club_logo = u1.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"vip_clg_{key_prefix}")
         up_spon_logo = u2.file_uploader("🤝 Sponsor Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"vip_slg_{key_prefix}")
@@ -168,29 +168,31 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             c_org = c1.text_input("Club / Pub / Show Name *", placeholder="e.g. Witham ABC / The Red Lion").strip()
             v_type = c2.selectbox("Venue / Event Type", ["🥊 Amateur Boxing Club", "🍺 Pub / Sports Bar", "🔥 White-Collar / Gym Show", "👥 Mates / Workplace League"])
             c3, c4 = st.columns(2)
-            c_contact = c3.text_input("Your Name & WhatsApp / Email *", placeholder="e.g. Dave • 07700 900123").strip()
-            c_date = c4.text_input("Event Date & Est. Players", placeholder="e.g. Sat 23 Jan • ~40 people").strip()
+            c_name = c3.text_input("Your Name *", placeholder="e.g. Coach Dave").strip()
+            c_email = c4.text_input("Your Email Address *", placeholder="e.g. dave@withamabc.co.uk").strip()
             c5, c6 = st.columns(2)
-            c_prize = c5.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab").strip()
-            c_spon = c6.text_input("Sponsor Name / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding").strip()
-            c_note = st.text_input("Bouts / Card Notes (Optional)", placeholder="e.g. Pro TV card + 4 club amateur bouts").strip()
-            if st.form_submit_button("🚀 Request Free VIP Setup", type="primary", use_container_width=True):
-                if not c_org or not c_contact:
-                    st.error("⚠️ Please enter your Club/Pub Name and WhatsApp or Email so we can send your poster.")
+            c_date = c5.text_input("Event Date & Est. Players", placeholder="e.g. Sat 23 Jan • ~40 people").strip()
+            c_prize = c6.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab").strip()
+            c7, c8 = st.columns(2)
+            c_spon = c7.text_input("Sponsor Name / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding").strip()
+            c_note = c8.text_input("Bouts / Card Notes (Optional)", placeholder="e.g. Pro TV card + 4 club bouts").strip()
+            if st.form_submit_button("📩 Request Free VIP Setup via Email", type="primary", use_container_width=True):
+                if not c_org or not c_name or "@" not in c_email:
+                    st.error("⚠️ Please enter your Club/Pub Name, Your Name, and a valid Email Address.")
                 else:
                     cl_b64 = encode_logo_to_b64(up_club_logo)
                     sp_b64 = encode_logo_to_b64(up_spon_logo)
                     req_id = f"REQ_{int(datetime.now().timestamp())}"
-                    req_meta = json.dumps({"org": c_org, "type": v_type, "contact": c_contact, "date": c_date, "note": c_note})
+                    req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": c_note})
                     brand_blob = pack_league_branding(c_prize[:80], cl_b64, c_spon[:90], sp_b64, [], req_meta)
                     if supabase:
                         supabase.table("leagues").insert({
-                            "league_name": req_id, "invite_code": "PENDING", "creator_username": c_contact[:40],
+                            "league_name": req_id, "invite_code": "PENDING", "creator_username": c_name[:40],
                             "selected_fights": "", "prize_note": brand_blob, "members": f"VIPREQ:{req_meta}",
                         }).execute()
                         clear_db_cache()
-                    send_admin_alert_email(f"👑 VIP Setup Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nContact: {c_contact}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nNotes: {c_note}")
-                    st.success("✅ VIP Request Received with your logos! We'll build your branded league and send your QR poster & TV link shortly.")
+                    send_admin_alert_email(f"👑 VIP Setup Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nNotes: {c_note}")
+                    st.success(f"✅ VIP Request Received! We'll build your branded league and email your A4 QR poster & TV link to **{c_email}** shortly.")
 def _fetch_espn_upcoming_bouts():
     found = []
     try:
@@ -421,9 +423,10 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
     else:
         if "vip_built_pack" in st.session_state:
             vp = st.session_state["vip_built_pack"]
-            st.success(f"🎉 **{vp['code']}** is LIVE with Club & Sponsor Logos!")
-            st.link_button("📲 Send VIP Welcome Kit & Magic Link on WhatsApp", build_whatsapp_url(vp["wa_msg"]), type="primary", use_container_width=True)
-            st.download_button("🖨️ Download Ready-to-Print A4 QR Poster (.pdf)", vp["pdf"], f"{vp['code'].lower()}-vip-poster.pdf", "application/pdf", use_container_width=True)
+            st.success(f"🎉 **{vp['code']}** is LIVE with Club & Sponsor Logos! {'📧 Welcome email & PDF poster sent to ' + vp['email'] + '!' if vp.get('emailed') else '⚠️ Configure SMTP in Secrets or tap Email Welcome Kit below:'}")
+            ec1, ec2 = st.columns(2)
+            ec1.link_button(f"📧 Email Welcome Kit ({vp['email']})", vp["mailto"], type="primary", use_container_width=True)
+            ec2.download_button("🖨️ Download A4 QR Poster (.pdf)", vp["pdf"], f"{vp['code'].lower()}-vip-poster.pdf", "application/pdf", use_container_width=True)
             st.code(vp["magic_link"], language=None)
 
         if vip_reqs:
@@ -435,7 +438,9 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 r_meta = json.loads(r_meta_raw) if r_meta_raw else {}
             except Exception:
                 r_meta = {}
-            st.info(f"**{r_meta.get('org', sel_req)}** ({r_meta.get('type', '')})\n\n📞 Contact: **{r_meta.get('contact', '')}** • 📅 {r_meta.get('date', '')}\n\n📝 {r_meta.get('note', '')}")
+            req_email = r_meta.get("email") or r_meta.get("contact", "")
+            req_name = r_meta.get("name") or r_row.get("creator_username", "Host")
+            st.info(f"**{r_meta.get('org', sel_req)}** ({r_meta.get('type', '')})\n\n📧 **{req_name}** • `{req_email}` • 📅 {r_meta.get('date', '')}\n\n📝 {r_meta.get('note', '')}")
             p1, p2 = st.columns(2)
             if r_clogo:
                 p1.image(io.BytesIO(base64.b64decode(r_clogo)), caption="Uploaded Club Logo", width=90)
@@ -447,11 +452,11 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             with st.form("adm_1click_vip"):
                 vc1, vc2, vc3 = st.columns(3)
                 new_lg_code = vc1.text_input("League Code", value=sug_code).strip().upper()
-                new_host_u = vc2.text_input("Host Nickname", value=re.sub(r"[^a-zA-Z0-9_]", "", r_meta.get("org", "Host").replace(" ", ""))[:15] or "ClubHost").strip()
+                new_host_u = vc2.text_input("Host Nickname", value=re.sub(r"[^a-zA-Z0-9_]", "", req_name.replace(" ", ""))[:15] or "ClubHost").strip()
                 new_host_pin = vc3.text_input("Host PIN", value="2026").strip()
                 inc_dates = st.multiselect("Include Pro Fight Dates:", list(pro_dates.keys()), default=list(pro_dates.keys()), format_func=lambda k: pro_dates[k])
                 b_launch, b_del = st.columns(2)
-                if b_launch.form_submit_button("⚡ 1-Click Build League & Poster", type="primary", use_container_width=True) and supabase:
+                if b_launch.form_submit_button("⚡ 1-Click Build & Email Kit", type="primary", use_container_width=True) and supabase:
                     if new_lg_code and new_lg_code != "GLOBAL" and new_lg_code not in all_leagues:
                         inv_c = generate_invite_code()
                         packed_pw = pack_pin_and_recovery(new_host_pin)
@@ -463,9 +468,20 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                         join_lnk = build_invite_link(new_lg_code, inv_c)
                         magic_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': new_lg_code, 'host': new_host_u, 'key': new_host_pin})}"
                         tv_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'tv', 'league': new_lg_code})}"
-                        wa_txt = f"🥊 Your {r_meta.get('org', new_lg_code)} Fight Night Predictor is LIVE!\n\n👥 Player Join Link (Code: {inv_c}):\n{join_lnk}\n\n👑 Host Control Panel (1-Tap Login):\n{magic_lnk}\n\n📺 Venue Big-Screen TV Leaderboard:\n{tv_lnk}"
+                        subj = f"🥊 Your {r_meta.get('org', new_lg_code)} Fight Night Predictor & QR Poster is Ready!"
+                        email_body = (
+                            f"Hi {req_name},\n\n"
+                            f"Your custom branded Final Bell Fight Night Predictor for {r_meta.get('org', new_lg_code)} is now LIVE!\n\n"
+                            f"1. PLAYER JOIN LINK (Share with your members/customers):\n{join_lnk}\nLeague Name: {new_lg_code} | Invite Code: {inv_c}\n\n"
+                            f"2. YOUR 1-TAP HOST CONTROL LINK (Add custom bouts, edit prizes/sponsors):\n{magic_lnk}\n\n"
+                            f"3. VENUE BIG-SCREEN TV LEADERBOARD (Open on any pub/club TV):\n{tv_lnk}\n\n"
+                            f"Your ready-to-print A4 QR Poster PDF is attached to this email.\n\n"
+                            f"Enjoy fight night!\nFinal Bell Predictor"
+                        )
                         pdf_out = build_qr_flyer_pdf_bytes(new_lg_code, inv_c, join_lnk, r_prize, r_clogo, r_spon, r_slogo)
-                        st.session_state["vip_built_pack"] = {"code": new_lg_code, "wa_msg": wa_txt, "pdf": pdf_out, "magic_link": magic_lnk}
+                        sent_ok = send_admin_alert_email(subj, email_body, to_override=req_email, pdf_bytes=pdf_out, pdf_filename=f"{new_lg_code.lower()}-poster.pdf") if "@" in req_email else False
+                        mailto_url = f"mailto:{urllib.parse.quote(req_email)}?subject={urllib.parse.quote(subj)}&body={urllib.parse.quote(email_body)}"
+                        st.session_state["vip_built_pack"] = {"code": new_lg_code, "email": req_email, "emailed": sent_ok, "mailto": mailto_url, "pdf": pdf_out, "magic_link": magic_lnk}
                         st.rerun()
                 if b_del.form_submit_button("🗑️ Dismiss Request", use_container_width=True) and supabase:
                     supabase.table("leagues").delete().eq("league_name", sel_req).execute()
