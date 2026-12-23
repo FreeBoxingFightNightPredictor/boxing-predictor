@@ -23,36 +23,63 @@ def load_pill_font(size=24, bold=True):
     except Exception:
         return ImageFont.load_default()
 
-def get_default_brand_logo_b64():
-    sz = 360
-    img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
+def _render_vector_logo_png():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import FancyBboxPatch, Wedge, Polygon, Circle, Arc
 
-    d.rounded_rectangle([12, 12, sz - 12, sz - 12], radius=72, fill=(13, 17, 26), outline=(212, 175, 55), width=10)
-    d.pieslice([28, 28, sz - 28, sz - 28], start=180, end=360, fill=(115, 22, 26))
-    d.rectangle([28, 264, sz - 28, 282], fill=(212, 175, 55))
+    fig, ax = plt.subplots(figsize=(4, 4), dpi=180)
+    fig.patch.set_alpha(0.0)
+    ax.set_facecolor("none")
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 100)
+    ax.axis("off")
 
-    # Timekeeper silhouette (left) swinging hammer
-    d.ellipse([68, 96, 118, 146], fill=(243, 217, 139))
-    d.polygon([(46, 264), (62, 154), (124, 154), (142, 264)], fill=(229, 193, 88))
-    d.line([(114, 168), (176, 122)], fill=(243, 217, 139), width=16)
-    d.line([(168, 128), (218, 166)], fill=(255, 255, 255), width=8)
-    d.rounded_rectangle([206, 148, 232, 184], radius=6, fill=(220, 38, 38), outline=(254, 240, 138), width=3)
+    ax.add_patch(FancyBboxPatch((4, 4), 92, 92, boxstyle="round,pad=0,rounding_size=20", facecolor="#0d111a", edgecolor="#d4af37", linewidth=4.5))
+    ax.add_patch(FancyBboxPatch((9, 9), 82, 82, boxstyle="round,pad=0,rounding_size=16", facecolor="#171016", edgecolor="#8c6d23", linewidth=1.5))
+    ax.add_patch(Wedge((50, 26), 38, 0, 180, facecolor="#7f1d1d", alpha=0.85))
+    ax.plot([12, 88], [24, 24], color="#d4af37", linewidth=3)
+    ax.add_patch(FancyBboxPatch((53, 25), 32, 5, boxstyle="round,pad=0,rounding_size=1.5", facecolor="#785a18", edgecolor="#e5c158", linewidth=1))
+    ax.add_patch(Wedge((69, 44), 13.5, 0, 180, facecolor="#d4af37", edgecolor="#fef08a", linewidth=1.5))
+    ax.add_patch(Polygon([[55.5, 44], [82.5, 44], [85, 31], [53, 31]], closed=True, facecolor="#b89228", edgecolor="#fef08a", linewidth=1.2))
+    ax.add_patch(FancyBboxPatch((51, 29.5), 36, 3.5, boxstyle="round,pad=0,rounding_size=1.5", facecolor="#f3d98b", edgecolor="#8c6d23", linewidth=1))
+    ax.add_patch(Arc((69, 44), 19, 19, angle=0, theta1=105, theta2=165, color="#fffbeb", linewidth=2.5, capstyle="round"))
+    ax.add_patch(Circle((69, 60), 2.5, facecolor="#f3d98b", edgecolor="#8c6d23", linewidth=1))
 
-    # Brass ringside bell on wooden base (right)
-    d.rounded_rectangle([216, 244, 326, 264], radius=6, fill=(146, 114, 34))
-    d.pieslice([226, 154, 316, 248], start=180, end=360, fill=(212, 175, 55), outline=(254, 240, 138), width=4)
-    d.rectangle([222, 200, 320, 244], fill=(212, 175, 55))
-    d.rounded_rectangle([216, 232, 326, 248], radius=7, fill=(254, 240, 138))
+    ax.plot([26, 48], [62, 47], color="#f3d98b", linewidth=3.5, solid_capstyle="round")
+    ax.add_patch(FancyBboxPatch((44, 42), 6, 10, boxstyle="round,pad=0,rounding_size=1.5", facecolor="#92400e", edgecolor="#fde68a", linewidth=1.2))
+    ax.add_patch(FancyBboxPatch((13, 55), 16, 14, boxstyle="round,pad=0,rounding_size=5", facecolor="#dc2626", edgecolor="#fef08a", linewidth=1.5))
+    ax.add_patch(FancyBboxPatch((11, 51), 10, 6, boxstyle="round,pad=0,rounding_size=1.5", facecolor="#991b1b", edgecolor="#d4af37", linewidth=1.2))
 
-    # Impact spark & acoustic sound-wave arcs
-    d.ellipse([212, 162, 236, 186], fill=(255, 255, 255))
-    d.arc([246, 108, 344, 206], start=280, end=355, fill=(254, 240, 138), width=6)
-    d.arc([258, 84, 352, 184], start=285, end=355, fill=(212, 175, 55), width=5)
+    ax.add_patch(Circle((52, 47), 3.2, facecolor="#ffffff", alpha=0.95))
+    ax.add_patch(Arc((72, 52), 26, 26, angle=0, theta1=15, theta2=75, color="#fef08a", linewidth=2.4, capstyle="round"))
+    ax.add_patch(Arc((72, 52), 34, 34, angle=0, theta1=10, theta2=80, color="#d4af37", linewidth=1.8, capstyle="round"))
+    ax.text(50, 14.5, "FINAL BELL", color="#fef08a", fontsize=11.5, fontweight="bold", ha="center", va="center", family="sans-serif")
 
     buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    plt.savefig(buf, format="PNG", bbox_inches="tight", pad_inches=0.02, transparent=True)
+    plt.close(fig)
+    return buf.getvalue()
+
+def get_default_brand_logo_b64():
+    if os.path.exists("logo.png"):
+        try:
+            img = Image.open("logo.png").convert("RGBA")
+            img.thumbnail((320, 320), Image.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=True)
+            return base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            pass
+    try:
+        return base64.b64encode(_render_vector_logo_png()).decode("ascii")
+    except Exception:
+        img = Image.new("RGBA", (360, 360), (13, 17, 26, 255))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return base64.b64encode(buf.getvalue()).decode("ascii")
+
 def encode_logo_to_b64(uploaded_file, max_px=260):
     if not uploaded_file:
         return ""
@@ -64,7 +91,6 @@ def encode_logo_to_b64(uploaded_file, max_px=260):
         return base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception:
         return ""
-
 def pack_league_branding(prize="", logo_b64="", sponsor_txt="", sponsor_logo_b64="", extra_sponsors=None, hof_txt=""):
     payload = {
         "p": str(prize or "").strip(),
@@ -94,6 +120,7 @@ def get_all_sponsors(spon_txt="", slogo_b64="", extra_sponsors=None):
         if isinstance(item, dict) and (item.get("text") or item.get("logo")):
             out.append({"text": str(item.get("text") or "").strip(), "logo": str(item.get("logo") or "").strip()})
     return out
+
 def build_whatsapp_url(text_msg):
     return f"https://whatsapp.com{urllib.parse.quote(str(text_msg or ''), safe='')}"
 
@@ -116,7 +143,6 @@ def generate_qr_png_bytes(url_str, center_logo_b64=""):
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
-
 def build_qr_flyer_pdf_bytes(league_code, invite_code, join_url, prize_note="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     w, h = 1240, 1754
     img = Image.new("RGB", (w, h), (10, 13, 20))
@@ -141,6 +167,7 @@ def build_qr_flyer_pdf_bytes(league_code, invite_code, join_url, prize_note="", 
         y += frame_h + 26
     except Exception:
         y += 20
+
     f_title = load_pill_font(62, True)
     f_sub = load_pill_font(30, True)
     d.text((w // 2, y), str(league_code or "FIGHT NIGHT").upper(), fill=(229, 193, 88), font=f_title, anchor="mt")
