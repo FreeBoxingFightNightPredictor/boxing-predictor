@@ -16,6 +16,7 @@ from scoring import (
     is_double_points_fight, clean_title_text, is_locked,
     format_fight_times, get_tiered_date_bucket, get_countdown_badge,
     calculate_fight_points, compute_player_summary, render_crowd_bar,
+    fetch_live_boxing_odds, get_bout_odds_badge,
 )
 from media import (
     get_default_brand_logo_b64, encode_logo_to_b64, pack_league_branding,
@@ -319,6 +320,7 @@ if current_tab == "🥊 Card":
                 if inv_code:
                     render_unpicked_reminder_box(active_league, inv_code, [m for m in roster if m.lower() not in picked_u])
                     render_local_invite_kit(active_league, inv_code, key_suffix="card_drawer", prize_note=lg_prize, logo_b64=lg_logo, spon_txt=lg_spon, slogo_b64=lg_slogo, extra_sponsors=lg_ex)
+        live_odds = fetch_live_boxing_odds()
         rows_to_save = []
         for f in shown_fights:
             locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
@@ -334,8 +336,9 @@ if current_tab == "🥊 Card":
                 w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", f.get("weight_class") or "", flags=re.IGNORECASE).strip()
                 t_inf = clean_title_text(f.get("title_info"))
                 is_2x = is_double_points_fight(f)
-                if w_cls or t_inf or is_2x:
-                    badges = ("<span class='badge-pill' style='background:#7f1d1d; color:#fde68a; border:1px solid #d4af37; margin-right:5px;'>🔥 2X MAIN EVENT</span>" if is_2x else "") + (f"<span class='badge-pill' style='background:#121621; color:#e2e8f0; border:1px solid #262d40; margin-right:5px;'>⚖️ {w_cls}</span>" if w_cls else "") + (f"<span class='badge-pill' style='background:#291f0d; color:#f3d98b; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else "")
+                odds_b = get_bout_odds_badge(f["fighter_a"], f["fighter_b"], live_odds) if not locked else ""
+                if w_cls or t_inf or is_2x or odds_b:
+                    badges = ("<span class='badge-pill' style='background:#7f1d1d; color:#fde68a; border:1px solid #d4af37; margin-right:5px;'>🔥 2X MAIN EVENT</span>" if is_2x else "") + odds_b + (f"<span class='badge-pill' style='background:#121621; color:#e2e8f0; border:1px solid #262d40; margin-right:5px;'>⚖️ {w_cls}</span>" if w_cls else "") + (f"<span class='badge-pill' style='background:#291f0d; color:#f3d98b; border:1px solid #d4af37;'>🏆 {t_inf}</span>" if t_inf else "")
                     st.markdown(f"<div style='margin-bottom:4px;'>{badges}</div>", unsafe_allow_html=True)
 
                 render_crowd_bar(f, all_picks)
