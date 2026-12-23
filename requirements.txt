@@ -5,3 +5,4 @@ requests
 better-profanity
 qrcode[pil]
 reportlab
+cloudscraper
