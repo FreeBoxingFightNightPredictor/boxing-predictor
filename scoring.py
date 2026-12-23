@@ -1,5 +1,7 @@
 import re
 import math
+import json
+import urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import streamlit as st
@@ -38,7 +40,6 @@ def is_double_points_fight(f_obj):
     ti = (f_obj.get("title_info") or "").upper()
     wc = (f_obj.get("weight_class") or "").upper()
     return "[2X]" in ti or "MAIN EVENT" in ti or "[2X]" in wc
-
 def clean_title_text(raw_title):
     s = re.sub(r"\[2X\]", "", str(raw_title or ""), flags=re.IGNORECASE).strip()
     return s.strip("•- ").strip()
@@ -78,7 +79,6 @@ def format_uk_dual_odds(odds_val):
             best_num, best_den, best_err = num, den, err
     g = math.gcd(best_num, best_den)
     return f"{best_num // g}/{best_den // g} ({dec:.2f})"
-
 def is_locked(lock_time_str):
     try:
         dt = datetime.fromisoformat(str(lock_time_str).replace(" ", "T").replace("Z", "+00:00"))
@@ -117,7 +117,6 @@ def get_tiered_date_bucket(lock_time_str):
     if dt_uk.year < now_uk.year or (dt_uk.year == now_uk.year and dt_uk.month < now_uk.month):
         return f"M-{dt_uk.strftime('%Y-%m')}", f"📁 {dt_uk.strftime('%b %Y')}", int(datetime(dt_uk.year, dt_uk.month, 1, tzinfo=uk_tz).timestamp())
     return f"D-{dt_uk.strftime('%Y-%m-%d')}", dt_uk.strftime("%a %d %b"), int(dt_uk.timestamp())
-
 def get_countdown_badge(lock_time_str, status="OPEN"):
     st_up = (status or "OPEN").upper()
     if st_up == "FINISHED":
@@ -171,7 +170,6 @@ def calculate_fight_points(pick_row, fight_row):
                 pts += 5
                 exact = True
     return pts * mult, exact
-
 def compute_player_summary(user_picks_list, fight_lookup):
     pts_tot, exact_tot, wins_tot, scored_tot, streak, best_streak = 0, 0, 0, 0, 0, 0
     ordered = sorted(user_picks_list, key=lambda x: str(fight_lookup.get(x["fight_id"], {}).get("lock_time") or ""))
@@ -199,13 +197,53 @@ def render_crowd_bar(fight_row, all_picks):
     tot = len(fp)
     ca = sum(1 for p in fp if p["pick_winner"] == fight_row["fighter_a"])
     cb = sum(1 for p in fp if p["pick_winner"] == fight_row["fighter_b"])
-    pa = round(ca * 100 / tot)
-    pb = round(cb * 100 / tot)
+    pa, pb = round(ca * 100 / tot), round(cb * 100 / tot)
     pd_pct = max(0, 100 - pa - pb)
-    st.markdown(
-        f"<div style='font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;margin-top:4px;'>"
-        f"<span>🟥 {pa}%</span><span>🤝 {pd_pct}% ({tot} picks)</span><span>{pb}% 🟦</span></div>"
-        f"<div style='display:flex;height:5px;border-radius:99px;overflow:hidden;background:#1e293b;margin-bottom:6px;'>"
-        f"<div style='width:{pa}%;background:#dc2626;'></div><div style='width:{pd_pct}%;background:#64748b;'></div><div style='width:{pb}%;background:#2563eb;'></div></div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown(f"<div style='font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;margin-top:4px;'><span>🟥 {pa}%</span><span>🤝 {pd_pct}% ({tot} picks)</span><span>{pb}% 🟦</span></div><div style='display:flex;height:5px;border-radius:99px;overflow:hidden;background:#1e293b;margin-bottom:6px;'><div style='width:{pa}%;background:#dc2626;'></div><div style='width:{pd_pct}%;background:#64748b;'></div><div style='width:{pb}%;background:#2563eb;'></div></div>", unsafe_allow_html=True)
+
+@st.cache_data(ttl=7200, show_spinner=False)
+def fetch_live_boxing_odds():
+    odds_map = {}
+    hdrs = {"User-Agent": "Mozilla/5.0"}
+    try:
+        espn_u = "https://" + "site.api.espn." + "com/apis/site/v2/sports/boxing/scoreboard"
+        with urllib.request.urlopen(urllib.request.Request(espn_u, headers=hdrs), timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for ev in data.get("events", []):
+            for comp in ev.get("competitions", []):
+                odds_l = comp.get("odds") or []
+                comps = comp.get("competitors", [])
+                if odds_l and len(comps) == 2:
+                    o0 = odds_l[0]
+                    n1 = (comps[0].get("athlete", {}).get("displayName") or "").strip().lower()
+                    n2 = (comps[1].get("athlete", {}).get("displayName") or "").strip().lower()
+                    ml1 = (o0.get("homeTeamOdds") or {}).get("moneyLine") or (o0.get("awayTeamOdds") or {}).get("moneyLine")
+                    ml2 = (o0.get("awayTeamOdds") or {}).get("moneyLine") or (o0.get("homeTeamOdds") or {}).get("moneyLine")
+                    if n1 and ml1:
+                        odds_map[n1], odds_map[n1.split()[-1]] = str(ml1), str(ml1)
+                    if n2 and ml2:
+                        odds_map[n2], odds_map[n2.split()[-1]] = str(ml2), str(ml2)
+    except Exception:
+        pass
+    try:
+        dk_u = "https://" + "sportsbook-nash.draftkings." + "com/api/sportscontent/dkusnj/v1/leagues/42648/categories/487"
+        with urllib.request.urlopen(urllib.request.Request(dk_u, headers=hdrs), timeout=6) as resp:
+            dk = json.loads(resp.read().decode("utf-8"))
+        for sel in dk.get("selections", []):
+            lbl = (sel.get("label") or "").strip().lower()
+            dec = sel.get("displayOdds", {}).get("decimal") or sel.get("trueOdds")
+            if lbl and dec:
+                odds_map.setdefault(lbl, str(dec))
+                odds_map.setdefault(lbl.split()[-1], str(dec))
+    except Exception:
+        pass
+    return odds_map
+
+def lookup_fighter_odds(fighter_name, db_odds_val, live_odds_map):
+    if db_odds_val and str(db_odds_val).strip().upper() not in ("", "NONE", "NULL", "TBD", "N/A", "-"):
+        return format_uk_dual_odds(db_odds_val)
+    fn = (fighter_name or "").strip().lower()
+    if not fn or not live_odds_map:
+        return "Odds TBD"
+    hit = live_odds_map.get(fn) or live_odds_map.get(fn.split()[-1])
+    return format_uk_dual_odds(hit) if hit else "Odds TBD"
