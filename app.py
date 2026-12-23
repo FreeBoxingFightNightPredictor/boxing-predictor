@@ -215,15 +215,10 @@ if current_tab == "🥊 Card":
     inv_code = lg_info.get("invite_code", "") if active_league != "GLOBAL" else ""
     lg_prize, lg_logo, lg_spon, lg_slogo, lg_ex, lg_hof = unpack_league_branding(lg_info.get("prize_note", ""))
 
-    c_top1, c_top2 = st.columns([3, 1.1])
     if active_league == "GLOBAL":
         st.caption(f"🌍 **Main Pro Card** • {'Player: **' + active_user + '**' if is_logged_in else 'Tap winners below (No login needed to browse)'}")
     else:
         st.caption(f"🏠 **League: {active_league}** • {'Player: **' + active_user + '**' if is_logged_in else 'Invited Guest — Tap picks below!'}")
-    if is_logged_in:
-        if c_top2.button("🚪 Log Out", use_container_width=True, key="top_logout"):
-            st.session_state["profile_confirmed"] = False
-            st.rerun()
     else:
         if c_top2.button("🔓 Log In", use_container_width=True, key="top_login"):
             st.session_state["next_tab"] = "📋 Slip"
