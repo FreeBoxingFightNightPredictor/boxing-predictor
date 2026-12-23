@@ -1,3 +1,4 @@
+import os
 import io
 import re
 import json
@@ -25,6 +26,8 @@ from auth_db import (
 )
 
 APP_SHARE_URL = "https://streamlit.app"
+TIP_PROMOTER_URL = st.secrets.get("TIP_URL", st.secrets.get("KO_FI_URL", os.environ.get("TIP_URL", "https://ko-fi.com")))
+AMAZON_TAG = st.secrets.get("AMAZON_TAG", os.environ.get("AMAZON_TAG", "finalbell-21"))
 
 def build_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
@@ -40,12 +43,30 @@ def build_social_urls(share_text, link_url):
     )
 
 def render_footer():
+    amz_base = "https://amazon.co.uk?"
+    g1 = f"{amz_base}{urllib.parse.urlencode({'k': 'boxing gloves', 'tag': AMAZON_TAG})}"
+    g2 = f"{amz_base}{urllib.parse.urlencode({'k': 'boxing hand wraps', 'tag': AMAZON_TAG})}"
+    g3 = f"{amz_base}{urllib.parse.urlencode({'k': 'boxing gumshield mouthguard', 'tag': AMAZON_TAG})}"
+    g4 = f"{amz_base}{urllib.parse.urlencode({'k': 'boxing interval timer', 'tag': AMAZON_TAG})}"
     st.markdown(
-        "<div style='text-align:center;color:#64748b;font-size:11px;margin-top:26px;padding-top:12px;border-top:1px solid #1e2536;'>"
-        "🥊 <strong>Final Bell Predictor</strong> • 100% Free-to-Play Skill Game • No Real-Money Gambling"
+        f"<div style='background:#0b0e14;border:1px solid #1e2536;border-radius:12px;padding:9px 11px;margin-top:20px;text-align:center;'>"
+        f"<div style='font-size:10.5px;font-weight:800;color:#e5c158;letter-spacing:0.4px;margin-bottom:6px;'>🥊 FIGHT NIGHT & GYM ESSENTIALS (AMAZON UK)</div>"
+        f"<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:11px;'>"
+        f"<a href='{g1}' target='_blank' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🥊 Gloves</a>"
+        f"<a href='{g2}' target='_blank' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🩹 Wraps</a>"
+        f"<a href='{g3}' target='_blank' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>🛡️ Guards</a>"
+        f"<a href='{g4}' target='_blank' style='background:#131824;color:#f8fafc;text-decoration:none;padding:6px 4px;border-radius:8px;border:1px solid #262d40;font-weight:700;'>⏱️ Timer</a>"
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
+    c1, c2 = st.columns([2.2, 1.3])
+    c1.markdown(
+        "<div style='color:#64748b;font-size:11px;padding-top:10px;'>"
+        "🥊 <strong>Final Bell Predictor</strong> • 100% Free Skill Game • As an Amazon Associate I earn from qualifying purchases."
         "</div>",
         unsafe_allow_html=True,
     )
+    c2.link_button("☕ Tip the Promoter", TIP_PROMOTER_URL, use_container_width=True)
 @st.cache_data(show_spinner=False)
 def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_players, logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     w, h = 900, 1120
