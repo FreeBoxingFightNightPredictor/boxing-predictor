@@ -247,7 +247,7 @@ if current_tab == "🥊 Card":
                         st.session_state[f"m_{active_league}_{gp['fight_id']}"] = "💥 KO/TKO (+3)" if gp["pick_method"] == "KO/TKO" else "📋 Decision (+3)"
                     gc = round_num_to_group_code(gp.get("pick_round"))
                     if gc:
-                        st.session_state[f"r_{active_league}_{gp['fight_id']}"] = f"{'⚡' if gc == 2 else ('🔥' if gc == 6 else '🏁')} {ROUND_GROUP_MAP[gc]}"
+                        st.session_state[f"r_{active_league}_{gp['fight_id']}"] = ROUND_GROUP_PILLS[0] if gc == 2 else (ROUND_GROUP_PILLS[2] if gc == 10 else ROUND_GROUP_PILLS[1])
                 st.rerun()
         d_groups = {}
         for item in avail_fights:
@@ -365,7 +365,7 @@ if current_tab == "🥊 Card":
                             pm = "Decision" if sel_m.startswith("📋") else "KO/TKO"
                             if pm == "KO/TKO":
                                 egc = round_num_to_group_code(ex_pick.get("pick_round"))
-                                def_r = f"{'⚡' if egc == 2 else ('🔥' if egc == 6 else '🏁')} {ROUND_GROUP_MAP[egc]}" if egc in ROUND_GROUP_MAP else ROUND_GROUP_PILLS[1]
+                                def_r = ROUND_GROUP_PILLS[0] if egc == 2 else (ROUND_GROUP_PILLS[2] if egc == 10 else ROUND_GROUP_PILLS[1])
                                 sel_r = st.segmented_control("3️⃣ Stoppage Round (+5 pts):", ROUND_GROUP_PILLS, default=def_r, key=f"r_{active_league}_{f['id']}") or def_r
                                 pr = 2 if sel_r.startswith("⚡") else (6 if sel_r.startswith("🔥") else 10)
                             else:
