@@ -13,10 +13,9 @@ import streamlit.components.v1 as components
 from styles import inject_mobile_css
 from scoring import (
     ROUND_GROUP_MAP, ROUND_GROUP_PILLS, round_num_to_group_code, format_round_group_label,
-    is_double_points_fight, clean_title_text, format_uk_dual_odds, is_locked,
+    is_double_points_fight, clean_title_text, is_locked,
     format_fight_times, get_tiered_date_bucket, get_countdown_badge,
     calculate_fight_points, compute_player_summary, render_crowd_bar,
-    fetch_live_boxing_odds, lookup_fighter_odds,
 )
 from media import (
     get_default_brand_logo_b64, encode_logo_to_b64, pack_league_branding,
@@ -43,7 +42,6 @@ inject_mobile_css()
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
 all_fights, all_leagues, all_picks = load_data()
 fight_lookup = {f["id"]: f for f in all_fights}
-live_odds = fetch_live_boxing_odds()
 qp = st.query_params
 qp_league = qp.get("league", "").strip().upper()
 qp_code = qp.get("code", "").strip().upper()
@@ -303,11 +301,7 @@ if current_tab == "🥊 Card":
                 u_tag = "<span class='badge-pill' style='background:#3b240b; color:#f3d98b; border:1px solid #d4af37; margin-right:4px;'>🆕 UNPICKED</span>" if (not locked and not ex_pick) else ""
                 b2.markdown(f"<div style='text-align:right;'>{u_tag}{get_countdown_badge(f['lock_time'], f['status'])}</div>", unsafe_allow_html=True)
 
-                rec_a = f"({f['record_a']}) • " if f.get("record_a") else ""
-                rec_b = f" • ({f['record_b']})" if f.get("record_b") else ""
-                odds_a_txt = lookup_fighter_odds(f["fighter_a"], f.get("odds_a"), live_odds)
-                odds_b_txt = lookup_fighter_odds(f["fighter_b"], f.get("odds_b"), live_odds)
-                st.markdown(f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div><div class='fighter-meta'>{rec_a}{odds_a_txt}</div></div><div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div><div class='fighter-meta'>{odds_b_txt}{rec_b}</div></div></div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div></div><div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div></div></div>", unsafe_allow_html=True)
 
                 w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", f.get("weight_class") or "", flags=re.IGNORECASE).strip()
                 t_inf = clean_title_text(f.get("title_info"))
