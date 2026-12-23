@@ -2,7 +2,6 @@ import os
 import re
 import json
 import urllib.request
-from fractions import Fraction
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import streamlit as st
@@ -208,7 +207,8 @@ def fetch_live_boxing_odds_and_sync(_supabase_client=None):
             commence, ev_title = (ev.get("commence_time") or "").strip(), (ev.get("sport_title") or "Pro Fight Night").strip()
             bms = ev.get("bookmakers") or []
             if bms:
-                pref = next((b for b in bms if b.get("key") in ["bet365", "williamhill", "ladbrokes_uk", "paddypower", "unibet_uk"]), bms[0])
+                by_key = {b.get("key"): b for b in bms}
+                pref = next((by_key[k] for k in ["bet365", "williamhill", "ladbrokes_uk", "coral", "paddypower", "skybet", "unibet_uk"] if k in by_key), bms[0])
                 outcomes = ((pref.get("markets") or [{}])[0].get("outcomes") or [])
                 prices = {o.get("name", "").strip().lower(): float(o.get("price", 0)) for o in outcomes if o.get("price")}
                 pa, pb = prices.get(h_team, 0.0), prices.get(a_team, 0.0)
@@ -227,13 +227,28 @@ def fetch_live_boxing_odds_and_sync(_supabase_client=None):
         st.session_state["odds_api_diag"] = {"ok": False, "events": 0, "rem": "?", "err": str(e)[:90]}
     return odds_map, added_cnt
 
+_UK_FRACS = [
+    (0.10, "1/10"), (0.125, "1/8"), (0.143, "1/7"), (0.167, "1/6"), (0.20, "1/5"),
+    (0.222, "2/9"), (0.25, "1/4"), (0.286, "2/7"), (0.30, "3/10"), (0.333, "1/3"),
+    (0.364, "4/11"), (0.40, "2/5"), (0.444, "4/9"), (0.50, "1/2"), (0.533, "8/15"),
+    (0.571, "4/7"), (0.615, "8/13"), (0.667, "4/6"), (0.727, "8/11"), (0.80, "4/5"),
+    (0.833, "5/6"), (0.909, "10/11"), (1.00, "EVS"), (1.10, "11/10"), (1.20, "6/5"),
+    (1.25, "5/4"), (1.375, "11/8"), (1.50, "6/4"), (1.625, "13/8"), (1.75, "7/4"),
+    (1.875, "15/8"), (2.00, "2/1"), (2.25, "9/4"), (2.50, "5/2"), (2.75, "11/4"),
+    (3.00, "3/1"), (3.333, "10/3"), (3.50, "7/2"), (4.00, "4/1"), (4.50, "9/2"),
+    (5.00, "5/1"), (5.50, "11/2"), (6.00, "6/1"), (6.50, "13/2"), (7.00, "7/1"),
+    (7.50, "15/2"), (8.00, "8/1"), (9.00, "9/1"), (10.0, "10/1"), (11.0, "11/1"),
+    (12.0, "12/1"), (14.0, "14/1"), (16.0, "16/1"), (20.0, "20/1"), (25.0, "25/1"),
+]
+
 def _dec_to_frac(dec_val):
     try:
         v = float(dec_val) - 1.0
-        if v <= 0:
-            return "EVS"
-        fr = Fraction(v).limit_denominator(25)
-        return "EVS" if (fr.numerator == 1 and fr.denominator == 1) else f"{fr.numerator}/{fr.denominator}"
+        if v <= 0.02:
+            return "1/50"
+        if v > 25.0:
+            return f"{round(v)}/1"
+        return min(_UK_FRACS, key=lambda x: abs(x[0] - v))[1]
     except Exception:
         return ""
 
