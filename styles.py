@@ -1,6 +1,5 @@
 import streamlit as st
 
-
 def inject_mobile_css():
     st.markdown(
         """
@@ -11,15 +10,19 @@ def inject_mobile_css():
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }
         .block-container {
-            padding-top: 0.7rem !important;
+            padding-top: 0.65rem !important;
             padding-bottom: 3rem !important;
             padding-left: 0.75rem !important;
             padding-right: 0.75rem !important;
             max-width: 860px !important;
         }
-        header[data-testid="stHeader"] {
-            background: transparent !important;
-            height: 2rem !important;
+        header[data-testid="stHeader"],
+        div[data-testid="stToolbar"],
+        div[data-testid="stDecoration"],
+        #MainMenu {
+            display: none !important;
+            visibility: hidden !important;
+            height: 0 !important;
         }
         .hero-banner {
             display: flex;
