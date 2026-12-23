@@ -10,43 +10,52 @@ def load_pill_font(size=24, bold=True):
     paths = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf" if bold else "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
     ]
     for p in paths:
-        try:
-            return ImageFont.truetype(p, size)
-        except Exception:
-            pass
-    return ImageFont.load_default()
+        if os.path.exists(p):
+            try:
+                return ImageFont.truetype(p, size)
+            except Exception:
+                pass
+    try:
+        return ImageFont.load_default(size=size)
+    except Exception:
+        return ImageFont.load_default()
 
 def get_default_brand_logo_b64():
-    sz = 720
+    sz = 360
     img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    d.rounded_rectangle([20, 20, sz - 20, sz - 20], radius=144, fill=(11, 15, 24), outline=(212, 175, 55), width=20)
-    d.rounded_rectangle([52, 52, sz - 52, sz - 52], radius=116, fill=(18, 22, 34), outline=(138, 108, 32), width=8)
+    shield_outer = [(44, 24), (316, 24), (316, 200), (180, 338), (44, 200)]
+    shield_inner = [(62, 42), (298, 42), (298, 192), (180, 314), (62, 192)]
+    d.polygon(shield_outer, fill=(212, 175, 55))
+    d.polygon(shield_inner, fill=(15, 20, 32))
 
-    crown = [(250, 148), (272, 86), (324, 124), (360, 72), (396, 124), (448, 86), (470, 148)]
-    d.polygon(crown, fill=(229, 193, 88), outline=(254, 240, 138))
-    d.rounded_rectangle([246, 146, 474, 168], radius=8, fill=(212, 175, 55))
+    chest = [(74, 54), (286, 54), (286, 184), (180, 294), (74, 184)]
+    d.polygon(chest, fill=(140, 24, 28))
 
-    d.ellipse([136, 184, 584, 516], fill=(127, 29, 29), outline=(212, 175, 55), width=16)
-    d.ellipse([162, 208, 558, 492], fill=(22, 14, 18), outline=(243, 217, 139), width=6)
+    for ry in (154, 182, 210):
+        d.line([(68, ry), (292, ry)], fill=(243, 217, 139), width=7)
+    d.rounded_rectangle([62, 140, 82, 224], radius=6, fill=(212, 175, 55))
+    d.rounded_rectangle([278, 140, 298, 224], radius=6, fill=(212, 175, 55))
 
-    f_mono = load_pill_font(184, True)
-    d.text((360, 354), "FB", fill=(243, 217, 139), font=f_mono, anchor="mm")
+    gold = (254, 240, 138)
+    d.rectangle([108, 74, 128, 142], fill=gold)
+    d.rectangle([108, 74, 166, 91], fill=gold)
+    d.rectangle([108, 102, 156, 118], fill=gold)
 
-    f_star = load_pill_font(48, True)
-    d.text((98, 350), "★", fill=(212, 175, 55), font=f_star, anchor="mm")
-    d.text((622, 350), "★", fill=(212, 175, 55), font=f_star, anchor="mm")
+    d.rectangle([188, 74, 208, 142], fill=gold)
+    d.rounded_rectangle([188, 74, 250, 110], radius=14, fill=gold)
+    d.rounded_rectangle([188, 104, 254, 142], radius=14, fill=gold)
+    d.rounded_rectangle([208, 86, 232, 100], radius=5, fill=(140, 24, 28))
+    d.rounded_rectangle([208, 116, 236, 130], radius=5, fill=(140, 24, 28))
 
-    d.rounded_rectangle([96, 536, sz - 96, 636], radius=28, fill=(153, 27, 27), outline=(212, 175, 55), width=8)
-    f_lbl = load_pill_font(56, True)
-    d.text((360, 586), "FINAL BELL", fill=(254, 240, 138), font=f_lbl, anchor="mm")
+    d.ellipse([164, 236, 196, 268], fill=(243, 217, 139), outline=(15, 20, 32), width=3)
 
-    out = img.resize((260, 260), Image.LANCZOS)
     buf = io.BytesIO()
-    out.save(buf, format="PNG")
+    img.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
 def encode_logo_to_b64(uploaded_file, max_px=260):
     if not uploaded_file:
