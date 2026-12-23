@@ -95,13 +95,23 @@ if qp_view == "tv":
     tv_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
     tv_info = all_leagues.get(tv_lg, {})
     tv_prize, tv_logo, tv_spon, tv_slogo, tv_ex, tv_hof = unpack_league_branding(tv_info.get("prize_note", ""))
+    tv_badge_b64 = tv_logo or get_default_brand_logo_b64()
     tv_code = tv_info.get("invite_code", "") if tv_lg != "GLOBAL" else ""
     tv_join = build_invite_link(tv_lg, tv_code) if (tv_lg != "GLOBAL" and tv_code) else APP_SHARE_URL
     if "tv_sig" not in st.session_state:
         st.session_state["tv_sig"] = get_tv_state_sig(tv_lg)
 
-    t1, t2 = st.columns([4, 1])
-    t1.markdown(f"<h2 style='margin:0; font-family:Cinzel,serif; color:#e5c158;'>📺 LIVE LEADERBOARD — {tv_lg if tv_lg != 'GLOBAL' else 'MAIN PRO CARD'}</h2>", unsafe_allow_html=True)
+    t1, t2 = st.columns([4.5, 1])
+    tv_title = f"{tv_lg} FIGHT NIGHT" if tv_lg != "GLOBAL" else "FINAL BELL • MAIN PRO CARD"
+    t1.markdown(
+        f"<div style='display:flex;align-items:center;gap:14px;background:linear-gradient(90deg,#121622 0%,#1f1910 100%);border:1px solid rgba(212,175,55,0.55);border-radius:14px;padding:10px 16px;margin-bottom:8px;'>"
+        f"<img src='data:image/png;base64,{tv_badge_b64}' style='height:54px;width:54px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
+        f"<div style='min-width:0;'>"
+        f"<div style='display:flex;align-items:center;gap:8px;'><span style='background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;border-radius:6px;padding:1px 7px;font-size:10px;font-weight:900;letter-spacing:0.6px;'>● LIVE STANDINGS</span><span style='color:#94a3b8;font-size:11px;font-weight:700;'>AUTO-UPDATES RINGSIDE</span></div>"
+        f"<div style='font-family:Cinzel,serif;font-size:22px;font-weight:900;color:#e5c158;line-height:1.15;margin-top:3px;'>{tv_title}</div>"
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
     if t2.button("✖ Exit TV", use_container_width=True):
         st.query_params.clear()
         st.rerun()
@@ -130,22 +140,38 @@ if qp_view == "tv":
                 board[ek]["Points"] += pts
                 board[ek]["Exact"] += 1 if ex else 0
                 board[ek]["Winners"] += 1 if pts > 0 else 0
-        col_l, col_r = st.columns([2.4, 1])
+        col_l, col_r = st.columns([2.5, 1])
         with col_l:
             if board:
                 df_tv = pd.DataFrame(list(board.values())).sort_values(by=["Points", "Exact", "Winners", "Player"], ascending=[False, False, False, True]).reset_index(drop=True)
-                for idx, r in df_tv.head(12).iterrows():
-                    bg = "#36290d" if idx == 0 else ("#161d2e" if idx == 1 else "#0d1017")
-                    bd = "#d4af37" if idx == 0 else "#262d40"
-                    st.markdown(f"<div style='display:flex; justify-content:space-between; align-items:center; background:{bg}; border:2px solid {bd}; border-radius:12px; padding:10px 16px; margin-bottom:7px;'><div style='font-size:21px; font-weight:800; color:#fff;'><span style='color:#e5c158; margin-right:10px;'>#{idx+1}</span>{r['Player']}</div><div style='font-size:24px; font-weight:900; color:#e5c158;'>{r['Points']} PTS</div></div>", unsafe_allow_html=True)
+                sc_list = [tuple(df_tv.loc[i, ["Points", "Exact", "Winners"]]) for i in range(len(df_tv))]
+                for idx, r in df_tv.head(10).iterrows():
+                    first_i = sc_list.index(sc_list[idx])
+                    is_tie = sc_list.count(sc_list[idx]) > 1
+                    rk_lbl = ("👑 #1" if first_i == 0 and r["Points"] > 0 else (f"T-#{first_i+1}" if is_tie else f"#{first_i+1}"))
+                    bg = "linear-gradient(90deg,#2c210a 0%,#18140c 100%)" if first_i == 0 and r["Points"] > 0 else ("#131926" if idx % 2 == 0 else "#0d111a")
+                    bd = "#d4af37" if first_i == 0 and r["Points"] > 0 else "#222b3d"
+                    st.markdown(
+                        f"<div style='display:flex;justify-content:space-between;align-items:center;background:{bg};border:1.5px solid {bd};border-radius:12px;padding:9px 16px;margin-bottom:6px;'>"
+                        f"<div style='display:flex;align-items:center;gap:12px;min-width:0;'>"
+                        f"<span style='font-size:18px;font-weight:900;color:#e5c158;min-width:48px;'>{rk_lbl}</span>"
+                        f"<div style='min-width:0;'><div style='font-size:20px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{r['Player']}</div>"
+                        f"<div style='font-size:11.5px;color:#94a3b8;font-weight:600;'>🎯 {r['Exact']} Exact • ✅ {r['Winners']} Wins</div></div>"
+                        f"</div>"
+                        f"<div style='font-size:23px;font-weight:900;color:#e5c158;background:#090c12;border:1px solid rgba(212,175,55,0.4);border-radius:9px;padding:4px 12px;'>{r['Points']} <span style='font-size:12px;color:#cbd5e1;'>PTS</span></div>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
             else:
                 st.info("Scan the QR code to lock in the first picks!")
         with col_r:
-            st.image(generate_qr_png_bytes(tv_join, tv_logo), caption="SCAN TO PLAY FREE", use_container_width=True)
+            st.markdown("<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.5);border-radius:14px;padding:12px;text-align:center;'><div style='font-size:12px;font-weight:900;color:#e5c158;letter-spacing:0.5px;margin-bottom:8px;'>📱 SCAN TO PLAY FREE</div>", unsafe_allow_html=True)
+            st.image(generate_qr_png_bytes(tv_join, tv_badge_b64), use_container_width=True)
             if tv_code:
-                st.info(f"🔑 **Code:** `{tv_code}`")
+                st.markdown(f"<div style='background:#151b28;border:1px solid #2d3748;border-radius:8px;padding:6px;margin-top:8px;font-size:13px;color:#fff;'>🔑 Code: <strong style='color:#e5c158;'>{tv_code}</strong></div>", unsafe_allow_html=True)
             if tv_prize:
-                st.success(f"🏆 **Prize:** {tv_prize}")
+                st.markdown(f"<div style='background:#241b0b;border:1px solid #d4af37;border-radius:8px;padding:7px;margin-top:8px;font-size:12.5px;color:#fde68a;font-weight:700;'>🏆 {tv_prize}</div>", unsafe_allow_html=True)
+            st.markdown("</div>", unsafe_allow_html=True)
 
     tv_live_board()
     st.stop()
