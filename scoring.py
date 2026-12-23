@@ -188,7 +188,9 @@ def fetch_live_boxing_odds_and_sync(_supabase_client=None):
         host = "api.the-odds-api." + "com"
         u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={api_key}&regions=uk,eu,us&markets=h2h&oddsFormat=decimal"
         with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as resp:
+            rem = resp.headers.get("x-requests-remaining", "?")
             events = json.loads(resp.read().decode("utf-8"))
+        st.session_state["odds_api_diag"] = {"ok": True, "events": len(events), "rem": rem, "err": ""}
         existing_pairs = set()
         if _supabase_client:
             try:
@@ -221,8 +223,8 @@ def fetch_live_boxing_odds_and_sync(_supabase_client=None):
         if _supabase_client and new_rows:
             _supabase_client.table("fights").insert(new_rows).execute()
             added_cnt = len(new_rows)
-    except Exception:
-        pass
+    except Exception as e:
+        st.session_state["odds_api_diag"] = {"ok": False, "events": 0, "rem": "?", "err": str(e)[:90]}
     return odds_map, added_cnt
 
 def _dec_to_frac(dec_val):
