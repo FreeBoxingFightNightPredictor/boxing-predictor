@@ -260,6 +260,11 @@ if current_tab == "🥊 Card":
         def_dk = next((k for k in s_dkeys if (k.startswith("D-") and k >= today_dk) or (k.startswith("M-") and k >= cur_ym) or k.startswith("Y-")), s_dkeys[-1])
         d_opts = [f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})" for k in s_dkeys]
         d_map = {f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})": k for k in s_dkeys}
+        if "jump_date_dk" in st.session_state:
+            jd = st.session_state.pop("jump_date_dk")
+            if jd in d_groups:
+                def_dk = jd
+                st.session_state[f"dp_{active_league}"] = next((o for o in d_opts if d_map[o] == def_dk), d_opts[0])
         chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_dk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
         vis_fights = d_groups[d_map[chosen_d]]["fights"]
         open_vis = [vf for vf in vis_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
@@ -431,26 +436,40 @@ elif current_tab == "📋 Slip":
         if not my_rows:
             st.info("No picks locked in for this card yet — tap **🥊 Card** to make your picks!")
         else:
-            for p in my_rows:
+            def _slip_sort_key(p_row):
+                f_item = fight_lookup.get(p_row["fight_id"], {})
+                st_up = (f_item.get("status") or "OPEN").upper()
+                lk = is_locked(f_item.get("lock_time"))
+                ts = str(f_item.get("lock_time") or "")
+                if st_up == "OPEN" and not lk:
+                    return (0, ts)
+                if st_up == "OPEN" and lk:
+                    return (1, ts)
+                return (2, ts)
+
+            for p in sorted(my_rows, key=_slip_sort_key):
                 f = fight_lookup.get(p["fight_id"])
                 if not f:
                     continue
                 r_txt = f" • {format_round_group_label(p['pick_round'])}" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
-                if f["status"] == "FINISHED":
-                    pts_val = calculate_fight_points(p, f)[0]
-                    bg_b, fg_b, bd_b, st_txt = ("#064e3b", "#a7f3d0", "#10b981", f"+{pts_val} pts") if pts_val > 0 else ("#1f1618", "#fca5a5", "#7f1d1d", "0 pts")
-                elif is_locked(f["lock_time"]):
-                    bg_b, fg_b, bd_b, st_txt = "#291d0b", "#fde68a", "#b45309", "🔒 Locked"
+                is_open_bout = (f.get("status") or "").upper() == "OPEN" and not is_locked(f["lock_time"])
+                if is_open_bout:
+                    c_info, c_btn = st.columns([3.2, 1.1])
+                    c_info.markdown(f"<div style='background:#0a0d13;border:1px solid #1d4ed8;border-radius:10px;padding:7px 11px;'><div style='font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div><div style='font-size:11.5px;color:#cbd5e1;margin-top:2px;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div>", unsafe_allow_html=True)
+                    if c_btn.button("✏️ Edit", key=f"ed_slip_{p['fight_id']}", use_container_width=True):
+                        bk, _, _ = get_tiered_date_bucket(f.get("lock_time"))
+                        st.session_state["jump_date_dk"] = bk
+                        st.session_state["next_tab"] = "🥊 Card"
+                        st.rerun()
                 else:
-                    bg_b, fg_b, bd_b, st_txt = "#111827", "#93c5fd", "#1d4ed8", "⏳ Open"
-                st.markdown(
-                    f"<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0a0d13;border:1px solid #1e2536;border-radius:10px;padding:8px 11px;margin-bottom:6px;'>"
-                    f"<div style='min-width:0;'><div style='font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div>"
-                    f"<div style='font-size:11.5px;color:#cbd5e1;margin-top:2px;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div>"
-                    f"<div style='flex-shrink:0;background:{bg_b};color:{fg_b};border:1px solid {bd_b};border-radius:8px;padding:4px 9px;font-size:12px;font-weight:800;'>{st_txt}</div>"
-                    f"</div>",
-                    unsafe_allow_html=True,
-                )
+                    if f["status"] == "FINISHED":
+                        pts_val = calculate_fight_points(p, f)[0]
+                        bg_b, fg_b, bd_b, st_txt = ("#064e3b", "#a7f3d0", "#10b981", f"+{pts_val} pts") if pts_val > 0 else ("#1f1618", "#fca5a5", "#7f1d1d", "0 pts")
+                    elif f["status"] == "CANCELLED":
+                        bg_b, fg_b, bd_b, st_txt = "#1f2937", "#9ca3af", "#4b5563", "🚫 Void"
+                    else:
+                        bg_b, fg_b, bd_b, st_txt = "#291d0b", "#fde68a", "#b45309", "🔒 Locked"
+                    st.markdown(f"<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0a0d13;border:1px solid #1e2536;border-radius:10px;padding:8px 11px;margin-bottom:6px;'><div style='min-width:0;'><div style='font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div><div style='font-size:11.5px;color:#cbd5e1;margin-top:2px;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div><div style='flex-shrink:0;background:{bg_b};color:{fg_b};border:1px solid {bd_b};border-radius:8px;padding:4px 9px;font-size:12px;font-weight:800;'>{st_txt}</div></div>", unsafe_allow_html=True)
 
             inv_c = all_leagues.get(active_league, {}).get("invite_code", "")
             s_txt = build_share_slip_text(active_user, active_league, my_rows, fight_lookup, inv_c)
@@ -516,14 +535,7 @@ elif current_tab == "🏆 Table":
         for idx, r in df_lb.iterrows():
             you_tag = " ⭐ YOU" if (active_user and r["Player"].lower() == active_user.lower()) else ""
             bd_col = "#d4af37" if idx == 0 and r["Total Points"] > 0 else "#1e2536"
-            st.markdown(
-                f"<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0a0d13;border:1px solid {bd_col};border-radius:10px;padding:8px 11px;margin-bottom:6px;'>"
-                f"<div style='min-width:0;'><div style='font-size:13.5px;font-weight:800;color:#fff;'>{ranks[idx]} {r['Player']}{you_tag}</div>"
-                f"<div style='font-size:11px;color:#94a3b8;margin-top:2px;'>🎯 {r['Exact Calls']} Exact • ✅ {r['Winners']} Wins • {r['Badges']}</div></div>"
-                f"<div style='flex-shrink:0;font-size:16px;font-weight:900;color:#e5c158;'>{r['Total Points']} PTS</div>"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
+            st.markdown(f"<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0a0d13;border:1px solid {bd_col};border-radius:10px;padding:8px 11px;margin-bottom:6px;'><div style='min-width:0;'><div style='font-size:13.5px;font-weight:800;color:#fff;'>{ranks[idx]} {r['Player']}{you_tag}</div><div style='font-size:11px;color:#94a3b8;margin-top:2px;'>🎯 {r['Exact Calls']} Exact • ✅ {r['Winners']} Wins • {r['Badges']}</div></div><div style='flex-shrink:0;font-size:16px;font-weight:900;color:#e5c158;'>{r['Total Points']} PTS</div></div>", unsafe_allow_html=True)
         pod_bytes = generate_podium_recap_png_bytes(active_league, t_frame, df_lb, len(df_lb), lb_logo, lb_spon, lb_slogo, lb_ex)
         st.download_button("🏆 Download Sunday Winner Podium (.png)", pod_bytes, f"{active_league.lower()}-podium.png", "image/png", use_container_width=True)
         if breakdown_rows:
