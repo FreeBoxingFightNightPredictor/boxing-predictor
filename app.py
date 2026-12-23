@@ -216,6 +216,7 @@ if current_tab == "🥊 Card":
     lg_prize, lg_logo, lg_spon, lg_slogo, lg_ex, lg_hof = unpack_league_branding(lg_info.get("prize_note", ""))
 
     if active_league == "GLOBAL":
+        render_concierge_setup_box(all_leagues, key_prefix="card_top", show_banner=True)
         st.caption(f"🌍 **Main Pro Card** • {'Player: **' + active_user + '**' if is_logged_in else 'Tap winners below (No login needed to browse)'}")
     else:
         st.caption(f"🏠 **League: {active_league}** • {'Player: **' + active_user + '**' if is_logged_in else 'Invited Guest — Tap picks below!'}")
@@ -383,8 +384,6 @@ if current_tab == "🥊 Card":
                     st.rerun()
                 else:
                     quick_auth_modal(rows_to_save, active_league, inv_code, lg_logo)
-
-    render_concierge_setup_box(all_leagues, key_prefix="card_bottom", show_banner=True)
 
 elif current_tab == "📋 Slip":
     if "confirm_popup" in st.session_state:
