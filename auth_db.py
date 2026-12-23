@@ -4,6 +4,8 @@ import random
 import hashlib
 import smtplib
 from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from email.mime.application import MIMEApplication
 import streamlit as st
 from supabase import create_client
 
@@ -27,22 +29,29 @@ def load_data():
 def clear_db_cache():
     load_data.clear()
 
-def send_admin_alert_email(subject, body):
-    to_addr = st.secrets.get("ADMIN_EMAIL", os.environ.get("ADMIN_EMAIL", ""))
-    smtp_user = st.secrets.get("SMTP_USER", os.environ.get("SMTP_USER", ""))
-    smtp_pass = st.secrets.get("SMTP_PASS", os.environ.get("SMTP_PASS", ""))
+def send_admin_alert_email(subject, body, to_override="", pdf_bytes=None, pdf_filename="poster.pdf"):
+    to_addr = (to_override or st.secrets.get("ADMIN_EMAIL", os.environ.get("ADMIN_EMAIL", ""))).strip()
+    smtp_user = st.secrets.get("SMTP_USER", os.environ.get("SMTP_USER", "")).strip()
+    smtp_pass = st.secrets.get("SMTP_PASS", os.environ.get("SMTP_PASS", "")).strip()
     if not (to_addr and smtp_user and smtp_pass):
-        return
+        return False
     try:
-        msg = MIMEText(body)
+        msg = MIMEMultipart()
         msg["Subject"] = subject
         msg["From"] = smtp_user
         msg["To"] = to_addr
-        with smtplib.SMTP_SSL("https://gmail.com", 465, timeout=8) as s:
+        msg.attach(MIMEText(body, "plain", "utf-8"))
+        if pdf_bytes:
+            part = MIMEApplication(pdf_bytes, _subtype="pdf")
+            part.add_header("Content-Disposition", "attachment", filename=pdf_filename)
+            msg.attach(part)
+        smtp_host = "smtp." + "gmail." + "com"
+        with smtplib.SMTP_SSL(smtp_host, 465, timeout=10) as s:
             s.login(smtp_user, smtp_pass)
             s.send_message(msg)
+        return True
     except Exception:
-        pass
+        return False
 def hash_pw(raw_pw):
     return hashlib.sha256(str(raw_pw or "").strip().encode("utf-8")).hexdigest()[:24]
 
