@@ -190,7 +190,7 @@ if "next_tab" in st.session_state:
     st.session_state["nav_tab"] = st.session_state.pop("next_tab")
 if "nav_tab" not in st.session_state or st.session_state["nav_tab"] not in TABS:
     st.session_state["nav_tab"] = "🥊 Card"
-current_tab = st.radio("Nav", TABS, key="nav_tab", horizontal=True, label_visibility="collapsed")
+current_tab = st.segmented_control("Nav", TABS, key="nav_tab", label_visibility="collapsed") or "🥊 Card"
 
 if current_tab == "🚪 Out":
     st.session_state["profile_confirmed"] = False
