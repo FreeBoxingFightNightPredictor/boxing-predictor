@@ -1,6 +1,8 @@
+import os
 import re
 import math
 import json
+import unicodedata
 import urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -149,23 +151,18 @@ def calculate_fight_points(pick_row, fight_row):
     pk_w = (pick_row.get("pick_winner") or "").strip()
     pk_m = (pick_row.get("pick_method") or "").strip()
     pk_r = pick_row.get("pick_round")
-
     if not act_w or pk_w.lower() != act_w.lower():
         return 0, False
-
     mult = 2 if is_double_points_fight(fight_row) else 1
     if act_w.lower() == "draw":
         return 10 * mult, True
-
-    pts = 5
-    exact = False
+    pts, exact = 5, False
     if pk_m and act_m and pk_m.lower() == act_m.lower():
         pts += 3
         if pk_m.lower() == "decision":
             exact = True
         elif pk_m.lower() == "ko/tko":
-            pk_gc = round_num_to_group_code(pk_r)
-            act_gc = round_num_to_group_code(act_r)
+            pk_gc, act_gc = round_num_to_group_code(pk_r), round_num_to_group_code(act_r)
             if pk_gc is not None and act_gc is not None and pk_gc == act_gc:
                 pts += 5
                 exact = True
@@ -202,9 +199,13 @@ def render_crowd_bar(fight_row, all_picks):
     pd_pct = max(0, 100 - pa - pb)
     st.markdown(f"<div style='font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;margin-top:4px;'><span>🟥 {pa}%</span><span>🤝 {pd_pct}% ({tot} picks)</span><span>{pb}% 🟦</span></div><div style='display:flex;height:5px;border-radius:99px;overflow:hidden;background:#1e293b;margin-bottom:6px;'><div style='width:{pa}%;background:#dc2626;'></div><div style='width:{pd_pct}%;background:#64748b;'></div><div style='width:{pb}%;background:#2563eb;'></div></div>", unsafe_allow_html=True)
 
-@st.cache_data(ttl=3600, show_spinner=False)
+def _norm_fighter(name):
+    s = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9 ]", "", s).strip()
+
+@st.cache_data(ttl=1800, show_spinner=False)
 def fetch_live_boxing_odds():
-    odds_key = st.secrets.get("ODDS_API_KEY", "")
+    odds_key = (st.secrets.get("ODDS_API_KEY") or st.secrets.get("THE_ODDS_API_KEY") or os.environ.get("ODDS_API_KEY") or os.environ.get("THE_ODDS_API_KEY") or "").strip()
     odds_map = {}
     if not odds_key:
         return odds_map
@@ -219,11 +220,13 @@ def fetch_live_boxing_odds():
                 for mk in (bm.get("markets") or []):
                     if mk.get("key") == "h2h":
                         for out in (mk.get("outcomes") or []):
-                            nm = (out.get("name") or "").strip().lower()
+                            nm = _norm_fighter(out.get("name"))
                             pr = out.get("price")
                             if nm and pr:
                                 odds_map.setdefault(nm, str(pr))
-                                odds_map.setdefault(nm.split()[-1], str(pr))
+                                parts = nm.split()
+                                if parts:
+                                    odds_map.setdefault(parts[-1], str(pr))
     except Exception:
         pass
     return odds_map
@@ -231,8 +234,9 @@ def fetch_live_boxing_odds():
 def lookup_fighter_odds(fighter_name, db_odds_val, live_odds_map):
     if db_odds_val and str(db_odds_val).strip().upper() not in ("", "NONE", "NULL", "TBD", "N/A", "-"):
         return format_uk_dual_odds(db_odds_val)
-    fn = (fighter_name or "").strip().lower()
+    fn = _norm_fighter(fighter_name)
     if not fn or not live_odds_map:
         return "Odds TBD"
-    hit = live_odds_map.get(fn) or live_odds_map.get(fn.split()[-1])
+    parts = fn.split()
+    hit = live_odds_map.get(fn) or (live_odds_map.get(parts[-1]) if parts else None)
     return format_uk_dual_odds(hit) if hit else "Odds TBD"
