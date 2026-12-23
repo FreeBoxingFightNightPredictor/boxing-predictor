@@ -13,6 +13,7 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABA
 ODDS_HOST = "api." + "the-odds-api." + "com"
 WIKI_HOST = "en." + "wikipedia." + "org"
 ESPN_API_HOST = "site." + "api." + "espn." + "com"
+BOXLIVE_HOST = "box" + ".live"
 
 WEIGHT_DIVISIONS = [
     ("super-heavyweight", "Super-Heavyweight"), ("heavyweight", "Heavyweight"),
@@ -33,7 +34,6 @@ WEIGHT_DIVISIONS = [
 ]
 
 MONTH_MAP = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
-
 def normalize_name(name):
     return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
 
@@ -68,7 +68,6 @@ def parse_flexible_date(text, default_year):
         except Exception:
             pass
     return None
-
 def fetch_espn_bouts():
     bouts = []
     seen_ids = set()
@@ -130,15 +129,46 @@ def fetch_espn_bouts():
                     bouts.append({
                         "id": f"espn-{cid or hashlib.md5(f'{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}",
                         "event_name": " • ".join(ev_parts) if ev_parts else "Pro Fight Night",
-                        "fighter_a": fa, "fighter_b": fb,
-                        "record_a": rec_a, "record_b": rec_b,
-                        "weight_class": w_cls, "title_info": t_inf,
-                        "lock_time": dt_obj.isoformat(),
+                        "fighter_a": fa, "fighter_b": fb, "record_a": rec_a, "record_b": rec_b,
+                        "weight_class": w_cls, "title_info": t_inf, "lock_time": dt_obj.isoformat(),
                         "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num
                     })
         except Exception as e:
             print(f"ESPN week {wk} error: {e}")
     print(f"ESPN API parsed {len(bouts)} bouts.")
+    return bouts
+
+def fetch_boxlive_bouts():
+    bouts, seen_pairs, now_utc = [], set(), datetime.now(timezone.utc)
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"}
+    try:
+        res = requests.get(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", headers=headers, timeout=20)
+        print(f"Box.Live status: {res.status_code} | HTML len: {len(res.text)}")
+        if res.status_code != 200:
+            return bouts
+        blocks = re.split(r'(?=<div[^>]+class="[^"]*(?:fight-card|event-card|card-header|schedule-event)[^"]*")', res.text, flags=re.IGNORECASE)
+        if len(blocks) <= 1:
+            blocks = [res.text]
+        for blk in blocks:
+            dt_found = parse_flexible_date(re.sub(r"<[^>]+>", " ", blk[:1200]), now_utc.year) or (now_utc + timedelta(days=3))
+            if dt_found < now_utc - timedelta(days=1):
+                dt_found = dt_found.replace(year=dt_found.year + 1)
+            ven_m = re.search(r"([A-Z0-9][A-Za-z0-9\s,\-\.']+(?:ARENA|STADIUM|HALL|CENTRE|CENTER|JAPAN|UK|USA|LONDON|TOKYO|LAS VEGAS|RIYADH)[A-Za-z0-9\s,\-\.']*)", re.sub(r"<[^>]+>", " ", blk))
+            venue_lbl = ven_m.group(1).strip().title() if ven_m else "Pro Fight Night"
+            for m in re.finditer(r"([A-Z][A-Za-z\.\-']+(?:\s+[A-Z][A-Za-z\.\-']+){0,3})\s+(?:VS|vs\.?)\s+([A-Z][A-Za-z\.\-']+(?:\s+[A-Z][A-Za-z\.\-']+){0,3})", re.sub(r"<[^>]+>", " ", blk)):
+                fa, fb = m.group(1).strip(), m.group(2).strip()
+                if any(bad in (fa + " " + fb).lower() for bad in ["view fight", "undercard", "rounds", "betting", "news", "boxers"]):
+                    continue
+                pk = frozenset([normalize_name(fa), normalize_name(fb)])
+                if len(fa) < 3 or len(fb) < 3 or pk in seen_pairs:
+                    continue
+                seen_pairs.add(pk)
+                w_cls, t_inf = extract_weight_and_titles(re.sub(r"<[^>]+>", " ", blk[m.end():m.end() + 260]))
+                bid = "boxlive-" + hashlib.md5(f"{dt_found.strftime('%Y-%m-%d')}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
+                bouts.append({"id": bid, "event_name": venue_lbl, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": dt_found.isoformat(), "completed": False, "winner": "", "method": "", "round": None})
+    except Exception as e:
+        print(f"Box.Live scrape error: {e}")
+    print(f"Box.Live parsed {len(bouts)} bouts.")
     return bouts
 def fetch_wiki_schedule_rows():
     schedule_rows = []
@@ -180,6 +210,7 @@ def fetch_wiki_schedule_rows():
                 schedule_rows.append({"text": f" {normalize_name(row_joined)} ", "bout": bout_cell, "dt": last_dt, "broadcaster": tv_found or last_tv, "venue": ven_found or last_venue, "weight": weight_cls, "title": title_info})
         except Exception as e:
             print(f"Wikipedia API ({target_year}) error: {e}")
+
     for slug, ev_dt, ev_tv, ev_ven in event_pages[:20]:
         try:
             ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "format": "json"}, headers=headers, timeout=12)
@@ -265,6 +296,7 @@ def sync_upcoming_odds(existing_map, schedule_rows):
         existing_by_pair[pair_k] = payload
         upserted += 1
     print(f"Synced {upserted} Odds API fights.")
+
 def sync_external_bouts(existing_map, bouts_list, source_label="ESPN"):
     now_utc = datetime.now(timezone.utc)
     start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=90)
@@ -351,7 +383,9 @@ if __name__ == "__main__":
         existing_map = {r["id"]: r for r in (supabase.table("fights").select("*").execute().data or [])}
         schedule_rows = fetch_wiki_schedule_rows()
         espn_bouts = fetch_espn_bouts()
+        boxlive_bouts = fetch_boxlive_bouts()
         sync_upcoming_odds(existing_map, schedule_rows)
         sync_external_bouts(existing_map, espn_bouts, "ESPN")
+        sync_external_bouts(existing_map, boxlive_bouts, "Box.Live")
         sync_wiki_undercards(existing_map, schedule_rows)
         sync_wiki_results(existing_map, schedule_rows)
