@@ -1,147 +1,177 @@
 import io
-import os
 import json
 import base64
 import urllib.parse
-import streamlit as st
-from PIL import Image, ImageDraw, ImageFont
 import qrcode
+from PIL import Image, ImageDraw, ImageFont
 
-def load_pill_font(size_px, bold=True):
+def load_pill_font(size=24, bold=True):
     paths = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     ]
     for p in paths:
-        if os.path.exists(p):
-            try:
-                return ImageFont.truetype(p, size_px)
-            except Exception:
-                pass
+        try:
+            return ImageFont.truetype(p, size)
+        except Exception:
+            pass
     return ImageFont.load_default()
 
-@st.cache_data(show_spinner=False)
 def get_default_brand_logo_b64():
-    s = 256
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    img = Image.new("RGBA", (180, 180), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([8, 8, s - 8, s - 8], radius=48, fill=(11, 14, 20, 255), outline=(212, 175, 55, 255), width=7)
-    d.rounded_rectangle([62, 46, 194, 158], radius=52, fill=(185, 28, 28, 255), outline=(248, 113, 113, 255), width=4)
-    d.ellipse([78, 58, 152, 108], fill=(220, 38, 38, 255))
-    d.rounded_rectangle([46, 98, 98, 156], radius=24, fill=(153, 27, 27, 255), outline=(248, 113, 113, 255), width=4)
-    d.arc([76, 86, 182, 134], start=195, end=345, fill=(127, 29, 29, 255), width=5)
-    d.rounded_rectangle([74, 154, 182, 204], radius=16, fill=(24, 28, 40, 255), outline=(212, 175, 55, 255), width=5)
-    d.line([104, 166, 152, 166], fill=(229, 193, 88, 255), width=4)
-    d.line([104, 180, 152, 180], fill=(229, 193, 88, 255), width=4)
-    d.line([104, 192, 152, 192], fill=(229, 193, 88, 255), width=4)
+    d.rounded_rectangle([8, 8, 172, 172], radius=36, fill=(18, 22, 34), outline=(212, 175, 55), width=6)
+    d.ellipse([34, 38, 146, 142], fill=(185, 28, 28), outline=(243, 217, 139), width=4)
+    d.rounded_rectangle([54, 118, 126, 148], radius=10, fill=(127, 29, 29), outline=(212, 175, 55), width=3)
+    f = load_pill_font(34, True)
+    d.text((90, 82), "FB", fill=(255, 255, 255), font=f, anchor="mm")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
-def encode_logo_to_b64(uploaded_file, max_px=240):
+
+def encode_logo_to_b64(uploaded_file, max_px=260):
     if not uploaded_file:
         return ""
     try:
-        im = Image.open(uploaded_file).convert("RGBA")
-        im.thumbnail((max_px, max_px), Image.LANCZOS)
+        img = Image.open(uploaded_file).convert("RGBA")
+        img.thumbnail((max_px, max_px), Image.LANCZOS)
         buf = io.BytesIO()
-        im.save(buf, format="PNG", optimize=True)
+        img.save(buf, format="PNG", optimize=True)
         return base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception:
         return ""
-
-def pack_league_branding(prize_txt="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None, hof_txt=""):
+def pack_league_branding(prize="", logo_b64="", sponsor_txt="", sponsor_logo_b64="", extra_sponsors=None, hof_txt=""):
     payload = {
-        "prize": (prize_txt or "").strip(),
-        "logo": (logo_b64 or "").strip(),
-        "spon": (spon_txt or "").strip(),
-        "slogo": (slogo_b64 or "").strip(),
-        "extra": extra_sponsors or [],
-        "hof": (hof_txt or "").strip(),
+        "p": str(prize or "").strip(),
+        "l": str(logo_b64 or "").strip(),
+        "s": str(sponsor_txt or "").strip(),
+        "sl": str(sponsor_logo_b64 or "").strip(),
+        "ex": extra_sponsors or [],
+        "h": str(hof_txt or "").strip(),
     }
-    if not any(payload.values()):
-        return ""
-    return "JSON:" + json.dumps(payload, separators=(",", ":"))
+    return "BRANDJSON:" + json.dumps(payload, separators=(",", ":"))
 
-def unpack_league_branding(raw_note):
-    s = str(raw_note or "").strip()
-    if not s:
-        return "", "", "", "", [], ""
-    if s.startswith("JSON:"):
+def unpack_league_branding(raw_str):
+    s = str(raw_str or "").strip()
+    if s.startswith("BRANDJSON:"):
         try:
-            d = json.loads(s[5:])
-            return d.get("prize", ""), d.get("logo", ""), d.get("spon", ""), d.get("slogo", ""), d.get("extra") or [], d.get("hof", "")
+            d = json.loads(s[10:])
+            return d.get("p", ""), d.get("l", ""), d.get("s", ""), d.get("sl", ""), d.get("ex", []), d.get("h", "")
         except Exception:
             return "", "", "", "", [], ""
     return s, "", "", "", [], ""
 
-def get_all_sponsors(spon_txt="", slogo_b64="", extra_sp=None):
-    slots = []
+def get_all_sponsors(spon_txt="", slogo_b64="", extra_sponsors=None):
+    out = []
     if spon_txt or slogo_b64:
-        slots.append({"text": spon_txt, "logo": slogo_b64})
-    for item in (extra_sp or []):
+        out.append({"text": str(spon_txt or "").strip(), "logo": str(slogo_b64 or "").strip()})
+    for item in (extra_sponsors or []):
         if isinstance(item, dict) and (item.get("text") or item.get("logo")):
-            slots.append({"text": item.get("text", ""), "logo": item.get("logo", "")})
-    return slots
-@st.cache_data(show_spinner=False)
-def generate_qr_png_bytes(target_url, center_logo_b64=""):
-    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=10, border=2)
-    qr.add_data(target_url)
+            out.append({"text": str(item.get("text") or "").strip(), "logo": str(item.get("logo") or "").strip()})
+    return out
+
+def build_whatsapp_url(text_msg):
+    return f"https://whatsapp.com{urllib.parse.quote(str(text_msg or ''), safe='')}"
+
+def generate_qr_png_bytes(url_str, center_logo_b64=""):
+    qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=12, border=3)
+    qr.add_data(url_str)
     qr.make(fit=True)
-    qr_img = qr.make_image(fill_color="#0b0e14", back_color="#ffffff").convert("RGBA")
+    img = qr.make_image(fill_color="#0b0e14", back_color="#ffffff").convert("RGBA")
     if center_logo_b64:
         try:
-            badge = Image.open(io.BytesIO(base64.b64decode(center_logo_b64))).convert("RGBA")
-            qw, qh = qr_img.size
-            bs = int(qw * 0.24)
-            badge.thumbnail((bs, bs), Image.LANCZOS)
-            bg = Image.new("RGBA", (badge.width + 12, badge.height + 12), (255, 255, 255, 255))
-            bg.paste(badge, (6, 6), badge)
-            qr_img.paste(bg, ((qw - bg.width) // 2, (qh - bg.height) // 2), bg)
+            lg = Image.open(io.BytesIO(base64.b64decode(center_logo_b64))).convert("RGBA")
+            sz = int(img.width * 0.24)
+            lg.thumbnail((sz, sz), Image.LANCZOS)
+            pad = 10
+            bg = Image.new("RGBA", (lg.width + pad * 2, lg.height + pad * 2), (255, 255, 255, 255))
+            bg.paste(lg, (pad, pad), lg)
+            img.paste(bg, ((img.width - bg.width) // 2, (img.height - bg.height) // 2), bg)
         except Exception:
             pass
-    out = io.BytesIO()
-    qr_img.save(out, format="PNG")
-    return out.getvalue()
-
-@st.cache_data(show_spinner=False)
-def build_qr_flyer_pdf_bytes(league_name, invite_code, join_url, prize_note="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+def build_qr_flyer_pdf_bytes(league_code, invite_code, join_url, prize_note="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     w, h = 1240, 1754
-    poster = Image.new("RGB", (w, h), (11, 14, 20))
-    d = ImageDraw.Draw(poster)
-    d.rectangle([36, 36, w - 36, h - 36], outline=(212, 175, 55), width=8)
-    f_xl, f_lg, f_md, f_sm = load_pill_font(68, True), load_pill_font(46, True), load_pill_font(34, True), load_pill_font(28, False)
-    y_cur = 90
-    if logo_b64:
-        try:
-            lg = Image.open(io.BytesIO(base64.b64decode(logo_b64))).convert("RGBA")
-            lg.thumbnail((170, 170), Image.LANCZOS)
-            poster.paste(lg, ((w - lg.width) // 2, y_cur), lg)
-            y_cur += lg.height + 24
-        except Exception:
-            pass
-    d.text((w // 2, y_cur), "FINAL BELL FIGHT NIGHT", fill=(229, 193, 88), font=f_xl, anchor="mt")
-    y_cur += 85
-    d.text((w // 2, y_cur), f"LEAGUE: {league_name}", fill=(255, 255, 255), font=f_lg, anchor="mt")
-    y_cur += 75
-    d.text((w // 2, y_cur), f"INVITE CODE: {invite_code}", fill=(253, 230, 138), font=f_md, anchor="mt")
-    y_cur += 80
-    qr_png = generate_qr_png_bytes(join_url, logo_b64 or get_default_brand_logo_b64())
-    poster.paste(Image.open(io.BytesIO(qr_png)).convert("RGB").resize((640, 640), Image.NEAREST), ((w - 640) // 2, y_cur))
-    y_cur += 680
-    d.text((w // 2, y_cur), "SCAN CAMERA TO ENTER PICKS FREE", fill=(229, 193, 88), font=f_md, anchor="mt")
-    y_cur += 65
+    img = Image.new("RGB", (w, h), (10, 13, 20))
+    d = ImageDraw.Draw(img)
+
+    d.rectangle([28, 28, w - 28, h - 28], outline=(212, 175, 55), width=8)
+    d.rectangle([46, 46, w - 46, h - 46], outline=(120, 96, 32), width=3)
+
+    d.rounded_rectangle([240, 74, w - 240, 134], radius=24, fill=(136, 19, 19), outline=(212, 175, 55), width=3)
+    f_rib = load_pill_font(26, True)
+    d.text((w // 2, 104), "FREE TO PLAY  •  OFFICIAL FIGHT NIGHT PREDICTOR", fill=(254, 240, 138), font=f_rib, anchor="mm")
+
+    y = 165
+    badge_b64 = logo_b64 or get_default_brand_logo_b64()
+    try:
+        lg = Image.open(io.BytesIO(base64.b64decode(badge_b64))).convert("RGBA")
+        lg.thumbnail((170, 170), Image.LANCZOS)
+        frame_w, frame_h = lg.width + 28, lg.height + 28
+        fx = (w - frame_w) // 2
+        d.rounded_rectangle([fx, y, fx + frame_w, y + frame_h], radius=26, fill=(18, 23, 36), outline=(212, 175, 55), width=4)
+        img.paste(lg, (fx + 14, y + 14), lg)
+        y += frame_h + 26
+    except Exception:
+        y += 20
+
+    f_title = load_pill_font(62, True)
+    f_sub = load_pill_font(30, True)
+    d.text((w // 2, y), str(league_code or "FIGHT NIGHT").upper(), fill=(229, 193, 88), font=f_title, anchor="mt")
+    y += 76
+    d.text((w // 2, y), "CAN YOU CALL EVERY WINNER & ROUND?", fill=(226, 232, 240), font=f_sub, anchor="mt")
+    y += 62
+    qr_raw = Image.open(io.BytesIO(generate_qr_png_bytes(join_url, badge_b64))).convert("RGBA")
+    qr_raw = qr_raw.resize((520, 520), Image.NEAREST)
+    card_x1, card_y1, card_x2, card_y2 = (w - 580) // 2, y, (w + 580) // 2, y + 580
+    d.rounded_rectangle([card_x1, card_y1, card_x2, card_y2], radius=32, fill=(255, 255, 255), outline=(212, 175, 55), width=6)
+    img.paste(qr_raw, (card_x1 + 30, card_y1 + 30), qr_raw)
+    y = card_y2 + 28
+
+    f_code = load_pill_font(34, True)
+    d.rounded_rectangle([180, y, w - 180, y + 76], radius=20, fill=(20, 26, 40), outline=(212, 175, 55), width=4)
+    d.text((w // 2, y + 38), f"LEAGUE: {league_code}   |   CODE: {invite_code}", fill=(255, 255, 255), font=f_code, anchor="mm")
+    y += 104
+
+    steps = [("1. SCAN QR", "Open on your phone\nin 2 seconds"), ("2. PICK BOUTS", "+5 Win • +3 Method\n+5 Round Band"), ("3. TOP THE TABLE", "Watch live updates\non the venue TV")]
+    f_st_h, f_st_b = load_pill_font(24, True), load_pill_font(20, False)
+    box_w, gap = 340, 30
+    start_x = (w - (box_w * 3 + gap * 2)) // 2
+    for i, (sh, sb) in enumerate(steps):
+        bx = start_x + i * (box_w + gap)
+        d.rounded_rectangle([bx, y, bx + box_w, y + 132], radius=18, fill=(16, 21, 33), outline=(45, 58, 84), width=3)
+        d.text((bx + box_w // 2, y + 30), sh, fill=(229, 193, 88), font=f_st_h, anchor="mm")
+        d.multiline_text((bx + box_w // 2, y + 84), sb, fill=(203, 213, 225), font=f_st_b, anchor="mm", align="center")
+    y += 160
+
     if prize_note:
-        d.text((w // 2, y_cur), f"PRIZE: {prize_note[:55]}", fill=(255, 255, 255), font=f_md, anchor="mt")
-        y_cur += 60
+        f_pr = load_pill_font(30, True)
+        d.rounded_rectangle([110, y, w - 110, y + 78], radius=20, fill=(56, 40, 12), outline=(212, 175, 55), width=4)
+        d.text((w // 2, y + 39), f"🏆 PRIZE: {prize_note}", fill=(254, 240, 138), font=f_pr, anchor="mm")
+        y += 102
+
     all_sp = get_all_sponsors(spon_txt, slogo_b64, extra_sponsors)
     if all_sp:
-        labels = [s.get("text", "").strip() for s in all_sp if s.get("text", "").strip()]
-        if labels:
-            d.text((w // 2, y_cur), "SPONSORED BY: " + " • ".join(labels[:3]), fill=(203, 213, 225), font=f_sm, anchor="mt")
-    pdf_buf = io.BytesIO()
-    poster.save(pdf_buf, format="PDF", resolution=150.0)
-    return pdf_buf.getvalue()
-def build_whatsapp_url(share_text):
-    encoded = urllib.parse.quote(str(share_text or ""), safe="")
-    wa_base = "https://" + "api.whatsapp." + "com/send?text="
-    return f"{wa_base}{encoded}"
+        sp = all_sp[0]
+        d.rounded_rectangle([110, y, w - 110, y + 104], radius=20, fill=(18, 24, 38), outline=(71, 85, 105), width=3)
+        tx_x = w // 2
+        if sp.get("logo"):
+            try:
+                slg = Image.open(io.BytesIO(base64.b64decode(sp["logo"]))).convert("RGBA")
+                slg.thumbnail((80, 80), Image.LANCZOS)
+                img.paste(slg, (140, y + (104 - slg.height) // 2), slg)
+                tx_x = w // 2 + 30
+            except Exception:
+                pass
+        f_sp_lbl, f_sp_nm = load_pill_font(19, True), load_pill_font(28, True)
+        d.text((tx_x, y + 30), "OFFICIAL FIGHT NIGHT SPONSOR", fill=(229, 193, 88), font=f_sp_lbl, anchor="mm")
+        d.text((tx_x, y + 68), sp.get("text") or league_code, fill=(255, 255, 255), font=f_sp_nm, anchor="mm")
+
+    f_ft = load_pill_font(20, False)
+    d.text((w // 2, h - 68), "100% Free-to-Play Skill Game • No Real-Money Gambling • Final Bell Predictor", fill=(100, 116, 139), font=f_ft, anchor="mm")
+
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PDF", resolution=150.0)
+    return buf.getvalue()
