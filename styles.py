@@ -21,8 +21,6 @@ def inject_mobile_css():
             background: transparent !important;
             height: 2rem !important;
         }
-
-        /* Hero Banner */
         .hero-banner {
             display: flex;
             align-items: center;
@@ -57,14 +55,6 @@ def inject_mobile_css():
             color: #cbd5e1 !important;
             margin: 4px 0 0 0 !important;
         }
-        ```
-        ,
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        """
-        <style>
-        /* 5-Column Top Navigation Bar (Hides Radio Dots) */
         div[data-testid="stRadio"] > div {
             display: grid !important;
             grid-template-columns: repeat(5, 1fr) !important;
@@ -104,14 +94,6 @@ def inject_mobile_css():
         div[data-testid="stRadio"] label:has(input:checked) p {
             color: #fde68a !important;
         }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        """
-        <style>
-        /* Red vs Blue Corner Split Card */
         .bout-split {
             display: grid;
             grid-template-columns: 1fr auto 1fr;
@@ -165,7 +147,6 @@ def inject_mobile_css():
             color: #f3d98b;
             margin: 5px 0;
         }
-        /* Touch-friendly segmented controls & buttons */
         div[data-baseweb="button-group"] button {
             min-height: 42px !important;
             font-weight: 700 !important;
