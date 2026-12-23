@@ -260,20 +260,42 @@ if current_tab == "🥊 Card":
         def_dk = next((k for k in s_dkeys if (k.startswith("D-") and k >= today_dk) or (k.startswith("M-") and k >= cur_ym) or k.startswith("Y-")), s_dkeys[-1])
         d_opts = [f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})" for k in s_dkeys]
         d_map = {f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})": k for k in s_dkeys}
+        jump_sub_date = None
         if "jump_date_dk" in st.session_state:
             jd = st.session_state.pop("jump_date_dk")
             if jd in d_groups:
                 def_dk = jd
                 st.session_state[f"dp_{active_league}"] = next((o for o in d_opts if d_map[o] == def_dk), d_opts[0])
-        chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_dk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
-        vis_fights = d_groups[d_map[chosen_d]]["fights"]
-        open_vis = [vf for vf in vis_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
+            if "jump_exact_day" in st.session_state:
+                jump_sub_date = st.session_state.pop("jump_exact_day")
 
-        fc1, fc2 = st.columns([2, 1.3])
+        chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_dk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
+        sel_bucket = d_map[chosen_d]
+        vis_fights = d_groups[sel_bucket]["fights"]
+
+        if sel_bucket.startswith(("Y-", "M-")):
+            sub_days = {}
+            for vf in vis_fights:
+                try:
+                    dt_u = datetime.fromisoformat(str(vf["lock_time"]).replace(" ", "T").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/London"))
+                    sk, sl = dt_u.strftime("%Y-%m-%d"), dt_u.strftime("%a %d %b")
+                except Exception:
+                    sk, sl = "9999-12-31", "TBD"
+                sub_days.setdefault(sk, {"label": sl, "fights": []})["fights"].append(vf)
+            if len(sub_days) > 1:
+                sk_sorted = sorted(sub_days.keys())
+                sub_opts = [f"📆 {sub_days[k]['label']} ({len(sub_days[k]['fights'])})" for k in sk_sorted]
+                sub_map = {f"📆 {sub_days[k]['label']} ({len(sub_days[k]['fights'])})": k for k in sk_sorted}
+                if jump_sub_date and jump_sub_date in sub_days:
+                    st.session_state[f"subdp_{active_league}_{sel_bucket}"] = next((o for o in sub_opts if sub_map[o] == jump_sub_date), sub_opts[0])
+                chosen_sub = st.pills("Sub-date:", sub_opts, default=sub_opts[0], key=f"subdp_{active_league}_{sel_bucket}", label_visibility="collapsed") or sub_opts[0]
+                vis_fights = sub_days[sub_map[chosen_sub]]["fights"]
+
+        open_vis = [vf for vf in vis_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
         done_cnt = sum(1 for vf in open_vis if st.session_state.get(f"w_{active_league}_{vf['id']}") is not None or vf["id"] in user_picks)
-        if open_vis:
-            fc1.progress(min(1.0, done_cnt / len(open_vis)), text=f"📊 **{done_cnt}/{len(open_vis)}** open bouts picked")
-        f_view = fc2.segmented_control("Show:", ["All", "🆕 Unpicked"], default="All", key=f"fv_{active_league}", label_visibility="collapsed") or "All"
+        pct_bar = int((done_cnt / len(open_vis)) * 100) if open_vis else 100
+        st.markdown(f"<div style='display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0b0e14;border:1px solid #1e2536;border-radius:10px;padding:6px 10px;margin:4px 0;'><span style='font-size:11.5px;font-weight:800;color:#e5c158;white-space:nowrap;'>📊 {done_cnt}/{len(open_vis)} Picked</span><div style='flex:1;height:6px;background:#1e293b;border-radius:99px;overflow:hidden;'><div style='width:{pct_bar}%;height:100%;background:linear-gradient(90deg,#b91c1c,#d4af37);'></div></div></div>", unsafe_allow_html=True)
+        f_view = st.segmented_control("Show:", ["All", "🆕 Unpicked"], default="All", key=f"fv_{active_league}", label_visibility="collapsed") or "All"
         shown_fights = [vf for vf in vis_fights if vf["id"] not in user_picks and vf["status"] == "OPEN" and not is_locked(vf["lock_time"])] if f_view.startswith("🆕") else vis_fights
 
         with st.expander("⚙️ Card & League Tools (Randomise, Invite QR, Roster)", expanded=False):
@@ -459,6 +481,7 @@ elif current_tab == "📋 Slip":
                     if c_btn.button("✏️ Edit", key=f"ed_slip_{p['fight_id']}", use_container_width=True):
                         bk, _, _ = get_tiered_date_bucket(f.get("lock_time"))
                         st.session_state["jump_date_dk"] = bk
+                        st.session_state["jump_exact_day"] = str(f.get("lock_time") or "")[:10]
                         st.session_state["next_tab"] = "🥊 Card"
                         st.rerun()
                 else:
@@ -540,6 +563,7 @@ elif current_tab == "🏆 Table":
         st.download_button("🏆 Download Sunday Winner Podium (.png)", pod_bytes, f"{active_league.lower()}-podium.png", "image/png", use_container_width=True)
         if breakdown_rows:
             with st.expander("📊 Points Breakdown by Finished Bout", expanded=False):
+                st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True
                 st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else:
         st.info("No points scored yet — standings update automatically as fights finish!")
