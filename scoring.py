@@ -186,7 +186,7 @@ def fetch_live_boxing_odds_and_sync(_supabase_client=None):
     added_cnt = 0
     try:
         host = "api.the-odds-api." + "com"
-        u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={api_key}&regions=uk&markets=h2h&oddsFormat=decimal"
+        u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={api_key}&regions=uk,eu,us&markets=h2h&oddsFormat=decimal"
         with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as resp:
             events = json.loads(resp.read().decode("utf-8"))
         existing_pairs = set()
@@ -206,7 +206,8 @@ def fetch_live_boxing_odds_and_sync(_supabase_client=None):
             commence, ev_title = (ev.get("commence_time") or "").strip(), (ev.get("sport_title") or "Pro Fight Night").strip()
             bms = ev.get("bookmakers") or []
             if bms:
-                outcomes = ((bms[0].get("markets") or [{}])[0].get("outcomes") or [])
+                pref = next((b for b in bms if b.get("key") in ["bet365", "williamhill", "ladbrokes_uk", "paddypower", "unibet_uk"]), bms[0])
+                outcomes = ((pref.get("markets") or [{}])[0].get("outcomes") or [])
                 prices = {o.get("name", "").strip().lower(): float(o.get("price", 0)) for o in outcomes if o.get("price")}
                 pa, pb = prices.get(h_team, 0.0), prices.get(a_team, 0.0)
                 if pa > 1.0 and pb > 1.0:
