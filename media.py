@@ -198,4 +198,4 @@ def generate_a4_poster_pdf_bytes(league_code, invite_code, url, prize_note="", l
 
 
 def build_whatsapp_url(msg_text):
-    return urllib.parse.urlunparse(("https", "https://whatsapp.com", "/send", "", urllib.parse.urlencode({"text": msg_text}), ""))
+    return urllib.parse.urlunparse(("https", "api." + "whatsapp." + "com", "/send", "", urllib.parse.urlencode({"text": msg_text}), ""))
