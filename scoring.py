@@ -1,9 +1,4 @@
-import os
 import re
-import math
-import json
-import unicodedata
-import urllib.request
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import streamlit as st
@@ -42,45 +37,10 @@ def is_double_points_fight(f_obj):
     ti = (f_obj.get("title_info") or "").upper()
     wc = (f_obj.get("weight_class") or "").upper()
     return "[2X]" in ti or "MAIN EVENT" in ti or "[2X]" in wc
+
 def clean_title_text(raw_title):
     s = re.sub(r"\[2X\]", "", str(raw_title or ""), flags=re.IGNORECASE).strip()
     return s.strip("•- ").strip()
-
-def format_uk_dual_odds(odds_val):
-    raw = str(odds_val or "").strip()
-    if not raw or raw.upper() in ("NONE", "NULL", "TBD", "N/A", "-"):
-        return "Odds TBD"
-    dec = None
-    if "/" in raw:
-        parts = raw.split("/", 1)
-        try:
-            num_in, den_in = float(parts[0].strip()), float(parts[1].strip())
-            if den_in > 0 and num_in > 0:
-                dec = (num_in / den_in) + 1.0
-        except Exception:
-            dec = None
-    else:
-        try:
-            val = float(raw.replace("+", ""))
-            if raw.startswith("+") and val > 0:
-                dec = (val / 100.0) + 1.0
-            elif val < 0:
-                dec = (100.0 / abs(val)) + 1.0
-            elif val > 1.0:
-                dec = val
-        except Exception:
-            dec = None
-    if not dec or dec <= 1.0:
-        return "Odds TBD"
-    frac_val = dec - 1.0
-    best_num, best_den, best_err = 1, 1, 999.0
-    for den in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 25, 33, 40, 50, 66, 100):
-        num = max(1, round(frac_val * den))
-        err = abs((num / den) - frac_val)
-        if err < best_err:
-            best_num, best_den, best_err = num, den, err
-    g = math.gcd(best_num, best_den)
-    return f"{best_num // g}/{best_den // g} ({dec:.2f})"
 def is_locked(lock_time_str):
     try:
         dt = datetime.fromisoformat(str(lock_time_str).replace(" ", "T").replace("Z", "+00:00"))
@@ -198,45 +158,3 @@ def render_crowd_bar(fight_row, all_picks):
     pa, pb = round(ca * 100 / tot), round(cb * 100 / tot)
     pd_pct = max(0, 100 - pa - pb)
     st.markdown(f"<div style='font-size:10.5px;color:#94a3b8;display:flex;justify-content:space-between;margin-top:4px;'><span>🟥 {pa}%</span><span>🤝 {pd_pct}% ({tot} picks)</span><span>{pb}% 🟦</span></div><div style='display:flex;height:5px;border-radius:99px;overflow:hidden;background:#1e293b;margin-bottom:6px;'><div style='width:{pa}%;background:#dc2626;'></div><div style='width:{pd_pct}%;background:#64748b;'></div><div style='width:{pb}%;background:#2563eb;'></div></div>", unsafe_allow_html=True)
-
-def _norm_fighter(name):
-    s = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii").lower()
-    return re.sub(r"[^a-z0-9 ]", "", s).strip()
-
-@st.cache_data(ttl=1800, show_spinner=False)
-def fetch_live_boxing_odds():
-    odds_key = (st.secrets.get("ODDS_API_KEY") or st.secrets.get("THE_ODDS_API_KEY") or os.environ.get("ODDS_API_KEY") or os.environ.get("THE_ODDS_API_KEY") or "").strip()
-    odds_map = {}
-    if not odds_key:
-        return odds_map
-    try:
-        host = "api." + "the-odds-api." + "com"
-        u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={odds_key}&regions=uk,eu,us&markets=h2h&oddsFormat=decimal"
-        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            events = json.loads(resp.read().decode("utf-8"))
-        for ev in events:
-            for bm in (ev.get("bookmakers") or []):
-                for mk in (bm.get("markets") or []):
-                    if mk.get("key") == "h2h":
-                        for out in (mk.get("outcomes") or []):
-                            nm = _norm_fighter(out.get("name"))
-                            pr = out.get("price")
-                            if nm and pr:
-                                odds_map.setdefault(nm, str(pr))
-                                parts = nm.split()
-                                if parts:
-                                    odds_map.setdefault(parts[-1], str(pr))
-    except Exception:
-        pass
-    return odds_map
-
-def lookup_fighter_odds(fighter_name, db_odds_val, live_odds_map):
-    if db_odds_val and str(db_odds_val).strip().upper() not in ("", "NONE", "NULL", "TBD", "N/A", "-"):
-        return format_uk_dual_odds(db_odds_val)
-    fn = _norm_fighter(fighter_name)
-    if not fn or not live_odds_map:
-        return "Odds TBD"
-    parts = fn.split()
-    hit = live_odds_map.get(fn) or (live_odds_map.get(parts[-1]) if parts else None)
-    return format_uk_dual_odds(hit) if hit else "Odds TBD"
