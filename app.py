@@ -184,12 +184,20 @@ active_league = st.session_state.get("active_league", "GLOBAL")
 logo_b64 = get_default_brand_logo_b64()
 st.markdown(f"<div class='hero-banner'><img src='data:image/png;base64,{logo_b64}' class='hero-logo'/><div class='hero-text'><h1>FINAL BELL <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p></div></div>", unsafe_allow_html=True)
 
-TABS = ["🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host"]
+auth_pill = "🚪 Out" if is_logged_in else "🔓 Log In"
+TABS = ["🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host", auth_pill]
 if "next_tab" in st.session_state:
     st.session_state["nav_tab"] = st.session_state.pop("next_tab")
 if "nav_tab" not in st.session_state or st.session_state["nav_tab"] not in TABS:
     st.session_state["nav_tab"] = "🥊 Card"
 current_tab = st.radio("Nav", TABS, key="nav_tab", horizontal=True, label_visibility="collapsed")
+
+if current_tab == "🚪 Out":
+    st.session_state["profile_confirmed"] = False
+    st.session_state["next_tab"] = "🥊 Card"
+    st.rerun()
+elif current_tab == "🔓 Log In":
+    current_tab = "📋 Slip"
 
 if current_tab == "🥊 Card":
     if is_logged_in:
@@ -209,9 +217,9 @@ if current_tab == "🥊 Card":
 
     c_top1, c_top2 = st.columns([3, 1.1])
     if active_league == "GLOBAL":
-        c_top1.caption(f"🌍 **Main Pro Card** • {'Player: **' + active_user + '**' if is_logged_in else 'Tap winners below (No login needed to browse)'}")
+        st.caption(f"🌍 **Main Pro Card** • {'Player: **' + active_user + '**' if is_logged_in else 'Tap winners below (No login needed to browse)'}")
     else:
-        c_top1.caption(f"🏠 **League: {active_league}** • {'Player: **' + active_user + '**' if is_logged_in else 'Invited Guest — Tap picks below!'}")
+        st.caption(f"🏠 **League: {active_league}** • {'Player: **' + active_user + '**' if is_logged_in else 'Invited Guest — Tap picks below!'}")
     if is_logged_in:
         if c_top2.button("🚪 Log Out", use_container_width=True, key="top_logout"):
             st.session_state["profile_confirmed"] = False
