@@ -11,10 +11,9 @@ from PIL import Image, ImageDraw
 from supabase import create_client, Client
 
 st.set_page_config(page_title="Ringside Club • Boxing Fight Night Predictor", page_icon="logo.png" if os.path.exists("logo.png") else "🥊", layout="wide")
-st.markdown("""
-<link rel="preconnect" href="https://googleapis.com">
-<link rel="preconnect" href="https://gstatic.com" crossorigin>
-<style>
+st.markdown("""<style>
+header[data-testid="stHeader"], div[data-testid="stToolbar"], #MainMenu, .viewerBadge_container__r5tak, footer { display: none !important; }
+html, body, .stApp {
 
 header[data-testid="stHeader"], div[data-testid="stToolbar"], #MainMenu, .viewerBadge_container__r5tak, footer { display: none !important; }
 
