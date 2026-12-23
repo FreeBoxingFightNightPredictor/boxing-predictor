@@ -236,3 +236,63 @@ def get_league_roster(league_code, all_leagues, all_picks):
             if u:
                 roster.setdefault(u.lower(), u)
     return sorted(roster.values(), key=lambda x: x.lower())
+def has_recovery_set(stored_val):
+    candidates = stored_val if isinstance(stored_val, (list, set, tuple)) else [stored_val]
+    return any(bool(unpack_pin_and_recovery(c)[1]) for c in candidates if c)
+
+def check_recovery_word(raw_rec, stored_val):
+    if not raw_rec.strip():
+        return False
+    candidates = stored_val if isinstance(stored_val, (list, set, tuple)) else [stored_val]
+    cand_h = hashlib.sha256(f"box_rec_2026_{raw_rec.strip().lower()}".encode("utf-8")).hexdigest()[:16]
+    for c in candidates:
+        _, saved_rec_h = unpack_pin_and_recovery(c)
+        if saved_rec_h and cand_h == saved_rec_h:
+            return True
+    return False
+
+def update_user_credentials_everywhere(username, packed_pin, all_leagues):
+    if not supabase or not username or not packed_pin:
+        return
+    u_clean = username.strip()
+    u_low = u_clean.lower()
+    try:
+        supabase.table("picks").update({"pin": packed_pin}).ilike("username", u_clean).execute()
+    except Exception:
+        pass
+    for lg_code, lg in all_leagues.items():
+        if (lg.get("invite_code") or "") in ["REQ-PENDING", "CHAT-WALL"]:
+            continue
+        cur_m = [x.strip() for x in (lg.get("members") or "").split(",") if x.strip()]
+        changed = False
+        new_m = []
+        for m in cur_m:
+            if m.lower() == u_low or m.lower().startswith(f"auth:{u_low}:"):
+                new_m.append(f"AUTH:{u_clean}:{packed_pin}")
+                changed = True
+            else:
+                new_m.append(m)
+        if changed:
+            try:
+                supabase.table("leagues").update({"members": ",".join(new_m)}).eq("league_name", lg_code).execute()
+            except Exception:
+                pass
+    clear_db_cache()
+
+def leave_local_league(league_code, username, all_leagues):
+    if not supabase or not league_code or league_code == "GLOBAL":
+        return
+    lg = all_leagues.get(league_code)
+    if not lg:
+        return
+    supabase.table("picks").delete().eq("league_code", league_code).ilike("username", username.strip()).execute()
+    kept = []
+    for m in (lg.get("members") or "").split(","):
+        ms = m.strip()
+        if not ms:
+            continue
+        n_part = ms.split(":", 2)[1].strip() if ms.startswith("AUTH:") and ":" in ms else ms
+        if n_part.lower() != username.strip().lower():
+            kept.append(ms)
+    supabase.table("leagues").update({"members": ",".join(kept)}).eq("league_name", league_code).execute()
+    clear_db_cache()
