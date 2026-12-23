@@ -39,7 +39,6 @@ AMAZON_GEAR_TEXT = st.secrets.get("AMAZON_GEAR_TEXT", "🥊 Shop Official Boxing
 NOTIFY_EMAIL = st.secrets.get("NOTIFY_EMAIL", os.environ.get("NOTIFY_EMAIL", "freeboxingfightnightpredictor@gmail.com"))
 GMAIL_APP_PASSWORD = st.secrets.get("GMAIL_APP_PASSWORD", os.environ.get("GMAIL_APP_PASSWORD", ""))
 SMTP_HOST = "smtp." + "gmail." + "com"
-
 def build_invite_link(league_code, invite_code):
     return f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': league_code, 'code': invite_code})}"
 
@@ -77,7 +76,6 @@ def send_user_confirmation_email(to_email, org_name, league_name):
         return True
     except Exception:
         return False
-
 def render_monetization_banners():
     if AFFILIATE_URL:
         st.markdown(
@@ -113,7 +111,6 @@ def generate_podium_recap_png_bytes(league_title, timeframe_lbl, df_standings, t
     draw.rectangle([28, 28, W - 28, H - 28], outline="#d4af37", width=8)
     draw.rectangle([42, 42, W - 42, 275], fill="#0d1017", outline="#8c6d1f", width=2)
     draw.rectangle([42, 263, W - 42, 275], fill="#7f1d1d")
-
     active_logo = logo_b64 or get_default_brand_logo_b64()
     y_txt = 108
     if active_logo:
@@ -160,7 +157,6 @@ def generate_podium_recap_png_bytes(league_title, timeframe_lbl, df_standings, t
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
-
 def parse_schedule_lines(raw_text, default_dt_str, uk_tz):
     try:
         default_iso = datetime.strptime(default_dt_str.strip(), "%Y-%m-%d %H:%M").replace(tzinfo=uk_tz).astimezone(timezone.utc).isoformat()
@@ -203,7 +199,6 @@ def render_unpicked_reminder_box(league_code, invite_code, unpicked_names):
         st.caption(f"Still awaiting picks from: **{names_str}**")
         st.code(rem_msg, language="text")
         st.link_button("📲 Send Reminder on WhatsApp", build_whatsapp_url(rem_msg), use_container_width=True)
-
 def render_ringside_corner(league_code, all_leagues, current_user="", is_admin=False):
     chat_key = f"CHAT_{league_code.strip().upper()}"
     raw_chat = (all_leagues.get(chat_key, {}).get("prize_note") or "").strip()
@@ -242,7 +237,6 @@ def render_ringside_corner(league_code, all_leagues, current_user="", is_admin=F
                         supabase.table("leagues").insert({"league_name": chat_key, "invite_code": "CHAT-WALL", "creator_username": "SYSTEM", "selected_fights": "", "prize_note": ";;".join(upd), "members": ""}).execute()
                     clear_db_cache()
                     st.rerun()
-
 def render_local_invite_kit(league_code, invite_code, key_suffix="kit", prize_note="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     inv_url = build_invite_link(league_code, invite_code)
     tv_url = build_tv_link(league_code)
@@ -280,7 +274,6 @@ def build_share_slip_text(username, league_code, user_picks_list, fight_lookup, 
     join_url = build_invite_link(league_code, invite_code) if (league_code != "GLOBAL" and invite_code) else APP_SHARE_URL
     lines.append(f"\nPlay 100% Free & Beat My Picks 👉 {join_url}")
     return "\n".join(lines)
-
 @st.dialog("✅ Picks Locked In!")
 def show_confirmation_modal(username, league_code, picks_list, fight_lookup, invite_code="", logo_b64=""):
     disp_logo = logo_b64 or get_default_brand_logo_b64()
@@ -321,7 +314,6 @@ VENUE_OFFER_HTML = """
     </div>
 </div>
 """
-
 def render_concierge_setup_box(all_leagues, key_prefix="host", show_banner=False):
     if show_banner:
         st.markdown(VENUE_OFFER_HTML, unsafe_allow_html=True)
@@ -361,7 +353,6 @@ def render_concierge_setup_box(all_leagues, key_prefix="host", show_banner=False
                     send_admin_alert_email(f"🥊 Club/Venue Build Request: {req_org} ({safe_lg})", f"Email: {req_email}\nLeague: {safe_lg}\nDate: {dt_str}\n\n{req_bouts}")
                     send_user_confirmation_email(req_email, req_org, safe_lg)
                     st.success("🎉 **Request Sent!** Check your inbox (and Spam/Junk folder) for confirmation.")
-
 def render_host_league_manager(active_lg, check_user, all_fights, all_leagues, all_picks):
     league_info = all_leagues.get(active_lg, {})
     inv = league_info.get("invite_code", "")
@@ -399,7 +390,6 @@ def render_host_league_manager(active_lg, check_user, all_fights, all_leagues, a
                 supabase.table("leagues").update({"prize_note": pack_league_branding(new_prize[:80], f_logo, new_spon[:90], f_slg1, extra_l, new_hof[:110])}).eq("league_name", active_lg).execute()
                 clear_db_cache()
                 st.rerun()
-
     with st.expander("🥊 Add Custom Club Bouts or Auto-Sync Pro Fight Nights", expanded=False):
         b_choice = st.segmented_control("Source:", ["🌍 Auto-Sync Pro Dates / Bouts", "📅 Add Custom Club Bouts"], default="🌍 Auto-Sync Pro Dates / Bouts", key=f"hb_{active_lg}") or "🌍 Auto-Sync Pro Dates / Bouts"
         if b_choice.startswith("🌍"):
@@ -433,7 +423,6 @@ def render_host_league_manager(active_lg, check_user, all_fights, all_leagues, a
                             supabase.table("fights").insert({"id": f"custom-{active_lg.lower()}-{uuid.uuid4().hex[:8]}", "event_name": ev_n.strip(), "fighter_a": fa_n, "fighter_b": fb_n, "weight_class": b_nt, "lock_time": b_iso, "status": "OPEN", "league_scope": active_lg}).execute()
                     clear_db_cache()
                     st.rerun()
-
     loc_open = [f for f in all_fights if (f.get("league_scope") or "").upper() == active_lg and f["status"] not in ["FINISHED", "CANCELLED"]]
     if loc_open:
         with st.expander("🏆 Grade Finished Custom Bout", expanded=True):
@@ -479,20 +468,34 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
 
     if "adm_built_kit" in st.session_state:
         bk = st.session_state["adm_built_kit"]
-        st.success(f"🎉 **{bk['league']}** LIVE ({bk['count']} bouts) • Host: `{bk['host_user']}` / `{bk['host_pw']}` / Code: `{bk['code']}`")
+        st.success(f"🎉 **{bk['league']}** LIVE ({bk['count']} bouts)!")
         magic_url = build_host_magic_link(bk["league"], bk["host_user"], bk["host_pw"])
-        st.code(f"1-Tap Host Dashboard Link:\n{magic_url}\n\nGroup Invite Code: {bk['code']}", language="text")
+        inv_url = build_invite_link(bk["league"], bk["code"])
+        tv_url = build_tv_link(bk["league"])
+        handoff_msg = (
+            f"🥊 Your Fight Night Predictor ({bk['league']}) is LIVE!\n\n"
+            f"1️⃣ 1-TAP HOST DASHBOARD LOGIN (Manage bouts, sponsors & results):\n{magic_url}\n"
+            f"(Backup Login — Nickname: {bk['host_user']} | PIN: {bk['host_pw']})\n\n"
+            f"2️⃣ PLAYER INVITE LINK (Share in WhatsApp / social media):\n{inv_url}\n"
+            f"(League Name: {bk['league']} | Invite Code: {bk['code']})\n\n"
+            f"3️⃣ VENUE BIG-SCREEN TV LEADERBOARD (Open on pub/club TV):\n{tv_url}\n\n"
+            f"Download your printable A4 QR poster & QR card directly from your Host Dashboard!"
+        )
+        st.markdown("**📋 Copy & Send Full Host Welcome Pack:**")
+        st.code(handoff_msg, language="text")
+        if bk.get("email"):
+            mailto_q = urllib.parse.urlencode({"subject": f"🥊 Your {bk['league']} Fight Night Predictor is LIVE!", "body": handoff_msg})
+            st.link_button(f"📧 Open Pre-Filled Email to {bk['email']}", f"mailto:{bk['email']}?{mailto_q}", type="primary", use_container_width=True)
         render_local_invite_kit(bk["league"], bk["code"], key_suffix="adm_built", prize_note=bk.get("prize", ""), logo_b64=bk.get("logo", ""), spon_txt=bk.get("spon", ""), slogo_b64=bk.get("slogo", ""))
         if st.button("✖ Close Kit"):
             st.session_state.pop("adm_built_kit", None)
             st.rerun()
-
     pending_reqs = [lg for lg in all_leagues.values() if lg.get("invite_code") == "REQ-PENDING"]
     if pending_reqs:
         with st.expander(f"🎤 1-Click Auto-Build Requests ({len(pending_reqs)})", expanded=True):
             for rq in pending_reqs:
                 raw_note, rq_logo, _, rq_slogo, _, _ = unpack_league_branding(rq.get("prize_note") or "")
-                parts = dict(item.split(":", 1) for item in raw_note.split("||") if ":" in item) if "||" in raw_note else {"CONTACT": "See Email", "DT": f"{datetime.now(uk_tz).strftime('%Y-%m-%d')} 19:00", "PRIZE": "", "SPON": "", "BOUTS": raw_note}
+                parts = dict(item.split(":", 1) for item in raw_note.split("||") if ":" in item) if "||" in raw_note else {"CONTACT": "", "DT": f"{datetime.now(uk_tz).strftime('%Y-%m-%d')} 19:00", "PRIZE": "", "SPON": "", "BOUTS": raw_note}
                 st.markdown(f"**🥊 {rq['league_name']}** — *{rq['creator_username']}* ({parts.get('CONTACT', '')})")
                 ed_bouts = st.text_area("Bouts:", value=parts.get("BOUTS", ""), height=90, key=f"ed_b_{rq['league_name']}")
                 ec1, ec2 = st.columns(2)
@@ -510,7 +513,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     brand = pack_league_branding(ed_prize[:80], rq_logo, ed_spon[:90], rq_slogo)
                     supabase.table("leagues").update({"invite_code": nc, "creator_username": host_u, "prize_note": brand, "members": f"AUTH:{host_u}:{pack_pin_and_recovery(host_pw)}"}).eq("league_name", rq["league_name"]).execute()
                     clear_db_cache()
-                    st.session_state["adm_built_kit"] = {"league": rq["league_name"], "code": nc, "count": len(parsed_sched), "prize": ed_prize[:80], "logo": rq_logo, "spon": ed_spon[:90], "slogo": rq_slogo, "host_user": host_u, "host_pw": host_pw}
+                    st.session_state["adm_built_kit"] = {"league": rq["league_name"], "code": nc, "count": len(parsed_sched), "prize": ed_prize[:80], "logo": rq_logo, "spon": ed_spon[:90], "slogo": rq_slogo, "host_user": host_u, "host_pw": host_pw, "email": parts.get("CONTACT", "")}
                     st.rerun()
                 if bc2.button("🗑️ Delete", use_container_width=True, key=f"dl_rq_{rq['league_name']}") and supabase:
                     supabase.table("leagues").delete().eq("league_name", rq["league_name"]).execute()
