@@ -330,26 +330,19 @@ if current_tab == "🥊 Card":
         f_view = st.segmented_control("Show:", ["All", "🆕 Unpicked"], default="All", key=f"fv_{active_league}", label_visibility="collapsed") or "All"
         shown_fights = [vf for vf in vis_fights if vf["id"] not in user_picks and vf["status"] == "OPEN" and not is_locked(vf["lock_time"])] if f_view.startswith("🆕") else vis_fights
 
-        with st.expander("⚙️ Card & League Tools (Randomise, Invite QR, Roster)", expanded=False):
+        if open_vis:
             tc1, tc2 = st.columns(2)
-            if tc1.button("🎲 Randomise Open", use_container_width=True, disabled=not open_vis):
+            if tc1.button("🎲 Randomise Open", use_container_width=True):
                 for vf in open_vis:
                     st.session_state[f"w_{active_league}_{vf['id']}"] = random.choice([f"🟥 {vf['fighter_a']}", f"🟦 {vf['fighter_b']}"])
                     st.session_state[f"m_{active_league}_{vf['id']}"] = random.choice(["💥 KO/TKO (+3)", "📋 Decision (+3)"])
                     st.session_state[f"r_{active_league}_{vf['id']}"] = random.choice(ROUND_GROUP_PILLS)
                 st.rerun()
-            if tc2.button("🧹 Clear Unsaved", use_container_width=True, disabled=not open_vis):
+            if tc2.button("🧹 Clear Unsaved", use_container_width=True):
                 for vf in open_vis:
                     if vf["id"] not in user_picks:
                         st.session_state[f"w_{active_league}_{vf['id']}"] = None
                 st.rerun()
-            if active_league != "GLOBAL":
-                roster = get_league_roster(active_league, all_leagues, all_picks)
-                picked_u = {p["username"].lower() for p in all_picks if (p.get("league_code") or "").strip().upper() == active_league}
-                st.markdown("**👥 Roster:** " + " • ".join([f"{m} {'✅' if m.lower() in picked_u else '⏳'}" for m in roster]))
-                if inv_code:
-                    render_unpicked_reminder_box(active_league, inv_code, [m for m in roster if m.lower() not in picked_u])
-                    render_local_invite_kit(active_league, inv_code, key_suffix="card_drawer", prize_note=lg_prize, logo_b64=lg_logo, spon_txt=lg_spon, slogo_b64=lg_slogo, extra_sponsors=lg_ex)
         rows_to_save = []
         for f in shown_fights:
             locked = f["status"] != "OPEN" or is_locked(f["lock_time"])
@@ -580,6 +573,15 @@ elif current_tab == "🏆 Table":
         render_league_branding(active_league, lb_prize, lb_logo, lb_spon, lb_slogo, lb_ex, lb_hof)
 
     render_ringside_corner(active_league, all_leagues, current_user=active_user)
+    if active_league != "GLOBAL":
+        tb_inv = all_leagues.get(active_league, {}).get("invite_code", "")
+        if tb_inv:
+            with st.expander("📲 Invite Players, Roster & A4 QR Poster", expanded=False):
+                roster = get_league_roster(active_league, all_leagues, all_picks)
+                picked_u = {p["username"].lower() for p in all_picks if (p.get("league_code") or "").strip().upper() == active_league}
+                st.markdown("**👥 Roster:** " + " • ".join([f"{m} {'✅' if m.lower() in picked_u else '⏳'}" for m in roster]))
+                render_unpicked_reminder_box(active_league, tb_inv, [m for m in roster if m.lower() not in picked_u])
+                render_local_invite_kit(active_league, tb_inv, key_suffix="table_drawer", prize_note=lb_prize, logo_b64=lb_logo, spon_txt=lb_spon, slogo_b64=lb_slogo, extra_sponsors=lb_ex)
 
     crowd_pct = {fid: {w: sum(1 for x in [p for p in all_picks if p["fight_id"] == fid] if x["pick_winner"] == w) / max(1, len([p for p in all_picks if p["fight_id"] == fid])) for w in {x["pick_winner"] for x in [p for p in all_picks if p["fight_id"] == fid]}} for fid in fight_lookup}
     board = {m: {"Player": m, "Winners": 0, "Exact Calls": 0, "Total Points": 0, "_streak": 0, "_best": 0, "_upsets": 0, "_has": False} for m in (get_league_roster(active_league, all_leagues, all_picks) if active_league != "GLOBAL" else [])}
