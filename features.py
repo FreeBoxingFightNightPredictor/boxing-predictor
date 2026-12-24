@@ -27,7 +27,7 @@ from auth_db import (
 )
 
 APP_SHARE_URL = "https://uk-boxing-predictor.streamlit.app"
-TIP_PROMOTER_URL = st.secrets.get("TIP_URL", st.secrets.get("KO_FI_URL", os.environ.get("TIP_URL", "https://ko-fi.com")))
+TIP_PROMOTER_URL = st.secrets.get("TIP_JAR_URL", st.secrets.get("TIP_URL", os.environ.get("TIP_JAR_URL", "https://ko-fi.com/freeboxingringsidepredictor")))
 AMAZON_TITLE = st.secrets.get("AMAZON_TITLE", os.environ.get("AMAZON_TITLE", "🥊 Train Like a Pro – Top Rated Boxing Gear"))
 AMAZON_TEXT = st.secrets.get("AMAZON_TEXT", os.environ.get("AMAZON_TEXT", "Shop Top-Rated Boxing Gloves, Hand Wraps & Punch Bags on Amazon UK"))
 AMAZON_URL = st.secrets.get("AMAZON_URL", os.environ.get("AMAZON_URL", ""))
