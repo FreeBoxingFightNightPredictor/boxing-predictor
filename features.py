@@ -597,22 +597,46 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             st.info("No private leagues created yet.")
 
     elif adm_sec == "👥 Players":
-        all_users = sorted({p["username"] for p in all_picks})
+        users_map = {}
+        for p in all_picks:
+            u = str(p.get("username") or "").strip()
+            if u:
+                users_map.setdefault(u.lower(), u)
+        for lc, lg in all_leagues.items():
+            if lc.startswith("REQ_"):
+                continue
+            cu = str(lg.get("creator_username") or "").strip()
+            if cu and cu.lower() not in {"system", "admin", "global"}:
+                users_map.setdefault(cu.lower(), cu)
+            for t in str(lg.get("members") or "").split("|"):
+                if t.startswith("AUTH:"):
+                    parts = t.split(":", 2)
+                    if len(parts) >= 2 and parts[1].strip():
+                        u = parts[1].strip()
+                        users_map.setdefault(u.lower(), u)
+
+        all_users = sorted(users_map.values(), key=lambda x: x.lower())
         if all_users:
+            st.caption(f"Total registered players: **{len(all_users)}** (including accounts with 0 picks)")
             pu = st.selectbox("Select Player:", all_users, key="adm_u_sel")
-            u_cnt = sum(1 for p in all_picks if p["username"] == pu)
-            st.caption(f"Total locked-in picks across all leagues: **{u_cnt}**")
+            u_cnt = sum(1 for p in all_picks if str(p.get("username") or "").strip().lower() == pu.lower())
+            st.info(f"**{pu}** • Locked-in picks across all leagues: **{u_cnt}** {'(No picks yet)' if u_cnt == 0 else ''}")
             new_pin = st.text_input("New PIN (4+ chars)", type="password", key="adm_u_npin").strip()
             uc1, uc2 = st.columns(2)
             if uc1.button("💾 Reset Player PIN", type="primary", use_container_width=True) and len(new_pin) >= 4:
                 update_user_credentials_everywhere(pu, pack_pin_and_recovery(new_pin), all_leagues)
                 st.success(f"✅ PIN updated for {pu}!")
-            if uc2.button("🗑️ Delete Player Picks", use_container_width=True) and supabase:
-                supabase.table("picks").delete().eq("username", pu).execute()
+            if uc2.button("🗑️ Delete Player Account & Picks", use_container_width=True) and supabase:
+                supabase.table("picks").delete().ilike("username", pu).execute()
+                for lc, lg in all_leagues.items():
+                    raw_m = str(lg.get("members") or "")
+                    toks = [t for t in raw_m.split("|") if t and not (t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == pu.lower())]
+                    if "|".join(toks) != raw_m:
+                        supabase.table("leagues").update({"members": "|".join(toks)}).eq("league_name", lc).execute()
                 clear_db_cache()
                 st.rerun()
         else:
-            st.info("No player picks recorded yet.")
+            st.info("No registered players found yet.")
 
     elif adm_sec == "📊 Audit & CSV":
         ac1, ac2 = st.columns(2)
