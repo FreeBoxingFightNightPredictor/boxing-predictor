@@ -26,7 +26,7 @@ from auth_db import (
     get_league_roster, leave_local_league, update_user_credentials_everywhere, generate_invite_code,
 )
 
-APP_SHARE_URL = "https://streamlit.app"
+APP_SHARE_URL = "https://uk-boxing-predictor." + "streamlit.app"
 TIP_PROMOTER_URL = st.secrets.get("TIP_JAR_URL", st.secrets.get("TIP_URL", os.environ.get("TIP_JAR_URL", "https://ko-fi.com")))
 AMAZON_TITLE = st.secrets.get("AMAZON_TITLE", os.environ.get("AMAZON_TITLE", "🥊 Train Like a Pro – Top Rated Boxing Gear"))
 AMAZON_TEXT = st.secrets.get("AMAZON_TEXT", os.environ.get("AMAZON_TEXT", "Shop Top-Rated Boxing Gloves, Hand Wraps & Punch Bags on Amazon UK"))
