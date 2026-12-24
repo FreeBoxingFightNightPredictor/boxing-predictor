@@ -91,26 +91,27 @@ def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_pla
     except Exception:
         pass
 
+    clean_tf = re.sub(r"[^\w\s\-]", "", str(timeframe_lbl or "")).strip()
     d.text((w // 2, y), f"{league_name} PODIUM", fill=(229, 193, 88), font=f_xl, anchor="mt")
     y += 58
-    d.text((w // 2, y), f"{timeframe_lbl} • {total_players} Players", fill=(203, 213, 225), font=f_sm, anchor="mt")
+    d.text((w // 2, y), f"{clean_tf}  |  {total_players} Players", fill=(203, 213, 225), font=f_sm, anchor="mt")
     y += 55
 
-    medals = ["🥇 #1", "🥈 #2", "🥉 #3", "#4", "#5"]
+    medals = ["1ST", "2ND", "3RD", "#4", "#5"]
     for idx, row in df_lb.head(5).iterrows():
         bg = (42, 32, 12) if idx == 0 else (20, 26, 38)
         bd = (212, 175, 55) if idx == 0 else (45, 55, 75)
         d.rounded_rectangle([60, y, w - 60, y + 105], radius=18, fill=bg, outline=bd, width=3)
         d.text((90, y + 24), f"{medals[idx]}  {row['Player']}", fill=(255, 255, 255), font=f_lg)
-        d.text((90, y + 66), f"Exact: {row['Exact Calls']}  •  Winners: {row['Winners']}", fill=(148, 163, 184), font=f_sm)
+        d.text((90, y + 66), f"Exact: {row['Exact Calls']}  |  Winners: {row['Winners']}", fill=(148, 163, 184), font=f_sm)
         d.text((w - 90, y + 52), f"{row['Total Points']} PTS", fill=(229, 193, 88), font=f_lg, anchor="rm")
         y += 125
 
     all_sp = get_all_sponsors(spon_txt, slogo_b64, extra_sponsors)
     if all_sp:
-        lbls = [s.get("text", "").strip() for s in all_sp if s.get("text", "").strip()]
+        lbls = [re.sub(r"[^\w\s\-&.,!]", "", s.get("text", "")).strip() for s in all_sp if s.get("text", "").strip()]
         if lbls:
-            d.text((w // 2, h - 85), "Sponsor: " + " • ".join(lbls[:2]), fill=(229, 193, 88), font=f_sm, anchor="mt")
+            d.text((w // 2, h - 85), "Sponsor: " + " | ".join(lbls[:2]), fill=(229, 193, 88), font=f_sm, anchor="mt")
     d.text((w // 2, h - 48), "Play Free at Final Bell Predictor", fill=(100, 116, 139), font=f_sm, anchor="mt")
 
     buf = io.BytesIO()
