@@ -216,7 +216,7 @@ logo_b64 = get_default_brand_logo_b64()
 st.markdown(f"<div class='hero-banner'><img src='data:image/png;base64,{logo_b64}' class='hero-logo'/><div class='hero-text'><h1>FINAL BELL <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p></div></div>", unsafe_allow_html=True)
 
 auth_pill = "🚪 Out" if is_logged_in else "🔓 Log In"
-TABS = ["🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host", auth_pill]
+TABS = [auth_pill, "🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host"]
 if "next_tab" in st.session_state:
     st.session_state["nav_tab"] = st.session_state.pop("next_tab")
 if "nav_tab" not in st.session_state or st.session_state["nav_tab"] not in TABS:
