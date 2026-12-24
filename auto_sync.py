@@ -144,34 +144,31 @@ def fetch_boxlive_bouts():
             body_txt = page.inner_text("body")
             browser.close()
         ringwalk_by_day = {rw.group(1)[:10]: rw.group(1) for rw in re.finditer(r"Estimated Ringwalk:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)", body_txt)}
-        weight_by_pair = {}
         lines = [ln.strip() for ln in body_txt.splitlines() if ln.strip()]
-        for i, ln in enumerate(lines):
-            if ln.lower() == "vs" and 0 < i < len(lines) - 1:
-                pk = frozenset([normalize_name(lines[i - 1]), normalize_name(lines[i + 1])])
-                w_c, t_i = extract_weight_and_titles(" ".join(lines[i + 2:i + 5]))
-                if w_c or t_i:
-                    weight_by_pair[pk] = (w_c, t_i)
         cur_dt, cur_venue = None, "Pro Fight Night"
-        for ln in lines:
-            d_chk = parse_flexible_date(ln, now_utc.year)
-            if d_chk and len(ln) < 40 and "," in ln:
-                cur_dt = d_chk.replace(year=d_chk.year + 1) if d_chk < now_utc - timedelta(days=1) else d_chk
-                cur_venue = "Pro Fight Night"
-                continue
-            if cur_dt and any(v in ln.lower() for v in ["arena", "stadium", "hall", "centre", "center", "dome", "palace", "casino", "hotel", "forum"]) and len(ln) < 85 and "vs" not in ln.lower():
+        for i, ln in enumerate(lines):
+            if len(ln) <= 45 and re.search(r"\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b", ln, re.I) and "vs" not in ln.lower():
+                d_chk = parse_flexible_date(ln, now_utc.year)
+                if d_chk:
+                    cur_dt = d_chk.replace(year=d_chk.year + 1) if d_chk < now_utc - timedelta(days=2) else d_chk
+                    cur_venue = "Pro Fight Night"
+                    continue
+            if cur_dt and any(v in ln.lower() for v in ["arena", "stadium", "hall", "centre", "center", "dome", "palace", "casino", "hotel", "forum", "park"]) and len(ln) < 85 and "vs" not in ln.lower():
                 cur_venue = ln
                 continue
             clean_ln = re.sub(r"^[\-\•\*]\s*", "", ln)
             if cur_dt and re.search(r"\bvs\.?\b", clean_ln, flags=re.IGNORECASE) and len(clean_ln) < 75:
                 parts = re.split(r"\bvs\.?\b", clean_ln, maxsplit=1, flags=re.IGNORECASE)
-                fa, fb = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[0].strip()), re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[1].strip())
+                fa = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[0].strip())
+                fb = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[1].strip())
+                if " " not in fa or " " not in fb:
+                    continue
                 pk = frozenset([normalize_name(fa), normalize_name(fb)])
-                if 2 <= len(fa) <= 35 and 2 <= len(fb) <= 35 and pk not in seen_pairs:
+                if 5 <= len(fa) <= 35 and 5 <= len(fb) <= 35 and pk not in seen_pairs:
                     seen_pairs.add(pk)
                     day_k = cur_dt.strftime("%Y-%m-%d")
                     lock_iso = ringwalk_by_day.get(day_k, cur_dt.isoformat())
-                    w_cls, t_inf = weight_by_pair.get(pk, ("", ""))
+                    w_cls, t_inf = extract_weight_and_titles(" ".join(lines[i + 1:i + 4]))
                     bid = "boxlive-" + hashlib.md5(f"{day_k}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
                     bouts.append({"id": bid, "event_name": cur_venue, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": lock_iso, "completed": False, "winner": "", "method": "", "round": None})
     except Exception as e:
@@ -200,8 +197,10 @@ def fetch_tapology_bouts():
                         continue
                     for m in re.finditer(r"([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})\s+vs\.?\s+([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})", txt):
                         fa, fb = m.group(1).strip(), m.group(2).strip()
+                        if " " not in fa or " " not in fb:
+                            continue
                         pk = frozenset([normalize_name(fa), normalize_name(fb)])
-                        if len(fa) < 3 or len(fb) < 3 or pk in seen_pairs:
+                        if len(fa) < 5 or len(fb) < 5 or pk in seen_pairs:
                             continue
                         seen_pairs.add(pk)
                         w_cls, t_inf = extract_weight_and_titles(txt[m.end():m.end() + 180])
