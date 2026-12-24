@@ -489,12 +489,39 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
     elif adm_sec.startswith("🏟️ Packs"):
         if "prm_built_pack" in st.session_state:
             vp = st.session_state["prm_built_pack"]
-            st.success(f"🎉 **{vp['code']}** is LIVE with Club & Sponsor Logos!")
-            ec1, ec2, ec3 = st.columns(3)
-            ec1.link_button(f"📧 Email Pack ({vp['email']})", vp["mailto"], type="primary", use_container_width=True)
-            ec2.download_button("🖨️ A4 Poster (.pdf)", vp["pdf"], f"{vp['code'].lower()}-poster.pdf", "application/pdf", use_container_width=True)
-            ec3.download_button("🪧 Table Card (.png)", vp["tent"], f"{vp['code'].lower()}-table-card.png", "image/png", use_container_width=True)
-            st.code(vp["magic_link"], language=None)
+            st.markdown(f"### 👀 Preview Promoter Pack — `{vp['code']}`")
+            if vp.get("emailed"):
+                st.success(f"✅ Sent to **{vp['email']}** with A4 Poster PDF attached!")
+
+            pv1, pv2 = st.columns(2)
+            with pv1:
+                st.caption("🪧 Table / Bar Card Preview")
+                st.image(vp["tent"], use_container_width=True)
+            with pv2:
+                st.caption("🔗 Links Included in Email")
+                st.text_input("Player Join Link:", value=vp["join_link"], disabled=True, key="pv_jlnk")
+                st.text_input("1-Tap Host Control Link:", value=vp["magic_link"], disabled=True, key="pv_mlnk")
+                st.text_input("Venue TV Leaderboard:", value=vp["tv_link"], disabled=True, key="pv_tvlnk")
+                d1, d2 = st.columns(2)
+                d1.download_button("🖨️ A4 Poster (.pdf)", vp["pdf"], f"{vp['code'].lower()}-poster.pdf", "application/pdf", use_container_width=True)
+                d2.download_button("🪧 Table Card (.png)", vp["tent"], f"{vp['code'].lower()}-table-card.png", "image/png", use_container_width=True)
+
+            edit_subj = st.text_input("Email Subject:", value=vp["subj"], key="pv_esubj")
+            edit_body = st.text_area("Review / Edit Email Message Before Sending:", value=vp["body"], height=190, key="pv_ebody")
+            sb1, sb2, sb3 = st.columns([2, 1.4, 1])
+            if sb1.button(f"📧 Send Email Now ({vp['email']})", type="primary", use_container_width=True):
+                ok = send_admin_alert_email(edit_subj, edit_body, to_override=vp["email"], pdf_bytes=vp["pdf"], pdf_filename=f"{vp['code'].lower()}-poster.pdf") if "@" in vp["email"] else False
+                if ok:
+                    vp["emailed"] = True
+                    st.rerun()
+                else:
+                    st.error("⚠️ Email failed — check `NOTIFY_EMAIL` & `GMAIL_APP_PASSWORD` in Secrets, or use the Mail App fallback button.")
+            mailto_u = f"mailto:{urllib.parse.quote(vp['email'])}?subject={urllib.parse.quote(edit_subj)}&body={urllib.parse.quote(edit_body)}"
+            sb2.link_button("✉️ Mail App", mailto_u, use_container_width=True)
+            if sb3.button("✖ Close", use_container_width=True):
+                st.session_state.pop("prm_built_pack", None)
+                st.rerun()
+            st.divider()
 
         if prm_reqs:
             sel_req = st.selectbox("Select Pending Request:", prm_reqs, key="adm_prm_sel")
@@ -522,7 +549,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 new_host_pin = vc3.text_input("Host PIN", value="2026").strip()
                 inc_dates = st.multiselect("Include Pro Fight Dates:", list(pro_dates.keys()), default=list(pro_dates.keys()), format_func=lambda k: pro_dates[k])
                 b_launch, b_del = st.columns(2)
-                if b_launch.form_submit_button("⚡ 1-Click Build & Email Pack", type="primary", use_container_width=True) and supabase:
+                if b_launch.form_submit_button("👀 Build & Preview Pack (Before Sending)", type="primary", use_container_width=True) and supabase:
                     if new_lg_code and new_lg_code != "GLOBAL" and new_lg_code not in all_leagues:
                         inv_c = generate_invite_code()
                         packed_pw = pack_pin_and_recovery(new_host_pin)
@@ -538,17 +565,14 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                         email_body = f"Hi {req_name},\n\nYour Final Bell Fight Night Predictor for {r_meta.get('org', new_lg_code)} is LIVE!\n\n1. PLAYER JOIN LINK:\n{join_lnk}\nLeague: {new_lg_code} | Code: {inv_c}\n\n2. HOST CONTROL LINK:\n{magic_lnk}\n\n3. VENUE TV LEADERBOARD:\n{tv_lnk}\n\nYour A4 QR Poster PDF is attached.\nFinal Bell Predictor"
                         pdf_out = build_qr_flyer_pdf_bytes(new_lg_code, inv_c, join_lnk, r_prize, r_clogo, r_spon, r_slogo)
                         tent_out = build_table_tent_png_bytes(new_lg_code, inv_c, join_lnk, r_prize, r_clogo, r_spon)
-                        sent_ok = send_admin_alert_email(subj, email_body, to_override=req_email, pdf_bytes=pdf_out, pdf_filename=f"{new_lg_code.lower()}-poster.pdf") if "@" in req_email else False
-                        mailto_url = f"mailto:{urllib.parse.quote(req_email)}?subject={urllib.parse.quote(subj)}&body={urllib.parse.quote(email_body)}"
-                        st.session_state["prm_built_pack"] = {"code": new_lg_code, "email": req_email, "emailed": sent_ok, "mailto": mailto_url, "pdf": pdf_out, "tent": tent_out, "magic_link": magic_lnk}
+                        st.session_state["prm_built_pack"] = {"code": new_lg_code, "email": req_email, "emailed": False, "subj": subj, "body": email_body, "join_link": join_lnk, "magic_link": magic_lnk, "tv_link": tv_lnk, "pdf": pdf_out, "tent": tent_out}
                         st.rerun()
                 if b_del.form_submit_button("🗑️ Dismiss Request", use_container_width=True) and supabase:
                     supabase.table("leagues").delete().eq("league_name", sel_req).execute()
                     clear_db_cache()
                     st.rerun()
-        else:
+        elif "prm_built_pack" not in st.session_state:
             st.info("No pending Promoter Pack requests right now.")
-
     elif adm_sec == "🏢 Leagues":
         priv_lgs = [k for k in sorted(all_leagues.keys()) if k != "GLOBAL" and not k.startswith("REQ_")]
         if priv_lgs:
@@ -583,9 +607,15 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             st.info("No player picks recorded yet.")
 
     elif adm_sec == "📊 Audit & CSV":
-        if st.button("🔄 Force Refresh Database Cache", type="primary", use_container_width=True):
+        ac1, ac2 = st.columns(2)
+        if ac1.button("🔄 Refresh DB Cache", use_container_width=True):
             clear_db_cache()
             st.rerun()
+        if ac2.button("📧 Send Test Email", use_container_width=True):
+            if send_admin_alert_email("🥊 Final Bell Test Email", f"Your Gmail SMTP alert system is working!\nApp URL: {APP_SHARE_URL}"):
+                st.success("✅ Test email sent to your NOTIFY_EMAIL!")
+            else:
+                st.error("⚠️ Failed — check NOTIFY_EMAIL & GMAIL_APP_PASSWORD in Secrets.")
         open_bouts = sorted([f for f in all_fights if f["status"] == "OPEN"], key=lambda x: str(x.get("lock_time") or ""))
         if open_bouts:
             cov_rows = [{"Bout": f"{f['fighter_a']} vs {f['fighter_b']}", "2X": "🔥" if is_double_points_fight(f) else "", "Picks": sum(1 for p in all_picks if p["fight_id"] == f["id"]), "Kickoff": format_fight_times(f["lock_time"])} for f in open_bouts]
