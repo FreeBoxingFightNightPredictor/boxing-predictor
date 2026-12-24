@@ -3,6 +3,7 @@ import re
 import hashlib
 import requests
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from supabase import create_client
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
@@ -12,6 +13,7 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABA
 
 ODDS_HOST = "api." + "the-odds-api." + "com"
 ESPN_API_HOST = "site." + "api." + "espn." + "com"
+FLASH_HOST = "m." + "flashscore." + "co.uk"
 
 WEIGHT_DIVISIONS = [
     ("super-heavyweight", "Super-Heavyweight"), ("heavyweight", "Heavyweight"),
@@ -43,6 +45,58 @@ def extract_weight_and_titles(row_text):
         belt_lbl = "/".join(belts)
         title_str = f"{belt_lbl} {'Interim ' if 'interim' in low else ''}World Title" if any(b in belts for b in ["WBA", "WBC", "IBF", "WBO", "The Ring"]) else f"{belt_lbl} Title"
     return weight_found, title_str
+def fetch_flashscore_bouts():
+    bouts, seen_pairs = [], set()
+    uk_now = datetime.now(ZoneInfo("Europe/London"))
+    hdrs = {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"}
+    pages = [(0, f"https://{FLASH_HOST}/boxing/")]
+    try:
+        r0 = requests.get(pages[0][1], headers=hdrs, timeout=15)
+        print(f"Flashscore Boxing status: {r0.status_code} | len: {len(r0.text)}")
+        if r0.status_code == 200:
+            tm_m = re.search(r'href="([^"]+)"[^>]*>\s*Tomorrow\s*<', r0.text, re.I)
+            if tm_m:
+                href = tm_m.group(1)
+                pages.append((1, href if href.startswith("http") else f"https://{FLASH_HOST}{href}"))
+            html_list = [(0, r0.text)]
+            for d_off, u_pg in pages[1:]:
+                rp = requests.get(u_pg, headers=hdrs, timeout=15)
+                if rp.status_code == 200:
+                    html_list.append((d_off, rp.text))
+            for d_off, html in html_list:
+                target_d = (uk_now + timedelta(days=d_off)).date()
+                txt = re.sub(r"<[^>]+>", "\n", html)
+                cur_wt, cur_title = "", ""
+                for raw_ln in txt.splitlines():
+                    ln = re.sub(r"\s+", " ", raw_ln).strip()
+                    if not ln:
+                        continue
+                    if ":" in ln and len(ln) < 60 and not re.match(r"^\d{1,2}:\d{2}\b", ln):
+                        w_f, t_f = extract_weight_and_titles(ln)
+                        if w_f or t_f:
+                            cur_wt, cur_title = w_f, t_f
+                    m = re.match(r"^(\d{1,2}):(\d{2})\s+(.+?)\s+-\s+(.+?)(?:\s+(\d+)\s*-\s*(\d+)|\s+-)?$", ln)
+                    if m:
+                        hh, mm = int(m.group(1)), int(m.group(2))
+                        fa, fb = m.group(3).strip(), m.group(4).strip()
+                        if len(fa) < 4 or len(fb) < 4 or " " not in fa or " " not in fb:
+                            continue
+                        pk = frozenset([normalize_name(fa), normalize_name(fb)])
+                        if pk in seen_pairs:
+                            continue
+                        seen_pairs.add(pk)
+                        dt_uk = datetime(target_d.year, target_d.month, target_d.day, hh, mm, tzinfo=ZoneInfo("Europe/London"))
+                        is_done = m.group(5) is not None and m.group(6) is not None
+                        win_nm = ""
+                        if is_done:
+                            sa, sb = int(m.group(5)), int(m.group(6))
+                            win_nm = "Draw" if sa == sb else (fa if sa > sb else fb)
+                        bid = "fs-" + hashlib.md5(f"{target_d.isoformat()}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
+                        bouts.append({"id": bid, "event_name": "Pro Fight Night", "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": cur_wt, "title_info": cur_title, "lock_time": dt_uk.astimezone(timezone.utc).isoformat(), "completed": is_done, "winner": win_nm, "method": "Draw" if win_nm == "Draw" else "Official Result", "round": None})
+    except Exception as e:
+        print(f"Flashscore Boxing error: {e}")
+    print(f"Flashscore parsed {len(bouts)} bouts.")
+    return bouts
 def fetch_espn_bouts():
     bouts, seen_ids, now_utc = [], set(), datetime.now(timezone.utc)
     url = f"https://{ESPN_API_HOST}/apis/site/v2/sports/boxing/scoreboard"
@@ -157,7 +211,7 @@ def sync_upcoming_odds(existing_map):
         upserted += 1
     print(f"Synced {upserted} Odds API fights.")
 
-def sync_espn_bouts(existing_map, bouts_list):
+def sync_external_bouts(existing_map, bouts_list, source_label="ESPN"):
     now_utc = datetime.now(timezone.utc)
     start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=90)
     existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
@@ -193,10 +247,11 @@ def sync_espn_bouts(existing_map, bouts_list):
             existing_map[eb["id"]] = payload
             existing_by_pair[pair_k] = payload
             added += 1
-    print(f"ESPN Sync: added {added} extra bouts, graded {graded} completed bouts.")
+    print(f"{source_label} Sync: added {added} extra bouts, graded {graded} completed bouts.")
 
 if __name__ == "__main__":
     if supabase and ODDS_API_KEY:
         existing_map = {r["id"]: r for r in (supabase.table("fights").select("*").execute().data or [])}
         sync_upcoming_odds(existing_map)
-        sync_espn_bouts(existing_map, fetch_espn_bouts())
+        sync_external_bouts(existing_map, fetch_espn_bouts(), "ESPN")
+        sync_external_bouts(existing_map, fetch_flashscore_bouts(), "Flashscore")
