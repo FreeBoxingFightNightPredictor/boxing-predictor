@@ -37,7 +37,7 @@ from features import (
     render_host_league_manager, render_full_admin_panel,
 )
 
-st.set_page_config(page_title="Final Bell • Boxing Fight Night Predictor", page_icon="🥊", layout="wide")
+st.set_page_config(page_title="Final Bell • Boxing Fight Night Predictor", page_icon="🔔", layout="wide")
 inject_mobile_css()
 
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
