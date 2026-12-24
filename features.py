@@ -74,6 +74,7 @@ def render_footer():
         unsafe_allow_html=True,
     )
     c2.link_button("🛎️ Ringside Tip Jar", TIP_PROMOTER_URL, use_container_width=True)
+
 @st.cache_data(show_spinner=False)
 def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_players, logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     w, h = 900, 1120
@@ -119,7 +120,6 @@ def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_pla
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
-
 def render_unpicked_reminder_box(league_code, invite_code, unpicked_names):
     if not unpicked_names:
         return
@@ -160,6 +160,7 @@ def render_local_invite_kit(league_code, invite_code, key_suffix="", prize_note=
         st.download_button("🖨️ Download A4 Wall Poster (.pdf)", pdf_bytes, f"{league_code.lower()}-poster.pdf", "application/pdf", key=f"pdf_{league_code}_{key_suffix}", use_container_width=True)
         tent_bytes = build_table_tent_png_bytes(league_code, invite_code, link, prize_note, logo_b64, spon_txt)
         st.download_button("🪧 Download Table / Bar Card (.png)", tent_bytes, f"{league_code.lower()}-table-card.png", "image/png", key=f"tnt_{league_code}_{key_suffix}", use_container_width=True)
+
 def build_share_slip_text(username, league_code, user_rows, fight_lookup, invite_code=""):
     lines = [f"🥊 {username}'s {league_code} Fight Picks:"]
     for p in user_rows[:10]:
@@ -193,6 +194,44 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
         )
     with st.expander("📋 Order Free Club & Pub Promoter Pack (Built & Emailed To You)", expanded=False):
         st.caption("We build your branded fight night predictor, load your bouts & sponsors, and email your A4 QR wall poster, table cards & live TV screen link.")
+
+        if st.toggle("👀 Preview Sample Club / Show Night Page", value=False, key=f"prev_tog_{key_prefix}"):
+            demo_logo = get_default_brand_logo_b64()
+            st.markdown(
+                "<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.55);border-radius:12px;padding:10px 12px;margin:6px 0 8px 0;'>"
+                "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;'>"
+                "<span style='font-size:11px;font-weight:800;color:#e5c158;'>🏠 LEAGUE: YOURCLUBABC • SAMPLE SHOW CARD</span>"
+                "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:1px 7px;font-size:10px;font-weight:900;'>🔥 2X MAIN EVENT</span>"
+                "</div>"
+                "<div style='background:#291f0d;border:1px solid #d4af37;border-radius:8px;padding:4px 9px;margin-bottom:7px;font-size:11px;color:#fde68a;font-weight:700;'>"
+                "🏆 <strong>YOURCLUBABC Prize:</strong> £50 Bar Tab / Signed Club Gloves <em>(Handled offline by host)</em>"
+                "</div>"
+                "<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:#090c12;border:1px solid #1e2536;border-radius:10px;padding:8px;'>"
+                "<div style='border-left:3px solid #dc2626;padding-left:7px;'><div style='font-size:9px;color:#f87171;font-weight:800;'>🟥 RED CORNER</div><div style='font-size:13.5px;font-weight:900;color:#fff;'>Tommy Miller</div></div>"
+                "<div style='background:#161b26;color:#e5c158;border:1px solid rgba(212,175,55,0.45);border-radius:6px;padding:3px 6px;font-size:10px;font-weight:900;'>VS</div>"
+                "<div style='text-align:right;border-right:3px solid #2563eb;padding-right:7px;'><div style='font-size:9px;color:#60a5fa;font-weight:800;'>BLUE CORNER 🟦</div><div style='font-size:13.5px;font-weight:900;color:#fff;'>Billy Carter</div></div>"
+                "</div>"
+                "<div style='background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.4);border-radius:8px;padding:5px 9px;margin-top:7px;font-size:11.5px;color:#fff;'>"
+                "<span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL LOCAL SPONSOR:</span> Your Local Business / Gym Sponsor Here"
+                "</div></div>",
+                unsafe_allow_html=True,
+            )
+            sc1, sc2 = st.columns([2.2, 1])
+            sc1.markdown(
+                "<div style='font-size:11px;font-weight:800;color:#e5c158;margin-bottom:4px;'>📺 LIVE VENUE TV LEADERBOARD PREVIEW</div>"
+                "<div style='background:#0a0d13;border:1px solid #d4af37;border-radius:9px;padding:7px 10px;margin-bottom:5px;display:flex;justify-content:space-between;'>"
+                "<span style='font-size:12.5px;font-weight:800;color:#fff;'>👑 #1 CoachDave</span><span style='font-size:13px;font-weight:900;color:#e5c158;'>36 PTS</span></div>"
+                "<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:9px;padding:7px 10px;margin-bottom:5px;display:flex;justify-content:space-between;'>"
+                "<span style='font-size:12.5px;font-weight:800;color:#fff;'>#2 SamB</span><span style='font-size:13px;font-weight:900;color:#e5c158;'>21 PTS</span></div>"
+                "<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:9px;padding:7px 10px;margin-bottom:5px;display:flex;justify-content:space-between;'>"
+                "<span style='font-size:12.5px;font-weight:800;color:#fff;'>#3 LiamK</span><span style='font-size:13px;font-weight:900;color:#e5c158;'>13 PTS</span></div>",
+                unsafe_allow_html=True,
+            )
+            sc2.image(generate_qr_png_bytes(APP_SHARE_URL, demo_logo), caption="Sample Table QR", use_container_width=True)
+            sample_pdf = build_qr_flyer_pdf_bytes("YOURCLUBABC", "BOX-884210", APP_SHARE_URL, "£50 Bar Tab", demo_logo, "Your Local Sponsor")
+            st.download_button("🖨️ Download Sample A4 Wall Poster (.pdf)", sample_pdf, "sample-club-poster.pdf", "application/pdf", key=f"smp_pdf_{key_prefix}", use_container_width=True)
+            st.divider()
+
         t1, t2 = st.columns([2.2, 1.3])
         t1.markdown("<div style='font-size:11.5px;color:#f3d98b;padding-top:6px;'>💛 <strong>100% Free for Grassroots Clubs & Pubs</strong> — Supported by voluntary promoter & sponsor tips.</div>", unsafe_allow_html=True)
         t2.link_button("🛎️ Ringside Tip Jar", TIP_PROMOTER_URL, use_container_width=True)
@@ -253,6 +292,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                         to_override=c_email,
                     )
                     st.success(f"✅ Promoter Pack Request Received! We've emailed a confirmation to **{c_email}** and will send your full A4 poster, table cards & TV link shortly.")
+
 def _fetch_espn_upcoming_bouts():
     found = []
     try:
@@ -282,7 +322,7 @@ def render_host_league_manager(league_code, active_user, all_fights, all_leagues
     lg = all_leagues.get(league_code, {})
     inv_code = lg.get("invite_code", "")
     prize, logo_b64, spon, slogo_b64, extra_sp, hof = unpack_league_branding(lg.get("prize_note", ""))
-    st.markdown(f"### 👑 Host Control Panel — `{league_code}` (Code: `{inv_code}`)")
+    st.markdown(f"### 🎛️ Host Control Panel — `{league_code}` (Code: `{inv_code}`)")
     render_local_invite_kit(league_code, inv_code, key_suffix="host_mgr", prize_note=prize, logo_b64=logo_b64, spon_txt=spon, slogo_b64=slogo_b64, extra_sponsors=extra_sp)
 
     with st.expander("🎨 Edit Prize, Sponsor, Logo & Hall of Fame", expanded=False):
@@ -327,6 +367,7 @@ def render_host_league_manager(league_code, active_user, all_fights, all_leagues
                 supabase.table("fights").insert({"id": fid, "event_name": ev, "fighter_a": fa, "fighter_b": fb, "lock_time": iso_utc, "status": "OPEN", "league_scope": league_code}).execute()
                 clear_db_cache()
                 st.rerun()
+
 def render_full_admin_panel(all_fights, all_leagues, all_picks):
     open_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "OPEN")
     fin_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "FINISHED")
