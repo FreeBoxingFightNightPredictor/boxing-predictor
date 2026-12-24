@@ -90,6 +90,9 @@ def is_clean_name(name_str):
     s = str(name_str or "").strip()
     return 3 <= len(s) <= 20 and bool(re.match(r"^[a-zA-Z0-9_ ]+$", s))
 
+def _split_member_tokens(raw_members):
+    return [t.strip() for t in re.split(r"[|,]", str(raw_members or "")) if t.strip()]
+
 def find_existing_nickname(nick, all_picks, all_leagues):
     low = str(nick or "").strip().lower()
     if not low:
@@ -102,8 +105,7 @@ def find_existing_nickname(nick, all_picks, all_leagues):
             if p.get("pin"):
                 pins.append(p["pin"])
     for lg in all_leagues.values():
-        raw_m = str(lg.get("members") or "")
-        for tok in raw_m.split("|"):
+        for tok in _split_member_tokens(lg.get("members")):
             if tok.startswith("AUTH:"):
                 parts = tok.split(":", 2)
                 if len(parts) == 3 and parts[1].strip().lower() == low:
@@ -113,14 +115,13 @@ def find_existing_nickname(nick, all_picks, all_leagues):
     return canon, list(dict.fromkeys(pins))
 
 def record_league_member(league_code, username, all_leagues, packed_pw=""):
-    if not supabase or not league_code or league_code == "GLOBAL" or league_code not in all_leagues:
+    if not supabase or not league_code or league_code not in all_leagues:
         return
     lg = all_leagues[league_code]
     raw_m = str(lg.get("members") or "")
-    toks = [t for t in raw_m.split("|") if t]
+    toks = _split_member_tokens(raw_m)
     low = username.lower()
-    updated_toks = []
-    found = False
+    updated_toks, found = [], False
     for t in toks:
         if t.startswith("AUTH:"):
             parts = t.split(":", 2)
@@ -144,32 +145,40 @@ def get_user_local_leagues(username, all_picks, all_leagues):
     res = set()
     for p in all_picks:
         lc = (p.get("league_code") or "GLOBAL").strip().upper()
-        if lc != "GLOBAL" and not lc.startswith("REQ_") and str(p.get("username") or "").strip().lower() == low:
+        if "GLOBAL" not in lc and not lc.startswith("REQ_") and str(p.get("username") or "").strip().lower() == low:
             res.add(lc)
     for lc, lg in all_leagues.items():
-        if lc == "GLOBAL" or lc.startswith("REQ_"):
+        if "GLOBAL" in lc or lc.startswith("REQ_"):
             continue
         if str(lg.get("creator_username") or "").strip().lower() == low:
             res.add(lc)
-        for t in str(lg.get("members") or "").split("|"):
-            if t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == low:
+        for t in _split_member_tokens(lg.get("members")):
+            if t.startswith("AUTH:") and len(t.split(":", 2)) >= 2 and t.split(":", 2)[1].strip().lower() == low:
+                res.add(lc)
+            elif t.lower() == low:
                 res.add(lc)
     return sorted(res)
 
 def get_league_roster(league_code, all_leagues, all_picks):
-    if not league_code or league_code == "GLOBAL" or league_code not in all_leagues:
+    if not league_code or "GLOBAL" in league_code.upper() or league_code not in all_leagues:
         return []
     lg = all_leagues[league_code]
     roster, seen = [], set()
     def _add(u):
         c = str(u or "").strip()
-        if c and c.lower() not in seen:
+        if c and ":" not in c and c.lower() not in seen and c.lower() not in {"system", "admin", "global"}:
             seen.add(c.lower())
             roster.append(c)
     _add(lg.get("creator_username"))
-    for t in str(lg.get("members") or "").split("|"):
-        if t.startswith("AUTH:"):
+    for t in _split_member_tokens(lg.get("members")):
+        if t.startswith(("NOTE:", "PRMREQ:")):
+            continue
+        if t.startswith("AUTH:") and len(t.split(":", 2)) >= 2:
             _add(t.split(":", 2)[1])
+        elif t.startswith("MEMBER:"):
+            _add(t.split(":", 1)[1])
+        else:
+            _add(t)
     for p in all_picks:
         if (p.get("league_code") or "GLOBAL").strip().upper() == league_code:
             _add(p.get("username"))
@@ -182,9 +191,8 @@ def update_user_credentials_everywhere(username, new_packed_pw, all_leagues):
     supabase.table("picks").update({"pin": new_packed_pw}).ilike("username", username.strip()).execute()
     for lc, lg in all_leagues.items():
         raw_m = str(lg.get("members") or "")
-        toks = [t for t in raw_m.split("|") if t]
-        changed = False
-        out_toks = []
+        toks = _split_member_tokens(raw_m)
+        changed, out_toks = False, []
         for t in toks:
             if t.startswith("AUTH:"):
                 parts = t.split(":", 2)
@@ -203,6 +211,6 @@ def leave_local_league(league_code, username, all_leagues):
     low = username.strip().lower()
     supabase.table("picks").delete().eq("league_code", league_code).ilike("username", username.strip()).execute()
     raw_m = str(all_leagues[league_code].get("members") or "")
-    out_toks = [t for t in raw_m.split("|") if t and not (t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == low)]
+    out_toks = [t for t in _split_member_tokens(raw_m) if not (t.startswith("AUTH:") and len(t.split(":", 2)) >= 2 and t.split(":", 2)[1].strip().lower() == low) and t.lower() != low]
     supabase.table("leagues").update({"members": "|".join(out_toks)}).eq("league_name", league_code).execute()
     clear_db_cache()
