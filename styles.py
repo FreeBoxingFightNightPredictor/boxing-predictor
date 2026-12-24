@@ -1,150 +1,182 @@
 import streamlit as st
 
 def inject_mobile_css():
-    font_href = "https://googleapis.com" + "/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800;900&display=swap"
-    st.markdown(f'<link rel="stylesheet" href="{font_href}">', unsafe_allow_html=True)
     st.markdown(
         """
         <style>
-        html, body, [data-testid="stAppViewContainer"], .main {
+        @import url('https://googleapis.com');
+
+        html, body, [class*="css"] {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background-color: #06080d !important;
-            overflow-x: hidden !important;
-            max-width: 100vw !important;
         }
-        .block-container,
-        div[data-testid="stAppViewBlockContainer"] {
-            padding-top: 0.45rem !important;
-            padding-bottom: 3rem !important;
-            padding-left: 0.6rem !important;
-            padding-right: 0.6rem !important;
-            max-width: 820px !important;
-            width: 100% !important;
-            box-sizing: border-box !important;
+        .block-container {
+            padding-top: 0.7rem !important;
+            padding-bottom: 2.2rem !important;
+            max-width: 960px !important;
         }
-        header[data-testid="stHeader"],
-        div[data-testid="stToolbar"],
-        div[data-testid="stDecoration"],
-        #MainMenu {
-            display: none !important;
-            visibility: hidden !important;
-            height: 0 !important;
+        header[data-testid="stHeader"] {
+            background: transparent !important;
         }
 
-        /* Compact Hero Banner */
+        /* Hero Banner */
         .hero-banner {
             display: flex;
             align-items: center;
-            gap: 10px;
-            background: linear-gradient(135deg, #0b0e14 0%, #151a26 60%, #26190d 100%);
+            gap: 12px;
+            background: linear-gradient(135deg, #0d111a 0%, #1c150c 55%, #261010 100%);
             border: 1.5px solid rgba(212, 175, 55, 0.55);
             border-radius: 14px;
-            padding: 9px 12px;
-            margin-bottom: 7px;
+            padding: 9px 14px;
+            margin-bottom: 8px;
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-            width: 100%;
-            box-sizing: border-box;
         }
         .hero-logo {
             width: 46px;
             height: 46px;
+            object-fit: contain;
             border-radius: 10px;
-            object-fit: cover;
+            background: #080a0f;
+            padding: 3px;
+            border: 1px solid rgba(212, 175, 55, 0.6);
             flex-shrink: 0;
-            border: 1px solid rgba(212, 175, 55, 0.4);
         }
         .hero-text h1 {
-            font-family: 'Cinzel', serif !important;
-            font-size: 16.5px !important;
-            font-weight: 900 !important;
-            color: #ffffff !important;
-            margin: 0 !important;
-            line-height: 1.15 !important;
+            font-family: 'Cinzel', serif;
+            font-size: 18.5px;
+            font-weight: 900;
+            color: #f8fafc;
+            margin: 0;
+            line-height: 1.15;
+            letter-spacing: 0.5px;
         }
         .hero-text h1 span {
-            color: #e5c158 !important;
+            color: #e5c158;
         }
         .hero-text p {
-            font-size: 10.5px !important;
-            color: #cbd5e1 !important;
-            margin: 3px 0 0 0 !important;
-            line-height: 1.25 !important;
+            margin: 3px 0 0 0;
+            font-size: 11px;
+            color: #cbd5e1;
+            line-height: 1.25;
         }
 
-        /* Red vs Blue Corner Split Card */
+        /* Uniform 4-Tab Segmented Control */
+        div[data-testid="stSegmentedControl"] {
+            width: 100% !important;
+        }
+        div[data-testid="stSegmentedControl"] > div {
+            width: 100% !important;
+            display: flex !important;
+            gap: 4px !important;
+        }
+        div[data-testid="stSegmentedControl"] button {
+            flex: 1 1 0% !important;
+            background: #0f131d !important;
+            color: #cbd5e1 !important;
+            border: 1px solid #232a3b !important;
+            border-radius: 10px !important;
+            font-weight: 700 !important;
+            padding: 7px 6px !important;
+            min-height: 38px !important;
+        }
+        div[data-testid="stSegmentedControl"] button[aria-checked="true"],
+        div[data-testid="stSegmentedControl"] button[aria-pressed="true"] {
+            background: linear-gradient(90deg, #2b210e 0%, #3d2e12 100%) !important;
+            color: #f3d98b !important;
+            border: 1px solid #d4af37 !important;
+            font-weight: 800 !important;
+        }
+
+        /* Split Fighter Card */
         .bout-split {
             display: grid;
             grid-template-columns: 1fr auto 1fr;
             align-items: center;
             gap: 8px;
-            background: linear-gradient(90deg, rgba(127, 29, 29, 0.16) 0%, #0a0d13 42%, #0a0d13 58%, rgba(30, 58, 138, 0.16) 100%);
+            background: #090c12;
             border: 1px solid #1e2536;
             border-radius: 12px;
-            padding: 9px 10px;
-            margin: 5px 0;
+            padding: 10px 10px;
+            margin: 4px 0 8px 0;
         }
-        .corner-red { text-align: left; min-width: 0; }
-        .corner-blue { text-align: right; min-width: 0; }
-        .corner-tag-r { font-size: 9.5px; font-weight: 800; color: #f87171; text-transform: uppercase; letter-spacing: 0.4px; }
-        .corner-tag-b { font-size: 9.5px; font-weight: 800; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.4px; }
-        .fighter-name { font-size: 14.5px; font-weight: 800; color: #ffffff; line-height: 1.2; margin: 2px 0; word-break: break-word; }
-        .vs-badge {
-            background: #141926;
-            color: #e5c158;
+        .corner-red {
+            text-align: left;
+            border-left: 3px solid #dc2626;
+            padding-left: 8px;
+            min-width: 0;
+        }
+        .corner-blue {
+            text-align: right;
+            border-right: 3px solid #2563eb;
+            padding-right: 8px;
+            min-width: 0;
+        }
+        .corner-tag-r {
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #f87171;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .corner-tag-b {
+            font-size: 9.5px;
+            font-weight: 800;
+            color: #60a5fa;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+        }
+        .fighter-name {
+            font-size: 14.5px;
             font-weight: 900;
-            font-size: 10.5px;
-            padding: 4px 6px;
+            color: #ffffff;
+            line-height: 1.2;
+            margin-top: 2px;
+            word-break: break-word;
+        }
+        .vs-badge {
+            background: #161b26;
+            color: #e5c158;
+            border: 1px solid rgba(212, 175, 55, 0.45);
             border-radius: 8px;
-            border: 1px solid rgba(212, 175, 55, 0.4);
+            padding: 4px 7px;
+            font-size: 11px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
         }
 
-        /* Badges, Sponsors & Hall of Fame */
+        /* Pills, Sponsors & Hall of Fame */
         .badge-pill {
             display: inline-block;
             font-size: 10px;
-            font-weight: 700;
+            font-weight: 800;
             padding: 2px 7px;
-            border-radius: 999px;
-            margin-top: 2px;
+            border-radius: 6px;
+            letter-spacing: 0.3px;
         }
         .sponsor-card {
             display: flex;
             align-items: center;
             gap: 10px;
-            background: linear-gradient(90deg, #0d1017, #1c1710);
+            background: linear-gradient(90deg, #111622 0%, #1d170d 100%);
             border: 1px solid rgba(212, 175, 55, 0.45);
-            border-radius: 12px;
+            border-radius: 10px;
             padding: 7px 11px;
-            margin: 5px 0;
+            margin-bottom: 8px;
         }
         .hof-strip {
-            background: #141824;
-            border-left: 3px solid #d4af37;
-            border-radius: 8px;
-            padding: 5px 10px;
+            background: #14110a;
+            border: 1px solid rgba(212, 175, 55, 0.4);
+            border-radius: 9px;
+            padding: 6px 10px;
             font-size: 11.5px;
-            color: #f3d98b;
-            margin: 4px 0;
+            color: #fde68a;
+            margin-bottom: 6px;
         }
 
-        /* Compact Single-Row Nav & Pill Controls */
-        div[data-baseweb="button-group"] {
-            flex-wrap: wrap !important;
-            gap: 3px !important;
-        }
-        div[data-baseweb="button-group"] button {
-            min-height: 36px !important;
-            padding: 4px 7px !important;
-            font-size: 11.5px !important;
-            font-weight: 700 !important;
-            border-radius: 9px !important;
-        }
-        div.stButton > button[kind="primary"] {
-            min-height: 46px !important;
+        /* Touch-Friendly Buttons */
+        button[kind="primary"], button[kind="secondary"] {
+            border-radius: 10px !important;
             font-weight: 800 !important;
-            font-size: 15px !important;
-            border-radius: 12px !important;
-            box-shadow: 0 4px 14px rgba(185, 28, 28, 0.35) !important;
+            min-height: 40px !important;
         }
         </style>
         """,
