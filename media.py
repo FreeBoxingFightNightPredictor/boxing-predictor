@@ -151,7 +151,7 @@ def get_all_sponsors(spon_txt="", slogo_b64="", extra_sponsors=None):
     return out
 
 def build_whatsapp_url(text_msg):
-    return f"https://whatsapp.com{urllib.parse.quote(str(text_msg or ''), safe='')}"
+    return "https://whatsapp.com" + "/send?text=" + urllib.parse.quote(str(text_msg or ""), safe="")
 
 def generate_qr_png_bytes(url_str, center_logo_b64=""):
     qr = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=12, border=3)
