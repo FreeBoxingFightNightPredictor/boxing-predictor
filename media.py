@@ -256,3 +256,43 @@ def build_qr_flyer_pdf_bytes(league_code, invite_code, join_url, prize_note="", 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="PDF", resolution=150.0)
     return buf.getvalue()
+def build_table_tent_png_bytes(league_code, invite_code, join_url, prize_note="", logo_b64="", spon_txt=""):
+    w, h = 900, 1200
+    img = Image.new("RGB", (w, h), (11, 14, 20))
+    d = ImageDraw.Draw(img)
+    d.rectangle([20, 20, w - 20, h - 20], outline=(212, 175, 55), width=6)
+    d.rounded_rectangle([140, 48, w - 140, 98], radius=18, fill=(136, 19, 19), outline=(212, 175, 55), width=3)
+    d.text((w // 2, 73), "SCAN TO PLAY FREE  •  FIGHT NIGHT PREDICTOR", fill=(254, 240, 138), font=load_pill_font(22, True), anchor="mm")
+
+    badge_b64 = logo_b64 or get_default_brand_logo_b64()
+    y = 122
+    try:
+        lg = Image.open(io.BytesIO(base64.b64decode(badge_b64))).convert("RGBA")
+        lg.thumbnail((120, 120), Image.LANCZOS)
+        img.paste(lg, ((w - lg.width) // 2, y), lg)
+        y += lg.height + 16
+    except Exception:
+        pass
+
+    d.text((w // 2, y), str(league_code or "FIGHT NIGHT").upper(), fill=(229, 193, 88), font=load_pill_font(46, True), anchor="mt")
+    y += 62
+    qr_raw = Image.open(io.BytesIO(generate_qr_png_bytes(join_url, badge_b64))).convert("RGBA").resize((460, 460), Image.NEAREST)
+    qx = (w - 500) // 2
+    d.rounded_rectangle([qx, y, qx + 500, y + 500], radius=26, fill=(255, 255, 255), outline=(212, 175, 55), width=5)
+    img.paste(qr_raw, (qx + 20, y + 20), qr_raw)
+    y += 522
+
+    d.rounded_rectangle([130, y, w - 130, y + 66], radius=16, fill=(20, 26, 40), outline=(212, 175, 55), width=3)
+    d.text((w // 2, y + 33), f"LEAGUE: {league_code}  |  CODE: {invite_code}", fill=(255, 255, 255), font=load_pill_font(28, True), anchor="mm")
+    y += 84
+
+    if prize_note:
+        d.text((w // 2, y + 18), f"🏆 PRIZE: {prize_note}", fill=(254, 240, 138), font=load_pill_font(25, True), anchor="mm")
+        y += 46
+    if spon_txt:
+        d.text((w // 2, y + 18), f"🤝 SPONSOR: {spon_txt}", fill=(203, 213, 225), font=load_pill_font(22, True), anchor="mm")
+
+    d.text((w // 2, h - 42), "100% Free Skill Game • Watch Live Standings on the Venue TV", fill=(148, 163, 184), font=load_pill_font(19, False), anchor="mm")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
