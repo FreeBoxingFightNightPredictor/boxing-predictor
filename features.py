@@ -26,7 +26,7 @@ from auth_db import (
     get_league_roster, leave_local_league, update_user_credentials_everywhere, generate_invite_code,
 )
 
-APP_SHARE_URL = "https://streamlit.app"
+APP_SHARE_URL = "https://uk-boxing-predictor.streamlit.app"
 TIP_PROMOTER_URL = st.secrets.get("TIP_URL", st.secrets.get("KO_FI_URL", os.environ.get("TIP_URL", "https://ko-fi.com")))
 AMAZON_TITLE = st.secrets.get("AMAZON_TITLE", os.environ.get("AMAZON_TITLE", "🥊 Train Like a Pro – Top Rated Boxing Gear"))
 AMAZON_TEXT = st.secrets.get("AMAZON_TEXT", os.environ.get("AMAZON_TEXT", "Shop Top-Rated Boxing Gloves, Hand Wraps & Punch Bags on Amazon UK"))
@@ -35,7 +35,6 @@ AMZ_GLOVES = st.secrets.get("AMAZON_URL_GLOVES", os.environ.get("AMAZON_URL_GLOV
 AMZ_WRAPS = st.secrets.get("AMAZON_URL_WRAPS", os.environ.get("AMAZON_URL_WRAPS", AMAZON_URL))
 AMZ_GUARDS = st.secrets.get("AMAZON_URL_GUARDS", os.environ.get("AMAZON_URL_GUARDS", AMAZON_URL))
 AMZ_BAGS = st.secrets.get("AMAZON_URL_BAGS", os.environ.get("AMAZON_URL_BAGS", AMAZON_URL))
-
 def build_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
     return f"{APP_SHARE_URL}/?{q}"
@@ -44,9 +43,9 @@ def build_social_urls(share_text, link_url):
     et = urllib.parse.quote(share_text, safe="")
     el = urllib.parse.quote(link_url, safe="")
     return (
-        f"https://twitter.com{et}",
-        f"https://facebook.com{el}&quote={et}",
-        f"https://t.me{el}&text={et}",
+        "https://twitter.com" + "/intent/tweet?text=" + et,
+        "https://www.facebook.com" + "/sharer/sharer.php?u=" + el + "&quote=" + et,
+        "https://t.me" + "/share/url?url=" + el + "&text=" + et,
     )
 
 def render_footer():
@@ -349,6 +348,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     supabase.table("fights").update({"status": "OPEN", "actual_winner": None, "actual_method": None, "actual_round": None}).eq("id", rf["id"]).execute()
                     clear_db_cache()
                     st.rerun()
+
     elif adm_sec == "➕ Add / Bulk":
         uk_now = datetime.now(ZoneInfo("Europe/London"))
         has_key = bool(st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip())
@@ -430,9 +430,39 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     st.rerun()
 
     elif adm_sec == "✏️ Edit / Delay":
+        if all_fights:
+            with st.expander("🔥 Quick 2X Main Event Toggle & Single Bout Editor", expanded=True):
+                ef = st.selectbox("Select Fight:", sorted(all_fights, key=lambda x: str(x.get("lock_time") or ""), reverse=True)[:50], format_func=lambda x: f"{'🔥 [2X] ' if is_double_points_fight(x) else ''}{x['fighter_a']} vs {x['fighter_b']} ({x['status']})", key="adm_ed_f")
+                cur_2x = is_double_points_fight(ef)
+                tog_lbl = "❄️ Remove 2X Double Points" if cur_2x else "🔥 Make 2X Main Event (Double Points)"
+                if st.button(tog_lbl, type="primary" if not cur_2x else "secondary", use_container_width=True) and supabase:
+                    raw_wc = re.sub(r"\[2X\]", "", str(ef.get("weight_class") or ""), flags=re.IGNORECASE).strip()
+                    new_wc = raw_wc if cur_2x else f"[2X] {raw_wc}".strip()
+                    supabase.table("fights").update({"weight_class": new_wc}).eq("id", ef["id"]).execute()
+                    clear_db_cache()
+                    st.rerun()
+
+                with st.form("adm_edit_f_form"):
+                    ec1, ec2 = st.columns(2)
+                    efa = ec1.text_input("Red Corner", value=ef["fighter_a"]).strip()
+                    efb = ec2.text_input("Blue Corner", value=ef["fighter_b"]).strip()
+                    eev = st.text_input("Event Name", value=ef.get("event_name") or "").strip()
+                    ewc = st.text_input("Weight / Title ([2X] = Double Pts)", value=ef.get("weight_class") or "").strip()
+                    elt = st.text_input("Lock Time (ISO UTC)", value=str(ef.get("lock_time") or "")).strip()
+                    b_sv, b_dl = st.columns(2)
+                    if b_sv.form_submit_button("💾 Save Changes", use_container_width=True) and supabase:
+                        supabase.table("fights").update({"fighter_a": efa, "fighter_b": efb, "event_name": eev, "weight_class": ewc, "lock_time": elt}).eq("id", ef["id"]).execute()
+                        clear_db_cache()
+                        st.rerun()
+                    if b_dl.form_submit_button("🗑️ Delete Bout", use_container_width=True) and supabase:
+                        supabase.table("picks").delete().eq("fight_id", ef["id"]).execute()
+                        supabase.table("fights").delete().eq("id", ef["id"]).execute()
+                        clear_db_cache()
+                        st.rerun()
+
         open_evs = sorted({f.get("event_name") or "Pro Fight Night" for f in all_fights if f["status"] == "OPEN"})
         if open_evs:
-            with st.expander("⏰ Fight Night Ringwalk Delay Shifter", expanded=True):
+            with st.expander("⏰ Fight Night Ringwalk Delay Shifter", expanded=False):
                 sel_ev = st.selectbox("Select Event Running Late:", open_evs, key="adm_delay_ev")
                 d_mins = st.segmented_control("Shift All Open Bouts By:", [-15, 15, 30, 60], default=30, format_func=lambda m: f"{m:+d} min") or 30
                 dc1, dc2 = st.columns(2)
@@ -451,26 +481,6 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     clear_db_cache()
                     st.rerun()
 
-        if all_fights:
-            with st.expander("✏️ Edit or Delete Single Fight", expanded=False):
-                ef = st.selectbox("Select Fight:", sorted(all_fights, key=lambda x: str(x.get("lock_time") or ""), reverse=True)[:50], format_func=lambda x: f"{x['fighter_a']} vs {x['fighter_b']} ({x['status']})", key="adm_ed_f")
-                with st.form("adm_edit_f_form"):
-                    ec1, ec2 = st.columns(2)
-                    efa = ec1.text_input("Red Corner", value=ef["fighter_a"]).strip()
-                    efb = ec2.text_input("Blue Corner", value=ef["fighter_b"]).strip()
-                    eev = st.text_input("Event Name", value=ef.get("event_name") or "").strip()
-                    ewc = st.text_input("Weight / Title ([2X] = Double Pts)", value=ef.get("weight_class") or "").strip()
-                    elt = st.text_input("Lock Time (ISO UTC)", value=str(ef.get("lock_time") or "")).strip()
-                    b_sv, b_dl = st.columns(2)
-                    if b_sv.form_submit_button("💾 Save Changes", use_container_width=True) and supabase:
-                        supabase.table("fights").update({"fighter_a": efa, "fighter_b": efb, "event_name": eev, "weight_class": ewc, "lock_time": elt}).eq("id", ef["id"]).execute()
-                        clear_db_cache()
-                        st.rerun()
-                    if b_dl.form_submit_button("🗑️ Delete Bout", use_container_width=True) and supabase:
-                        supabase.table("picks").delete().eq("fight_id", ef["id"]).execute()
-                        supabase.table("fights").delete().eq("id", ef["id"]).execute()
-                        clear_db_cache()
-                        st.rerun()
     else:
         if "vip_built_pack" in st.session_state:
             vp = st.session_state["vip_built_pack"]
