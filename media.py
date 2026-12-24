@@ -3,8 +3,9 @@ import io
 import json
 import base64
 import urllib.parse
+import numpy as np
 import qrcode
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 def load_pill_font(size=24, bold=True):
     paths = [
@@ -24,53 +25,77 @@ def load_pill_font(size=24, bold=True):
         return ImageFont.load_default()
 
 def _draw_default_logo_png():
-    sz = 1080
+    sz = 1200
+    y_g, x_g = np.ogrid[:sz, :sz]
+    dist = np.sqrt(((x_g - sz * 0.52) / (sz * 0.48)) ** 2 + ((y_g - sz * 0.36) / (sz * 0.46)) ** 2)
+    spot = np.clip(1.0 - dist, 0.0, 1.0) ** 1.6
+    bg_arr = np.zeros((sz, sz, 4), dtype=np.uint8)
+    bg_arr[..., 0] = (14 + spot * 118).astype(np.uint8)
+    bg_arr[..., 1] = (18 + spot * 18).astype(np.uint8)
+    bg_arr[..., 2] = (28 + spot * 26).astype(np.uint8)
+    bg_arr[..., 3] = 255
+    base = Image.fromarray(bg_arr, "RGBA")
+
+    mask = Image.new("L", (sz, sz), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([24, 24, sz - 24, sz - 24], radius=240, fill=255)
     img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    img.paste(base, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    # Double metallic gold championship border & floor plinth
+    d.rounded_rectangle([24, 24, sz - 24, sz - 24], radius=240, outline=(212, 175, 55), width=26)
+    d.rounded_rectangle([66, 66, sz - 66, sz - 66], radius=200, outline=(138, 108, 32), width=8)
+    d.rectangle([90, 875, sz - 90, 905], fill=(212, 175, 55))
+
+    # Soft drop shadow layer for official & bell
+    shd = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shd)
+    sd.ellipse([245, 225, 445, 425], fill=(0, 0, 0, 160))
+    sd.polygon([(140, 875), (195, 465), (505, 465), (560, 875)], fill=(0, 0, 0, 170))
+    sd.pieslice([690, 515, 995, 815], start=180, end=360, fill=(0, 0, 0, 180))
+    img = Image.alpha_composite(img, shd.filter(ImageFilter.GaussianBlur(22)))
     d = ImageDraw.Draw(img)
 
-    # Championship obsidian & gold badge frame
-    d.rounded_rectangle([24, 24, sz - 24, sz - 24], radius=210, fill=(13, 17, 26), outline=(212, 175, 55), width=28)
-    d.rounded_rectangle([68, 68, sz - 68, sz - 68], radius=170, fill=(22, 18, 28), outline=(146, 114, 34), width=10)
-    d.pieslice([96, 96, sz - 96, sz - 80], start=180, end=360, fill=(115, 22, 28))
-    d.rectangle([96, 785, sz - 96, 818], fill=(212, 175, 55))
+    # Smartly dressed official (tailored dark suit, crisp white shirt, satin lapels & crimson bow tie)
+    d.ellipse([235, 210, 435, 410], fill=(238, 198, 168), outline=(180, 140, 110), width=5)
+    d.pieslice([232, 198, 438, 355], start=180, end=360, fill=(22, 26, 36))
+    d.polygon([(130, 875), (185, 455), (495, 455), (550, 875)], fill=(18, 22, 32), outline=(65, 75, 95))
+    d.polygon([(275, 455), (405, 455), (340, 710)], fill=(248, 250, 252))
+    d.polygon([(275, 455), (242, 575), (340, 710)], fill=(30, 36, 50))
+    d.polygon([(405, 455), (438, 575), (340, 710)], fill=(30, 36, 50))
+    d.polygon([(296, 468), (340, 488), (296, 508)], fill=(195, 28, 34))
+    d.polygon([(384, 468), (340, 488), (384, 508)], fill=(195, 28, 34))
+    d.ellipse([327, 475, 353, 501], fill=(243, 217, 139))
 
-    # Smartly dressed boxing official (left) — head, hair & tuxedo torso
-    d.ellipse([245, 195, 425, 375], fill=(245, 208, 178), outline=(212, 175, 55), width=6)
-    d.pieslice([245, 185, 425, 330], start=180, end=360, fill=(24, 28, 38))
-    d.polygon([(140, 785), (185, 415), (485, 415), (530, 785)], fill=(15, 20, 30), outline=(212, 175, 55))
-    # Crisp white dress shirt V-front & red bow tie
-    d.polygon([(275, 415), (395, 415), (335, 620)], fill=(248, 250, 252))
-    d.polygon([(295, 426), (335, 444), (295, 462)], fill=(220, 38, 38))
-    d.polygon([(375, 426), (335, 444), (375, 462)], fill=(220, 38, 38))
-    d.ellipse([323, 432, 347, 456], fill=(254, 240, 138))
-    # Official's suit sleeve, white shirt cuff & hand holding mallet
-    d.line([(445, 495), (565, 420)], fill=(15, 20, 30), width=56)
-    d.line([(445, 495), (565, 420)], fill=(212, 175, 55), width=6)
-    d.ellipse([545, 392, 595, 442], fill=(248, 250, 252))
-    d.ellipse([565, 382, 615, 432], fill=(245, 208, 178))
+    # Raised sleeve, white cuff & mahogany mallet striking the brass bell
+    d.line([(455, 545), (605, 445)], fill=(18, 22, 32), width=66)
+    d.ellipse([580, 415, 636, 471], fill=(248, 250, 252))
+    d.ellipse([604, 402, 660, 458], fill=(238, 198, 168))
+    d.line([(632, 430), (725, 560)], fill=(229, 193, 88), width=22)
+    d.rounded_rectangle([692, 525, 758, 608], radius=16, fill=(138, 56, 14), outline=(254, 240, 138), width=7)
 
-    # Wooden striker mallet hitting the brass bell
-    d.line([(590, 405), (675, 515)], fill=(243, 217, 139), width=22)
-    d.rounded_rectangle([645, 485, 705, 560], radius=14, fill=(146, 64, 14), outline=(254, 240, 138), width=8)
+    # 3D-shaded brass ringside bell with specular highlight & impact glow
+    d.rounded_rectangle([670, 822, 1020, 875], radius=16, fill=(110, 78, 20), outline=(212, 175, 55), width=6)
+    d.pieslice([700, 505, 990, 800], start=180, end=360, fill=(212, 175, 55), outline=(254, 240, 138), width=10)
+    d.polygon([(700, 652), (990, 652), (1018, 782), (672, 782)], fill=(184, 144, 34))
+    d.rounded_rectangle([660, 772, 1030, 822], radius=22, fill=(243, 217, 139), outline=(138, 108, 32), width=8)
+    d.arc([735, 540, 935, 740], start=192, end=258, fill=(255, 252, 235), width=22)
+    d.ellipse([818, 462, 872, 514], fill=(243, 217, 139), outline=(138, 108, 32), width=7)
 
-    # Brass ringside bell on wooden plinth (right)
-    d.rounded_rectangle([655, 730, 945, 785], radius=16, fill=(120, 88, 22), outline=(229, 193, 88), width=8)
-    d.pieslice([685, 475, 915, 710], start=180, end=360, fill=(212, 175, 55), outline=(254, 240, 138), width=10)
-    d.polygon([(685, 592), (915, 592), (940, 695), (660, 695)], fill=(192, 152, 38))
-    d.rounded_rectangle([648, 685, 952, 730], radius=20, fill=(243, 217, 139), outline=(146, 114, 34), width=8)
+    glow = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse([695, 515, 815, 635], fill=(254, 240, 138, 190))
+    img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(24)))
+    d = ImageDraw.Draw(img)
+    d.ellipse([735, 555, 775, 595], fill=(255, 255, 255))
+    d.arc([880, 355, 1095, 570], start=282, end=352, fill=(254, 240, 138), width=16)
 
-    # Impact spark & sound waves
-    d.ellipse([685, 515, 730, 560], fill=(255, 255, 255))
-    d.arc([805, 330, 1005, 530], start=280, end=352, fill=(254, 240, 138), width=16)
+    f_fb = load_pill_font(104, True)
+    d.text((sz // 2, 1005), "FINAL BELL", fill=(254, 240, 138), font=f_fb, anchor="mm")
 
-    f_fb = load_pill_font(94, True)
-    d.text((sz // 2, 898), "FINAL BELL", fill=(254, 240, 138), font=f_fb, anchor="mm")
-
-    out = img.resize((300, 300), Image.LANCZOS)
+    out = img.resize((320, 320), Image.LANCZOS)
     buf = io.BytesIO()
     out.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
-
 def get_default_brand_logo_b64():
     if os.path.exists("logo.png"):
         try:
@@ -82,6 +107,7 @@ def get_default_brand_logo_b64():
         except Exception:
             pass
     return base64.b64encode(_draw_default_logo_png()).decode("ascii")
+
 def encode_logo_to_b64(uploaded_file, max_px=260):
     if not uploaded_file:
         return ""
