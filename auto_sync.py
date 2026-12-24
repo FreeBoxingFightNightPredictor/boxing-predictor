@@ -139,38 +139,36 @@ def fetch_boxlive_bouts():
             browser = pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
             page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
             page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "stylesheet", "font", "media"] else route.continue_())
-            page.goto(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", wait_until="domcontentloaded", timeout=25000)
+            page.goto("https://" + BOXLIVE_HOST + "/upcoming-fights-schedule/", wait_until="domcontentloaded", timeout=25000)
             page.wait_for_timeout(2500)
-            body_txt = page.inner_text("body")
-            browser.close()
-        ringwalk_by_day = {rw.group(1)[:10]: rw.group(1) for rw in re.finditer(r"Estimated Ringwalk:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)", body_txt)}
-        lines = [ln.strip() for ln in body_txt.splitlines() if ln.strip()]
-        cur_dt, cur_venue = None, "Pro Fight Night"
-        for i, ln in enumerate(lines):
-            if len(ln) <= 45 and re.search(r"\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b", ln, re.I) and "vs" not in ln.lower():
-                d_chk = parse_flexible_date(ln, now_utc.year)
-                if d_chk:
-                    cur_dt = d_chk.replace(year=d_chk.year + 1) if d_chk < now_utc - timedelta(days=2) else d_chk
-                    cur_venue = "Pro Fight Night"
-                    continue
-            if cur_dt and any(v in ln.lower() for v in ["arena", "stadium", "hall", "centre", "center", "dome", "palace", "casino", "hotel", "forum", "park"]) and len(ln) < 85 and "vs" not in ln.lower():
-                cur_venue = ln
-                continue
-            clean_ln = re.sub(r"^[\-\•\*]\s*", "", ln)
-            if cur_dt and re.search(r"\bvs\.?\b", clean_ln, flags=re.IGNORECASE) and len(clean_ln) < 75:
-                parts = re.split(r"\bvs\.?\b", clean_ln, maxsplit=1, flags=re.IGNORECASE)
-                fa = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[0].strip())
-                fb = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[1].strip())
-                if " " not in fa or " " not in fb:
-                    continue
-                pk = frozenset([normalize_name(fa), normalize_name(fb)])
-                if 5 <= len(fa) <= 35 and 5 <= len(fb) <= 35 and pk not in seen_pairs:
+            fight_urls = page.eval_on_selector_all("a[href*='/fights/']", "els => [...new Set(els.map(e => e.href))].slice(0, 25)")
+            for f_url in fight_urls:
+                try:
+                    page.goto(f_url, wait_until="domcontentloaded", timeout=15000)
+                    page.wait_for_timeout(800)
+                    h1 = (page.locator("h1").first.inner_text() or "").strip()
+                    txt = page.inner_text("body")
+                    parts = re.split(r"\bvs\.?\b", h1, maxsplit=1, flags=re.IGNORECASE)
+                    if len(parts) != 2:
+                        continue
+                    fa = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[0].strip())
+                    fb = re.sub(r"\s+(?:II|III|IV|2|3)$", "", parts[1].strip())
+                    pk = frozenset([normalize_name(fa), normalize_name(fb)])
+                    if len(fa) < 4 or len(fb) < 4 or pk in seen_pairs:
+                        continue
+                    rw_m = re.search(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)", txt)
+                    d_obj = datetime.fromisoformat(rw_m.group(1).replace("Z", "+00:00")) if rw_m else parse_flexible_date(txt[:1800], now_utc.year)
+                    if not d_obj:
+                        continue
                     seen_pairs.add(pk)
-                    day_k = cur_dt.strftime("%Y-%m-%d")
-                    lock_iso = ringwalk_by_day.get(day_k, cur_dt.isoformat())
-                    w_cls, t_inf = extract_weight_and_titles(" ".join(lines[i + 1:i + 4]))
-                    bid = "boxlive-" + hashlib.md5(f"{day_k}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
-                    bouts.append({"id": bid, "event_name": cur_venue, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": lock_iso, "completed": False, "winner": "", "method": "", "round": None})
+                    w_cls, t_inf = extract_weight_and_titles(txt[:1800])
+                    ven_m = re.search(r"(?:Venue|Location)[:\s]+([^\n]+)", txt, re.I)
+                    venue = ven_m.group(1).strip()[:65] if ven_m else "Pro Fight Night"
+                    bid = "boxlive-" + hashlib.md5(f"{d_obj.strftime('%Y-%m-%d')}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
+                    bouts.append({"id": bid, "event_name": venue, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": d_obj.isoformat(), "completed": False, "winner": "", "method": "", "round": None})
+                except Exception:
+                    continue
+            browser.close()
     except Exception as e:
         print(f"Box.Live Playwright error: {e}")
     print(f"Box.Live parsed {len(bouts)} bouts.")
@@ -183,7 +181,7 @@ def fetch_tapology_bouts():
             browser = pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
             page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
             page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "stylesheet", "font", "media"] else route.continue_())
-            page.goto(f"https://{TAPOLOGY_HOST}/fightcenter?sport=boxing", wait_until="domcontentloaded", timeout=25000)
+            page.goto("https://" + TAPOLOGY_HOST + "/fightcenter?group=boxing", wait_until="domcontentloaded", timeout=25000)
             page.wait_for_timeout(3000)
             ev_links = page.eval_on_selector_all("a[href*='/fightcenter/events/']", "els => [...new Set(els.map(e => e.href))].slice(0, 10)")
             for url in ev_links:
@@ -220,9 +218,10 @@ def fetch_wiki_schedule_rows():
     event_pages = []
     for target_year in [cur_year, cur_year + 1]:
         try:
-            res = requests.get(f"https://{WIKI_HOST}/api/rest_v1/page/html/{target_year}_in_boxing", headers=headers, timeout=15)
+            wiki_u = "https://" + WIKI_HOST + f"/w/index.php?title={target_year}_in_boxing&action=render"
+            res = requests.get(wiki_u, headers=headers, timeout=15)
             html = res.text if res.status_code == 200 else ""
-            print(f"Wikipedia REST ({target_year}) status: {res.status_code} | HTML len: {len(html)}")
+            print(f"Wikipedia ({target_year}) status: {res.status_code} | HTML len: {len(html)}")
             if not html:
                 continue
             last_dt, last_venue, last_tv = None, "", ""
@@ -243,18 +242,18 @@ def fetch_wiki_schedule_rows():
                     last_venue = ven_found
                 for rc in raw_cells:
                     if "vs" in rc.lower():
-                        for slug in re.findall(r'href="\./([^"#]+)"', rc):
+                        for slug in re.findall(r'/wiki/([^"#]+)', rc):
                             if ":" not in slug and slug not in [p[0] for p in event_pages]:
                                 event_pages.append((slug, last_dt, tv_found or last_tv, ven_found or last_venue))
                 weight_cls, title_info = extract_weight_and_titles(row_joined)
                 bout_cell = next((c for c in cells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
                 schedule_rows.append({"text": f" {normalize_name(row_joined)} ", "bout": bout_cell, "dt": last_dt, "broadcaster": tv_found or last_tv, "venue": ven_found or last_venue, "weight": weight_cls, "title": title_info})
         except Exception as e:
-            print(f"Wikipedia REST ({target_year}) error: {e}")
+            print(f"Wikipedia ({target_year}) error: {e}")
 
     for slug, ev_dt, ev_tv, ev_ven in event_pages[:20]:
         try:
-            ev_res = requests.get(f"https://{WIKI_HOST}/api/rest_v1/page/html/{slug}", headers=headers, timeout=12)
+            ev_res = requests.get("https://" + WIKI_HOST + f"/w/index.php?title={slug}&action=render", headers=headers, timeout=12)
             ev_html = ev_res.text if ev_res.status_code == 200 else ""
             for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_html, flags=re.DOTALL | re.IGNORECASE):
                 ecells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", erow, flags=re.DOTALL | re.IGNORECASE)]
