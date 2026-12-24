@@ -20,6 +20,7 @@ def inject_mobile_css():
         div[data-testid="stToolbar"],
         div[data-testid="stDecoration"],
         div[data-testid="stStatusWidget"],
+        [data-testid="stAppDeployButton"],
         #MainMenu {
             display: none !important;
             visibility: hidden !important;
@@ -66,21 +67,24 @@ def inject_mobile_css():
             line-height: 1.25;
         }
 
-        /* Full-Width Uniform 4-Tab Navigation Bar */
+        /* Full-Width Uniform Segmented Controls & Tabs */
+        div[data-testid="stButtonGroup"],
+        div[data-testid="stButtonGroup"] > div,
         div[data-testid="stSegmentedControl"],
         div[data-testid="stSegmentedControl"] > div,
-        div[data-testid="stSegmentedControl"] div[data-baseweb="button-group"] {
+        div[data-baseweb="button-group"] {
             width: 100% !important;
             display: flex !important;
-        }
-        div[data-testid="stSegmentedControl"] div[data-baseweb="button-group"] {
             gap: 6px !important;
             background: transparent !important;
             border: none !important;
         }
-        div[data-testid="stSegmentedControl"] button {
+        div[data-testid="stButtonGroup"] button,
+        div[data-testid="stSegmentedControl"] button,
+        div[data-baseweb="button-group"] button {
             flex: 1 1 0% !important;
             width: 100% !important;
+            min-width: 0 !important;
             justify-content: center !important;
             background: #0f131d !important;
             color: #cbd5e1 !important;
@@ -90,8 +94,12 @@ def inject_mobile_css():
             padding: 8px 6px !important;
             min-height: 40px !important;
         }
+        div[data-testid="stButtonGroup"] button[aria-checked="true"],
+        div[data-testid="stButtonGroup"] button[aria-pressed="true"],
         div[data-testid="stSegmentedControl"] button[aria-checked="true"],
-        div[data-testid="stSegmentedControl"] button[aria-pressed="true"] {
+        div[data-testid="stSegmentedControl"] button[aria-pressed="true"],
+        div[data-baseweb="button-group"] button[aria-checked="true"],
+        div[data-baseweb="button-group"] button[aria-pressed="true"] {
             background: linear-gradient(90deg, #2b210e 0%, #3d2e12 100%) !important;
             color: #f3d98b !important;
             border: 1.5px solid #d4af37 !important;
