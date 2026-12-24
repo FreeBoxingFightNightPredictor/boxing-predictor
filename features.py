@@ -35,6 +35,7 @@ AMZ_GLOVES = st.secrets.get("AMAZON_URL_GLOVES", os.environ.get("AMAZON_URL_GLOV
 AMZ_WRAPS = st.secrets.get("AMAZON_URL_WRAPS", os.environ.get("AMAZON_URL_WRAPS", AMAZON_URL))
 AMZ_GUARDS = st.secrets.get("AMAZON_URL_GUARDS", os.environ.get("AMAZON_URL_GUARDS", AMAZON_URL))
 AMZ_BAGS = st.secrets.get("AMAZON_URL_BAGS", os.environ.get("AMAZON_URL_BAGS", AMAZON_URL))
+
 def build_invite_link(league_code, invite_code):
     q = urllib.parse.urlencode({"league": league_code, "code": invite_code})
     return f"{APP_SHARE_URL}/?{q}"
@@ -118,6 +119,7 @@ def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_pla
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
 def render_unpicked_reminder_box(league_code, invite_code, unpicked_names):
     if not unpicked_names:
         return
@@ -205,15 +207,17 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             c3, c4 = st.columns(2)
             c_name = c3.text_input("Your Name *", placeholder="e.g. Coach Dave").strip()
             c_email = c4.text_input("Your Email Address *", placeholder="e.g. dave@withamabc.co.uk").strip()
-            c5, c6, c_pl = st.columns([1.15, 1.25, 0.9])
+            c5, c6 = st.columns(2)
             ev_dt_val = c5.date_input("Event Date *", value=datetime.now(ZoneInfo("Europe/London")).date(), format="DD/MM/YYYY")
-            c_prize = c6.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab").strip()
-            c_players = c_pl.text_input("Est. Players", placeholder="e.g. ~45").strip()
-            c_date = f"{ev_dt_val.strftime('%a %d %b %Y')}{f' • {c_players} players' if c_players else ''}"
+            c_prize = c6.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab / Club Hoodie").strip()
+            c_date = ev_dt_val.strftime("%a %d %b %Y")
             pkg_opts = st.multiselect("What would you like included?", ["📺 Pro TV Fight Card", "🥊 Home Show / Local Bout List", "🤝 Multi-Sponsor TV Rotation", "⚡ Live Show-Night Result Grading"], default=["📺 Pro TV Fight Card"])
-            c7, c8 = st.columns(2)
-            c_spon = c7.text_input("Sponsor Name(s) / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding").strip()
-            c_note = c8.text_input("Paste Bouts or Card Notes (Optional)", placeholder="e.g. Add [2X] on Main Event bout").strip()
+            c_spon = st.text_input("Sponsor Name(s) / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding • The Crown Pub").strip()
+            c_note = st.text_area(
+                "🥊 Fight Card / Bouts & Special Instructions (Optional)",
+                height=130,
+                placeholder="Paste your bouts one per line (add [2X] for Double Points Main Event):\nTommy Fury vs Jake Paul [2X]\nBilly Smith vs Joe Bloggs\n\nOr add ringwalk times / extra sponsor notes...",
+            ).strip()
             tip_choice = st.selectbox("Optional Promoter Support:", ["🆓 Free Grassroots Setup", "🛎️ We left a tip in the Ringside Tip Jar", "🤝 Local Sponsor is covering a Tip"])
             if st.form_submit_button("📩 Request Free Promoter Pack via Email", type="primary", use_container_width=True):
                 if not c_org or not c_name or "@" not in c_email:
@@ -222,8 +226,8 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                     cl_b64 = encode_logo_to_b64(up_club_logo)
                     sp_b64 = encode_logo_to_b64(up_spon_logo)
                     req_id = f"REQ_{int(datetime.now().timestamp())}"
-                    full_note = f"{tip_choice} • {', '.join(pkg_opts)} • {c_note}".strip(" •")
-                    req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": full_note})
+                    full_note = f"{tip_choice} • {', '.join(pkg_opts)}".strip(" •")
+                    req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": full_note, "bouts": c_note})
                     brand_blob = pack_league_branding(c_prize[:80], cl_b64, c_spon[:90], sp_b64, [], req_meta)
                     if supabase:
                         supabase.table("leagues").insert({
@@ -231,7 +235,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                             "selected_fights": "", "prize_note": brand_blob, "members": f"PRMREQ:{req_meta}",
                         }).execute()
                         clear_db_cache()
-                    send_admin_alert_email(f"🏟️ Promoter Pack Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}")
+                    send_admin_alert_email(f"🏟️ Promoter Pack Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}\n\nBouts / Notes:\n{c_note}")
                     send_admin_alert_email(
                         f"🥊 We've Received Your {c_org} Promoter Pack Request!",
                         f"Hi {c_name},\n\nThanks for requesting a free Final Bell Fight Night Promoter Pack for {c_org} ({v_type})!\n\nWe're building your custom branded league, A4 QR wall poster, table cards, and big-screen TV leaderboard now, and will email your full launch pack to you shortly.\n\nIf you have extra sponsor logos or bout sheets to add, just reply directly to this email.\n\nFinal Bell Predictor\n{APP_SHARE_URL}",
@@ -407,6 +411,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     supabase.table("fights").insert(bulk_rows).execute()
                     clear_db_cache()
                     st.rerun()
+
     elif adm_sec == "🌐 Auto-Sync":
         has_key = bool(st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip())
         diag = st.session_state.get("odds_api_diag")
@@ -495,6 +500,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 st.rerun()
         else:
             st.info("No open events available to shift.")
+
     elif adm_sec.startswith("🏟️ Packs"):
         if "prm_built_pack" in st.session_state:
             vp = st.session_state["prm_built_pack"]
@@ -542,7 +548,8 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 r_meta = {}
             req_email = r_meta.get("email") or r_meta.get("contact", "")
             req_name = r_meta.get("name") or r_row.get("creator_username", "Host")
-            st.info(f"**{r_meta.get('org', sel_req)}** ({r_meta.get('type', '')})\n\n📧 **{req_name}** • `{req_email}` • 📅 {r_meta.get('date', '')}\n\n📝 {r_meta.get('note', '')}")
+            bouts_preview = f"\n\n🥊 **Submitted Bouts / Notes:**\n{r_meta.get('bouts')}" if r_meta.get("bouts") else ""
+            st.info(f"**{r_meta.get('org', sel_req)}** ({r_meta.get('type', '')})\n\n📧 **{req_name}** • `{req_email}` • 📅 {r_meta.get('date', '')}\n\n📝 {r_meta.get('note', '')}{bouts_preview}")
             p1, p2 = st.columns(2)
             if r_clogo:
                 p1.image(io.BytesIO(base64.b64decode(r_clogo)), caption="Uploaded Club Logo", width=90)
@@ -565,6 +572,24 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                         final_brand = pack_league_branding(r_prize, r_clogo, r_spon, r_slogo)
                         sel_toks = ",".join([f"DATE:{k}" for k in inc_dates])
                         supabase.table("leagues").insert({"league_name": new_lg_code, "invite_code": inv_c, "creator_username": new_host_u, "selected_fights": sel_toks, "prize_note": final_brand, "members": f"AUTH:{new_host_u}:{packed_pw}"}).execute()
+
+                        b_lines = [ln.strip() for ln in str(r_meta.get("bouts") or "").splitlines() if re.search(r"\bvs\.?\b", ln, re.I)]
+                        if b_lines:
+                            try:
+                                ev_d = datetime.strptime(r_meta.get("date", ""), "%a %d %b %Y").date()
+                            except Exception:
+                                ev_d = datetime.now(ZoneInfo("Europe/London")).date()
+                            base_iso = datetime.combine(ev_d, time(20, 0), tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
+                            club_rows = []
+                            for idx, bln in enumerate(b_lines):
+                                is_2x = "[2X]" in bln.upper()
+                                cln = re.sub(r"\[2X\]", "", bln, flags=re.I).strip()
+                                pts = re.split(r"\bvs\.?\b", cln, maxsplit=1, flags=re.I)
+                                if len(pts) == 2 and pts[0].strip() and pts[1].strip():
+                                    club_rows.append({"id": f"{new_lg_code.lower()}_{int(datetime.now().timestamp())}_{idx}", "event_name": r_meta.get("org", new_lg_code), "fighter_a": pts[0].strip(), "fighter_b": pts[1].strip(), "weight_class": "[2X]" if is_2x else "", "lock_time": base_iso, "status": "OPEN", "league_scope": new_lg_code})
+                            if club_rows:
+                                supabase.table("fights").insert(club_rows).execute()
+
                         supabase.table("leagues").delete().eq("league_name", sel_req).execute()
                         clear_db_cache()
                         join_lnk = build_invite_link(new_lg_code, inv_c)
