@@ -443,23 +443,44 @@ elif current_tab == "📋 Slip":
         show_confirmation_modal(pop["player"], pop["league"], pop["picks"], fight_lookup, pop.get("invite", ""), pop.get("logo", ""))
 
     if not is_logged_in:
-        st.subheader("🔓 Log In, Create Account or Recover PIN")
-        with st.form("slip_login_form"):
-            c1, c2 = st.columns(2)
-            lu = c1.text_input("Nickname", placeholder="e.g. RingKing99").strip()
-            lp = c2.text_input("PIN / Password (4+ chars)", type="password").strip()
-            if st.form_submit_button("Enter My Slip", type="primary", use_container_width=True):
-                canon_u, saved_pins = find_existing_nickname(lu, all_picks, all_leagues)
-                if not is_clean_name(lu) or len(lp) < 4:
-                    st.error("⚠️ Enter a valid nickname (3+ chars) and PIN (4+ chars).")
-                elif canon_u and not check_pw(lp, saved_pins):
-                    st.error(f"🔒 Incorrect PIN for **{canon_u}**.")
-                else:
-                    final_u = canon_u or lu
-                    if not canon_u:
-                        _ensure_user_registered(final_u, pack_pin_and_recovery(lp), active_league, is_new_user=True)
-                    st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = final_u, lp, True, "📋 Slip"
-                    st.rerun()
+        auth_mode = st.segmented_control("Account:", ["🔓 Log In", "🆕 Register"], default="🔓 Log In", key="slip_auth_mode", label_visibility="collapsed") or "🔓 Log In"
+        if auth_mode.startswith("🔓"):
+            st.caption("💡 Enter your Nickname & PIN to open your slip (or type a brand-new nickname to auto-register).")
+            with st.form("slip_login_form"):
+                c1, c2 = st.columns(2)
+                lu = c1.text_input("Nickname", placeholder="e.g. RingKing99").strip()
+                lp = c2.text_input("PIN / Password (4+ chars)", type="password").strip()
+                if st.form_submit_button("✅ Log In / Enter My Slip", type="primary", use_container_width=True):
+                    canon_u, saved_pins = find_existing_nickname(lu, all_picks, all_leagues)
+                    if not is_clean_name(lu) or len(lp) < 4:
+                        st.error("⚠️ Enter a valid nickname (3+ chars) and PIN (4+ chars).")
+                    elif canon_u and not check_pw(lp, saved_pins):
+                        st.error(f"🔒 Incorrect PIN for **{canon_u}**.")
+                    else:
+                        final_u = canon_u or lu
+                        if not canon_u:
+                            _ensure_user_registered(final_u, pack_pin_and_recovery(lp), active_league, is_new_user=True)
+                        st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = final_u, lp, True, "📋 Slip"
+                        st.rerun()
+        else:
+            st.caption("🆕 Create your free player account & set an optional Recovery Word in case you forget your PIN.")
+            with st.form("slip_register_form"):
+                rc1, rc2 = st.columns(2)
+                reg_u = rc1.text_input("Choose Nickname (3–20 chars)", placeholder="e.g. RingKing99").strip()
+                reg_p = rc2.text_input("Choose PIN / Password (4+ chars)", type="password").strip()
+                reg_r = st.text_input("Recovery Word (Optional — resets forgotten PIN)", placeholder="e.g. favourite boxer").strip()
+                if st.form_submit_button("🆕 Create Free Account", type="primary", use_container_width=True):
+                    canon_u, _ = find_existing_nickname(reg_u, all_picks, all_leagues)
+                    if not is_clean_name(reg_u):
+                        st.error("⚠️ Use 3–20 letters, numbers, spaces, or underscores.")
+                    elif len(reg_p) < 4:
+                        st.error("⚠️ PIN must be at least 4 characters.")
+                    elif canon_u:
+                        st.error(f"⚠️ **{canon_u}** is already taken! Switch to **🔓 Log In** or choose a different nickname.")
+                    else:
+                        _ensure_user_registered(reg_u, pack_pin_and_recovery(reg_p, reg_r), active_league, is_new_user=True)
+                        st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = reg_u, reg_p, True, "📋 Slip"
+                        st.rerun()
 
         with st.expander("🔑 Forgot Nickname or Reset Password?", expanded=False):
             sq = st.text_input("Search Nickname (min 2 letters):", key="find_nick_in").strip()
@@ -549,13 +570,13 @@ elif current_tab == "📋 Slip":
                             st.rerun()
                     else:
                         st.markdown(
-                            f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;background:#0a0d13;border:1px solid #1e2536;border-radius:8px;padding:5px 9px;margin-bottom:4px;line-height:1.25;'>"
-                            f"<div style='min-width:0;'><div style='font-size:12px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div>"
-                            f"<div style='font-size:11px;color:#cbd5e1;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div>"
-                            f"<span style='flex-shrink:0;background:#291d0b;color:#fde68a;border:1px solid #b45309;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;'>🔒 Locked</span>"
-                            f"</div>",
-                            unsafe_allow_html=True,
-                        )
+                        f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;background:#0a0d13;border:1px solid #1e2536;border-radius:8px;padding:5px 9px;margin-bottom:4px;line-height:1.25;'>"
+                        f"<div style='min-width:0;'><div style='font-size:12px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div>"
+                        f"<div style='font-size:11px;color:#cbd5e1;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div>"
+                        f"<span style='flex-shrink:0;background:#291d0b;color:#fde68a;border:1px solid #b45309;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;'>🔒 Locked</span>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
             else:
                 if not fin_rows:
                     st.info("No finished bouts on your slip yet — points appear here as fights end!")
