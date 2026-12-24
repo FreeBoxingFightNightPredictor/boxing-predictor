@@ -67,37 +67,14 @@ def inject_mobile_css():
             line-height: 1.25;
         }
 
-        /* Full-Width Uniform Segmented Controls & Tabs */
-        div[data-testid="stButtonGroup"],
-        div[data-testid="stButtonGroup"] > div,
-        div[data-testid="stSegmentedControl"],
-        div[data-testid="stSegmentedControl"] > div,
-        div[data-baseweb="button-group"] {
-            width: 100% !important;
-            display: flex !important;
-            gap: 6px !important;
-            background: transparent !important;
-            border: none !important;
-        }
-        div[data-testid="stButtonGroup"] button,
-        div[data-testid="stSegmentedControl"] button,
+        /* Gold Theme for Segmented Controls & Pills */
         div[data-baseweb="button-group"] button {
-            flex: 1 1 0% !important;
-            width: 100% !important;
-            min-width: 0 !important;
-            justify-content: center !important;
             background: #0f131d !important;
             color: #cbd5e1 !important;
             border: 1px solid #232a3b !important;
             border-radius: 10px !important;
             font-weight: 700 !important;
-            padding: 8px 6px !important;
-            min-height: 40px !important;
         }
-        div[data-testid="stButtonGroup"] button[aria-checked="true"],
-        div[data-testid="stButtonGroup"] button[aria-pressed="true"],
-        div[data-testid="stSegmentedControl"] button[aria-checked="true"],
-        div[data-testid="stSegmentedControl"] button[aria-pressed="true"],
         div[data-baseweb="button-group"] button[aria-checked="true"],
         div[data-baseweb="button-group"] button[aria-pressed="true"] {
             background: linear-gradient(90deg, #2b210e 0%, #3d2e12 100%) !important;
