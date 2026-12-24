@@ -70,10 +70,18 @@ def unpack_pin_and_recovery(stored_val):
 def check_pw(raw_pw, saved_pins):
     if not raw_pw or not saved_pins:
         return False
-    target = hash_pw(raw_pw)
+    clean_raw = str(raw_pw).strip()
+    full_sha = hashlib.sha256(clean_raw.encode("utf-8")).hexdigest()
+    short_sha24 = full_sha[:24]
+    short_sha16 = full_sha[:16]
+    md5_h = hashlib.md5(clean_raw.encode("utf-8")).hexdigest()
     for sp in saved_pins:
         p_h, _ = unpack_pin_and_recovery(sp)
-        if p_h and (p_h == target or p_h == str(raw_pw).strip()):
+        if not p_h:
+            continue
+        if p_h in {full_sha, short_sha24, short_sha16, md5_h, clean_raw}:
+            return True
+        if len(p_h) >= 12 and full_sha.startswith(p_h):
             return True
     return False
 
