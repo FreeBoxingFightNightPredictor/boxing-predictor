@@ -181,54 +181,49 @@ def fetch_boxlive_bouts():
 
 def fetch_tapology_bouts():
     bouts, seen_pairs, now_utc = [], set(), datetime.now(timezone.utc)
-    hdrs = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-GB,en;q=0.9",
-    }
     try:
-        r = requests.get(f"https://{TAPOLOGY_HOST}/fightcenter?sport=boxing", headers=hdrs, timeout=20)
-        print(f"Tapology HTTP status: {r.status_code} | len: {len(r.text)}")
-        if r.status_code == 200:
-            ev_slugs = list(dict.fromkeys(re.findall(r'href="(/fightcenter/events/[^"]+)"', r.text)))[:14]
-            for slug in ev_slugs:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
+            page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
+            page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "stylesheet", "font", "media"] else route.continue_())
+            page.goto(f"https://{TAPOLOGY_HOST}/fightcenter?sport=boxing", wait_until="domcontentloaded", timeout=25000)
+            page.wait_for_timeout(3000)
+            ev_links = page.eval_on_selector_all("a[href*='/fightcenter/events/']", "els => [...new Set(els.map(e => e.href))].slice(0, 10)")
+            for url in ev_links:
                 try:
-                    er = requests.get(f"https://{TAPOLOGY_HOST}{slug}", headers=hdrs, timeout=15)
-                    if er.status_code != 200:
-                        continue
-                    clean_txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", er.text))
-                    t_m = re.search(r"<title>([^<|]+)", er.text)
-                    ev_title = (t_m.group(1) if t_m else "Pro Fight Night").strip()
-                    d_match = parse_flexible_date(clean_txt[:2000], now_utc.year)
+                    page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                    page.wait_for_timeout(1200)
+                    txt = page.inner_text("body")
+                    ev_title = (page.title().split("|")[0] or "Pro Fight Night").strip()
+                    d_match = parse_flexible_date(txt[:2000], now_utc.year)
                     if not d_match:
                         continue
-                    for m in re.finditer(r"([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})\s+vs\.?\s+([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})", clean_txt):
+                    for m in re.finditer(r"([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})\s+vs\.?\s+([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})", txt):
                         fa, fb = m.group(1).strip(), m.group(2).strip()
                         pk = frozenset([normalize_name(fa), normalize_name(fb)])
                         if len(fa) < 3 or len(fb) < 3 or pk in seen_pairs:
                             continue
                         seen_pairs.add(pk)
-                        w_cls, t_inf = extract_weight_and_titles(clean_txt[m.end():m.end() + 180])
+                        w_cls, t_inf = extract_weight_and_titles(txt[m.end():m.end() + 180])
                         bid = "tap-" + hashlib.md5(f"{d_match.strftime('%Y-%m-%d')}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
                         bouts.append({"id": bid, "event_name": ev_title, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": d_match.isoformat(), "completed": False, "winner": "", "method": "", "round": None})
                 except Exception:
                     continue
+            browser.close()
     except Exception as e:
-        print(f"Tapology error: {e}")
+        print(f"Tapology Playwright error: {e}")
     print(f"Tapology parsed {len(bouts)} bouts.")
     return bouts
 def fetch_wiki_schedule_rows():
     schedule_rows = []
     cur_year = datetime.now(timezone.utc).year
-    url = f"https://{WIKI_HOST}/w/api.php"
-    headers = {"User-Agent": "FinalBellBoxingPredictor/1.0 (contact: freeboxingfightnightpredictor@gmail.com)"}
+    headers = {"User-Agent": "FinalBellBoxingPredictor/1.0 (freeboxingfightnightpredictor@gmail.com)"}
     event_pages = []
     for target_year in [cur_year, cur_year + 1]:
         try:
-            res = requests.get(url, params={"action": "parse", "page": f"{target_year}_in_boxing", "prop": "text", "redirects": 1, "format": "json"}, headers=headers, timeout=15)
-            data = res.json() if res.status_code == 200 else {}
-            html = data.get("parse", {}).get("text", {}).get("*", "")
-            print(f"Wikipedia API ({target_year}) status: {res.status_code} | HTML len: {len(html)}")
+            res = requests.get(f"https://{WIKI_HOST}/api/rest_v1/page/html/{target_year}_in_boxing", headers=headers, timeout=15)
+            html = res.text if res.status_code == 200 else ""
+            print(f"Wikipedia REST ({target_year}) status: {res.status_code} | HTML len: {len(html)}")
             if not html:
                 continue
             last_dt, last_venue, last_tv = None, "", ""
@@ -249,19 +244,19 @@ def fetch_wiki_schedule_rows():
                     last_venue = ven_found
                 for rc in raw_cells:
                     if "vs" in rc.lower():
-                        for slug in re.findall(r'href="/wiki/([^"#]+)"', rc):
+                        for slug in re.findall(r'href="\./([^"#]+)"', rc):
                             if ":" not in slug and slug not in [p[0] for p in event_pages]:
                                 event_pages.append((slug, last_dt, tv_found or last_tv, ven_found or last_venue))
                 weight_cls, title_info = extract_weight_and_titles(row_joined)
                 bout_cell = next((c for c in cells if re.search(r"\b(vs\.?|def\.?)\b", c, flags=re.IGNORECASE)), "")
                 schedule_rows.append({"text": f" {normalize_name(row_joined)} ", "bout": bout_cell, "dt": last_dt, "broadcaster": tv_found or last_tv, "venue": ven_found or last_venue, "weight": weight_cls, "title": title_info})
         except Exception as e:
-            print(f"Wikipedia API ({target_year}) error: {e}")
+            print(f"Wikipedia REST ({target_year}) error: {e}")
 
     for slug, ev_dt, ev_tv, ev_ven in event_pages[:20]:
         try:
-            ev_res = requests.get(url, params={"action": "parse", "page": slug, "prop": "text", "redirects": 1, "format": "json"}, headers=headers, timeout=12)
-            ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "") if ev_res.status_code == 200 else ""
+            ev_res = requests.get(f"https://{WIKI_HOST}/api/rest_v1/page/html/{slug}", headers=headers, timeout=12)
+            ev_html = ev_res.text if ev_res.status_code == 200 else ""
             for erow in re.findall(r"<tr[^>]*>(.*?)</tr>", ev_html, flags=re.DOTALL | re.IGNORECASE):
                 ecells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", erow, flags=re.DOTALL | re.IGNORECASE)]
                 ejoined = " | ".join(ecells)
