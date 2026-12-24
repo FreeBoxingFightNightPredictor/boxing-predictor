@@ -67,6 +67,24 @@ def inject_mobile_css():
             line-height: 1.25;
         }
 
+        /* Keep 4-Column Nav Bar Side-by-Side on Mobile & Desktop */
+        div[data-testid="stHorizontalBlock"]:has(> div[data-testid="stColumn"]:nth-child(4):last-child) {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            gap: 6px !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(> div[data-testid="stColumn"]:nth-child(4):last-child) > div[data-testid="stColumn"] {
+            flex: 1 1 0% !important;
+            width: 25% !important;
+            min-width: 0 !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has(> div[data-testid="stColumn"]:nth-child(4):last-child) button {
+            padding: 6px 4px !important;
+            font-size: 12.5px !important;
+            white-space: nowrap !important;
+        }
+
         /* Gold Theme for Segmented Controls & Pills */
         div[data-baseweb="button-group"] button {
             background: #0f131d !important;
