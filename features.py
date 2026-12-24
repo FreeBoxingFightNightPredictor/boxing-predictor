@@ -608,7 +608,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             cu = str(lg.get("creator_username") or "").strip()
             if cu and cu.lower() not in {"system", "admin", "global"}:
                 users_map.setdefault(cu.lower(), cu)
-            for t in str(lg.get("members") or "").split("|"):
+            for t in re.split(r"[|,]", str(lg.get("members") or "")):
                 t = t.strip()
                 if not t or t.startswith(("NOTE:", "PRMREQ:")):
                     continue
@@ -619,7 +619,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     u = t.split(":", 1)[1].strip()
                 else:
                     u = t
-                if u and u.lower() not in {"system", "admin", "global"}:
+                if u and ":" not in u and u.lower() not in {"system", "admin", "global"}:
                     users_map.setdefault(u.lower(), u)
 
         all_users = sorted(users_map.values(), key=lambda x: x.lower())
@@ -638,7 +638,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 for lc, lg in all_leagues.items():
                     raw_m = str(lg.get("members") or "")
                     toks = []
-                    for t in raw_m.split("|"):
+                    for t in re.split(r"[|,]", raw_m):
                         t = t.strip()
                         if not t:
                             continue
