@@ -200,6 +200,8 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
         u1, u2 = st.columns(2)
         up_club_logo = u1.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"prm_clg_{key_prefix}")
         up_spon_logo = u2.file_uploader("🤝 Main Sponsor Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"prm_slg_{key_prefix}")
+        up_bout_sheet = st.file_uploader("📸 Upload Bout Sheet Photo, Poster or File (Optional)", type=["png", "jpg", "jpeg", "webp", "pdf", "csv", "txt", "xlsx", "docx"], key=f"prm_bs_{key_prefix}")
+
         with st.form(f"concierge_{key_prefix}"):
             c1, c2 = st.columns(2)
             c_org = c1.text_input("Club / Pub / Show Name *", placeholder="e.g. Witham ABC / The Red Lion").strip()
@@ -216,7 +218,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             c_note = st.text_area(
                 "🥊 Fight Card / Bouts & Special Instructions (Optional)",
                 height=130,
-                placeholder="Paste your bouts one per line (add [2X] for Double Points Main Event):\nTommy Fury vs Jake Paul [2X]\nBilly Smith vs Joe Bloggs\n\nOr add ringwalk times / extra sponsor notes...",
+                placeholder="Paste your bouts one per line (add [2X] for Double Points Main Event):\nTommy Fury vs Jake Paul [2X]\nBilly Smith vs Joe Bloggs\n\nOr upload a photo/PDF of your bout sheet above!",
             ).strip()
             tip_choice = st.selectbox("Optional Promoter Support:", ["🆓 Free Grassroots Setup", "🛎️ We left a tip in the Ringside Tip Jar", "🤝 Local Sponsor is covering a Tip"])
             if st.form_submit_button("📩 Request Free Promoter Pack via Email", type="primary", use_container_width=True):
@@ -225,9 +227,17 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                 else:
                     cl_b64 = encode_logo_to_b64(up_club_logo)
                     sp_b64 = encode_logo_to_b64(up_spon_logo)
+                    bs_att, bs_prev_b64, bs_fname = None, "", ""
+                    if up_bout_sheet is not None:
+                        raw_bs = up_bout_sheet.getvalue()
+                        bs_fname = up_bout_sheet.name
+                        bs_att = (raw_bs, up_bout_sheet.type or "application/octet-stream", bs_fname)
+                        if any(bs_fname.lower().endswith(ext) for ext in [".png", ".jpg", ".jpeg", ".webp"]):
+                            up_bout_sheet.seek(0)
+                            bs_prev_b64 = encode_logo_to_b64(up_bout_sheet, max_px=700)
                     req_id = f"REQ_{int(datetime.now().timestamp())}"
                     full_note = f"{tip_choice} • {', '.join(pkg_opts)}".strip(" •")
-                    req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": full_note, "bouts": c_note})
+                    req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": full_note, "bouts": c_note, "bs_name": bs_fname, "bs_img": bs_prev_b64})
                     brand_blob = pack_league_branding(c_prize[:80], cl_b64, c_spon[:90], sp_b64, [], req_meta)
                     if supabase:
                         supabase.table("leagues").insert({
@@ -235,7 +245,8 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                             "selected_fights": "", "prize_note": brand_blob, "members": f"PRMREQ:{req_meta}",
                         }).execute()
                         clear_db_cache()
-                    send_admin_alert_email(f"🏟️ Promoter Pack Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}\n\nBouts / Notes:\n{c_note}")
+                    att_note = f"\n📎 Attached Bout Sheet File: {bs_fname}" if bs_fname else ""
+                    send_admin_alert_email(f"🏟️ Promoter Pack Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}{att_note}\n\nBouts / Notes:\n{c_note}", extra_attachment=bs_att)
                     send_admin_alert_email(
                         f"🥊 We've Received Your {c_org} Promoter Pack Request!",
                         f"Hi {c_name},\n\nThanks for requesting a free Final Bell Fight Night Promoter Pack for {c_org} ({v_type})!\n\nWe're building your custom branded league, A4 QR wall poster, table cards, and big-screen TV leaderboard now, and will email your full launch pack to you shortly.\n\nIf you have extra sponsor logos or bout sheets to add, just reply directly to this email.\n\nFinal Bell Predictor\n{APP_SHARE_URL}",
@@ -550,11 +561,15 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             req_name = r_meta.get("name") or r_row.get("creator_username", "Host")
             bouts_preview = f"\n\n🥊 **Submitted Bouts / Notes:**\n{r_meta.get('bouts')}" if r_meta.get("bouts") else ""
             st.info(f"**{r_meta.get('org', sel_req)}** ({r_meta.get('type', '')})\n\n📧 **{req_name}** • `{req_email}` • 📅 {r_meta.get('date', '')}\n\n📝 {r_meta.get('note', '')}{bouts_preview}")
-            p1, p2 = st.columns(2)
+            p1, p2, p3 = st.columns(3)
             if r_clogo:
-                p1.image(io.BytesIO(base64.b64decode(r_clogo)), caption="Uploaded Club Logo", width=90)
+                p1.image(io.BytesIO(base64.b64decode(r_clogo)), caption="Club Logo", width=90)
             if r_slogo:
-                p2.image(io.BytesIO(base64.b64decode(r_slogo)), caption="Uploaded Sponsor Logo", width=90)
+                p2.image(io.BytesIO(base64.b64decode(r_slogo)), caption="Sponsor Logo", width=90)
+            if r_meta.get("bs_img"):
+                p3.image(io.BytesIO(base64.b64decode(r_meta["bs_img"])), caption=f"Bout Sheet ({r_meta.get('bs_name', 'image')})", use_container_width=True)
+            elif r_meta.get("bs_name"):
+                p3.info(f"📎 File emailed: `{r_meta['bs_name']}`")
 
             pro_dates = {get_tiered_date_bucket(f.get("lock_time"))[0]: get_tiered_date_bucket(f.get("lock_time"))[1] for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"}
             sug_code = re.sub(r"[^A-Z0-9]", "", r_meta.get("org", "CLUB").upper())[:14] or "CLUBSHOW"
