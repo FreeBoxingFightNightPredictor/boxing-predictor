@@ -137,7 +137,7 @@ def fetch_boxlive_bouts():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
-            page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
+            page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
             page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "stylesheet", "font", "media"] else route.continue_())
             page.goto(f"https://{BOXLIVE_HOST}/upcoming-fights-schedule/", wait_until="domcontentloaded", timeout=25000)
             page.wait_for_timeout(2500)
@@ -181,44 +181,47 @@ def fetch_boxlive_bouts():
 
 def fetch_tapology_bouts():
     bouts, seen_pairs, now_utc = [], set(), datetime.now(timezone.utc)
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-GB,en;q=0.9",
+    }
     try:
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
-            page = browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
-            page.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "stylesheet", "font", "media"] else route.continue_())
-            page.goto(f"https://{TAPOLOGY_HOST}/fightcenter?sport=boxing", wait_until="domcontentloaded", timeout=25000)
-            page.wait_for_timeout(2500)
-            ev_links = page.eval_on_selector_all("a[href*='/fightcenter/events/']", "els => [...new Set(els.map(e => e.href))].slice(0, 14)")
-            for url in ev_links:
+        r = requests.get(f"https://{TAPOLOGY_HOST}/fightcenter?sport=boxing", headers=hdrs, timeout=20)
+        print(f"Tapology HTTP status: {r.status_code} | len: {len(r.text)}")
+        if r.status_code == 200:
+            ev_slugs = list(dict.fromkeys(re.findall(r'href="(/fightcenter/events/[^"]+)"', r.text)))[:14]
+            for slug in ev_slugs:
                 try:
-                    page.goto(url, wait_until="domcontentloaded", timeout=20000)
-                    page.wait_for_timeout(1200)
-                    txt = page.inner_text("body")
-                    ev_title = (page.title().split("|")[0] or "Pro Fight Night").strip()
-                    d_match = parse_flexible_date(txt[:1500], now_utc.year)
+                    er = requests.get(f"https://{TAPOLOGY_HOST}{slug}", headers=hdrs, timeout=15)
+                    if er.status_code != 200:
+                        continue
+                    clean_txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", er.text))
+                    t_m = re.search(r"<title>([^<|]+)", er.text)
+                    ev_title = (t_m.group(1) if t_m else "Pro Fight Night").strip()
+                    d_match = parse_flexible_date(clean_txt[:2000], now_utc.year)
                     if not d_match:
                         continue
-                    for m in re.finditer(r"([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})\s+vs\.?\s+([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})", txt):
+                    for m in re.finditer(r"([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})\s+vs\.?\s+([A-Z][a-zA-Z\u00C0-\u017F'\-\. ]{2,32})", clean_txt):
                         fa, fb = m.group(1).strip(), m.group(2).strip()
                         pk = frozenset([normalize_name(fa), normalize_name(fb)])
                         if len(fa) < 3 or len(fb) < 3 or pk in seen_pairs:
                             continue
                         seen_pairs.add(pk)
-                        w_cls, t_inf = extract_weight_and_titles(txt[m.end():m.end() + 180])
+                        w_cls, t_inf = extract_weight_and_titles(clean_txt[m.end():m.end() + 180])
                         bid = "tap-" + hashlib.md5(f"{d_match.strftime('%Y-%m-%d')}-{normalize_name(fa)}-{normalize_name(fb)}".encode()).hexdigest()[:14]
                         bouts.append({"id": bid, "event_name": ev_title, "fighter_a": fa, "fighter_b": fb, "record_a": "", "record_b": "", "weight_class": w_cls, "title_info": t_inf, "lock_time": d_match.isoformat(), "completed": False, "winner": "", "method": "", "round": None})
                 except Exception:
                     continue
-            browser.close()
     except Exception as e:
-        print(f"Tapology Playwright error: {e}")
+        print(f"Tapology error: {e}")
     print(f"Tapology parsed {len(bouts)} bouts.")
     return bouts
 def fetch_wiki_schedule_rows():
     schedule_rows = []
     cur_year = datetime.now(timezone.utc).year
     url = f"https://{WIKI_HOST}/w/api.php"
-    headers = {"User-Agent": "BoxingFightNightPredictor/1.0 (https://streamlit.app; freeboxingfightnightpredictor@gmail.com)"}
+    headers = {"User-Agent": "FinalBellBoxingPredictor/1.0 (contact: freeboxingfightnightpredictor@gmail.com)"}
     event_pages = []
     for target_year in [cur_year, cur_year + 1]:
         try:
@@ -376,6 +379,7 @@ def sync_external_bouts(existing_map, bouts_list, source_label="ESPN"):
             existing_by_pair[pair_k] = payload
             added += 1
     print(f"{source_label} Sync: added {added} extra bouts, graded {graded} completed bouts.")
+
 def sync_wiki_undercards(existing_map, schedule_rows):
     now_utc = datetime.now(timezone.utc)
     start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=90)
