@@ -72,7 +72,7 @@ def render_footer():
         "</div>",
         unsafe_allow_html=True,
     )
-    c2.link_button("☕ Tip the Promoter", TIP_PROMOTER_URL, use_container_width=True)
+    c2.link_button("🛎️ Ringside Tip Jar", TIP_PROMOTER_URL, use_container_width=True)
 @st.cache_data(show_spinner=False)
 def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_players, logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
     w, h = 900, 1120
@@ -191,7 +191,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
         st.caption("We build your branded fight night predictor, load your bouts & sponsors, and email your A4 QR wall poster, table cards & live TV screen link.")
         t1, t2 = st.columns([2.2, 1.3])
         t1.markdown("<div style='font-size:11.5px;color:#f3d98b;padding-top:6px;'>💛 <strong>100% Free for Grassroots Clubs & Pubs</strong> — Supported by voluntary promoter & sponsor tips.</div>", unsafe_allow_html=True)
-        t2.link_button("☕ Tip the Promoter", TIP_PROMOTER_URL, use_container_width=True)
+        t2.link_button("🛎️ Ringside Tip Jar", TIP_PROMOTER_URL, use_container_width=True)
 
         u1, u2 = st.columns(2)
         up_club_logo = u1.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"prm_clg_{key_prefix}")
