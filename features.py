@@ -17,7 +17,7 @@ from scoring import (
     get_tiered_date_bucket, fetch_live_boxing_odds_and_sync,
 )
 from media import (
-    load_pill_font, get_default_brand_logo_b64, encode_logo_to_b64,
+    _ascii_clean, load_pill_font, get_default_brand_logo_b64, encode_logo_to_b64,
     pack_league_branding, unpack_league_branding, get_all_sponsors,
     generate_qr_png_bytes, build_qr_flyer_pdf_bytes, build_table_tent_png_bytes, build_whatsapp_url,
 )
@@ -91,8 +91,9 @@ def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_pla
     except Exception:
         pass
 
-    clean_tf = re.sub(r"[^\w\s\-]", "", str(timeframe_lbl or "")).strip()
-    d.text((w // 2, y), f"{league_name} PODIUM", fill=(229, 193, 88), font=f_xl, anchor="mt")
+    lg_title = "MAIN PRO" if "GLOBAL" in str(league_name or "").upper() else _ascii_clean(league_name).upper()
+    clean_tf = _ascii_clean(timeframe_lbl)
+    d.text((w // 2, y), f"{lg_title} PODIUM", fill=(229, 193, 88), font=f_xl, anchor="mt")
     y += 58
     d.text((w // 2, y), f"{clean_tf}  |  {total_players} Players", fill=(203, 213, 225), font=f_sm, anchor="mt")
     y += 55
@@ -102,14 +103,14 @@ def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_pla
         bg = (42, 32, 12) if idx == 0 else (20, 26, 38)
         bd = (212, 175, 55) if idx == 0 else (45, 55, 75)
         d.rounded_rectangle([60, y, w - 60, y + 105], radius=18, fill=bg, outline=bd, width=3)
-        d.text((90, y + 24), f"{medals[idx]}  {row['Player']}", fill=(255, 255, 255), font=f_lg)
+        d.text((90, y + 24), f"{medals[idx]}  {_ascii_clean(row['Player'])}", fill=(255, 255, 255), font=f_lg)
         d.text((90, y + 66), f"Exact: {row['Exact Calls']}  |  Winners: {row['Winners']}", fill=(148, 163, 184), font=f_sm)
         d.text((w - 90, y + 52), f"{row['Total Points']} PTS", fill=(229, 193, 88), font=f_lg, anchor="rm")
         y += 125
 
     all_sp = get_all_sponsors(spon_txt, slogo_b64, extra_sponsors)
     if all_sp:
-        lbls = [re.sub(r"[^\w\s\-&.,!]", "", s.get("text", "")).strip() for s in all_sp if s.get("text", "").strip()]
+        lbls = [_ascii_clean(s.get("text")) for s in all_sp if _ascii_clean(s.get("text"))]
         if lbls:
             d.text((w // 2, h - 85), "Sponsor: " + " | ".join(lbls[:2]), fill=(229, 193, 88), font=f_sm, anchor="mt")
     d.text((w // 2, h - 48), "Play Free at Final Bell Predictor", fill=(100, 116, 139), font=f_sm, anchor="mt")
@@ -127,7 +128,7 @@ def render_unpicked_reminder_box(league_code, invite_code, unpicked_names):
     st.link_button("📲 Send WhatsApp Nudge", build_whatsapp_url(msg), use_container_width=True)
 
 def render_ringside_corner(league_code, all_leagues, current_user=""):
-    if league_code == "GLOBAL":
+    if "GLOBAL" in str(league_code or "").upper():
         return
     lg = all_leagues.get(league_code, {})
     raw_mem = str(lg.get("members") or "")
@@ -164,7 +165,7 @@ def build_share_slip_text(username, league_code, user_rows, fight_lookup, invite
         if f:
             r_s = f" ({format_round_group_label(p['pick_round'])})" if p.get("pick_method") == "KO/TKO" and p.get("pick_round") else ""
             lines.append(f"• {f['fighter_a']} vs {f['fighter_b']}: {p['pick_winner']} ({p.get('pick_method', '')}){r_s}")
-    link = build_invite_link(league_code, invite_code) if (league_code != "GLOBAL" and invite_code) else APP_SHARE_URL
+    link = build_invite_link(league_code, invite_code) if ("GLOBAL" not in str(league_code).upper() and invite_code) else APP_SHARE_URL
     lines.append(f"\nPlay Free: {link}")
     return "\n".join(lines)
 
@@ -231,7 +232,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                     send_admin_alert_email(f"🏟️ Promoter Pack Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}")
                     send_admin_alert_email(
                         f"🥊 We've Received Your {c_org} Promoter Pack Request!",
-                        f"Hi {c_name},\n\nThanks for requesting a free Final Bell Fight Night Promoter Pack for {c_org} ({v_type})!\n\nWe're setting up your custom branded league, A4 QR wall poster, table cards, and big-screen TV leaderboard now, and will email your full launch pack to you shortly.\n\nIf you have extra sponsor logos or bout sheets to add, just reply directly to this email.\n\nFinal Bell Predictor\n{APP_SHARE_URL}",
+                        f"Hi {c_name},\n\nThanks for requesting a free Final Bell Fight Night Promoter Pack for {c_org} ({v_type})!\n\nWe're building your custom branded league, A4 QR wall poster, table cards, and big-screen TV leaderboard now, and will email your full launch pack to you shortly.\n\nIf you have extra sponsor logos or bout sheets to add, just reply directly to this email.\n\nFinal Bell Predictor\n{APP_SHARE_URL}",
                         to_override=c_email,
                     )
                     st.success(f"✅ Promoter Pack Request Received! We've emailed a confirmation to **{c_email}** and will send your full A4 poster, table cards & TV link shortly.")
@@ -313,7 +314,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
     open_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "OPEN")
     fin_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "FINISHED")
     prm_reqs = [k for k in all_leagues if k.startswith("REQ_")]
-    lg_cnt = sum(1 for k in all_leagues if k != "GLOBAL" and not k.startswith("REQ_"))
+    lg_cnt = sum(1 for k in all_leagues if "GLOBAL" not in k.upper() and not k.startswith("REQ_"))
 
     st.markdown(
         f"<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#0b0e14;border:1px solid rgba(212,175,55,0.45);border-radius:12px;padding:8px 6px;margin:6px 0 8px 0;text-align:center;'>"
@@ -361,6 +362,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     supabase.table("fights").update({"status": "OPEN", "actual_winner": None, "actual_method": None, "actual_round": None}).eq("id", rf["id"]).execute()
                     clear_db_cache()
                     st.rerun()
+
     elif adm_sec == "➕ Add Fight":
         with st.form("adm_add_fight"):
             c1, c2 = st.columns(2)
@@ -403,7 +405,6 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     supabase.table("fights").insert(bulk_rows).execute()
                     clear_db_cache()
                     st.rerun()
-
     elif adm_sec == "🌐 Auto-Sync":
         has_key = bool(st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip())
         diag = st.session_state.get("odds_api_diag")
@@ -439,6 +440,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     st.session_state.pop("espn_scan_res", None)
                     clear_db_cache()
                     st.rerun()
+
     elif adm_sec == "🔥 2X & Edit":
         if all_fights:
             ef = st.selectbox("Select Fight:", sorted(all_fights, key=lambda x: str(x.get("lock_time") or ""), reverse=True)[:50], format_func=lambda x: f"{'🔥 [2X] ' if is_double_points_fight(x) else ''}{x['fighter_a']} vs {x['fighter_b']} ({x['status']})", key="adm_ed_f")
@@ -491,7 +493,6 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 st.rerun()
         else:
             st.info("No open events available to shift.")
-
     elif adm_sec.startswith("🏟️ Packs"):
         if "prm_built_pack" in st.session_state:
             vp = st.session_state["prm_built_pack"]
@@ -556,7 +557,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 inc_dates = st.multiselect("Include Pro Fight Dates:", list(pro_dates.keys()), default=list(pro_dates.keys()), format_func=lambda k: pro_dates[k])
                 b_launch, b_del = st.columns(2)
                 if b_launch.form_submit_button("👀 Build & Preview Pack (Before Sending)", type="primary", use_container_width=True) and supabase:
-                    if new_lg_code and new_lg_code != "GLOBAL" and new_lg_code not in all_leagues:
+                    if new_lg_code and "GLOBAL" not in new_lg_code and new_lg_code not in all_leagues:
                         inv_c = generate_invite_code()
                         packed_pw = pack_pin_and_recovery(new_host_pin)
                         final_brand = pack_league_branding(r_prize, r_clogo, r_spon, r_slogo)
@@ -579,8 +580,9 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     st.rerun()
         elif "prm_built_pack" not in st.session_state:
             st.info("No pending Promoter Pack requests right now.")
+
     elif adm_sec == "🏢 Leagues":
-        priv_lgs = [k for k in sorted(all_leagues.keys()) if k != "GLOBAL" and not k.startswith("REQ_")]
+        priv_lgs = [k for k in sorted(all_leagues.keys()) if "GLOBAL" not in k.upper() and not k.startswith("REQ_")]
         if priv_lgs:
             sel_l = st.selectbox("Select Private League:", priv_lgs, key="adm_lg_sel")
             l_obj = all_leagues[sel_l]
