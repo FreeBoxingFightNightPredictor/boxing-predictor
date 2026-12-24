@@ -175,7 +175,7 @@ if qp_view == "tv":
 
     tv_live_board()
     st.stop()
-def _ensure_user_registered(username, packed_pw, target_lg):
+def _ensure_user_registered(username, packed_pw, target_lg, is_new_user=False):
     if not supabase or not username:
         return
     if "GLOBAL" in str(target_lg).upper():
@@ -189,6 +189,11 @@ def _ensure_user_registered(username, packed_pw, target_lg):
             clear_db_cache()
     else:
         record_league_member(target_lg, username, all_leagues, packed_pw)
+    if is_new_user:
+        send_admin_alert_email(
+            f"🥊 New Player Signed Up: {username}",
+            f"Player: {username}\nLeague: {target_lg}\nTime (UK): {datetime.now(ZoneInfo('Europe/London')).strftime('%a %d %b %Y %H:%M')}",
+        )
 
 @st.dialog("🔒 Lock In Your Picks")
 def quick_auth_modal(pending_rows, target_lg, target_inv, logo_b64=""):
@@ -212,7 +217,7 @@ def quick_auth_modal(pending_rows, target_lg, target_inv, logo_b64=""):
                     row["username"], row["pin"] = final_u, packed_pw
                 if supabase:
                     supabase.table("picks").upsert(pending_rows, on_conflict="username,fight_id,league_code").execute()
-                    _ensure_user_registered(final_u, packed_pw, target_lg)
+                    _ensure_user_registered(final_u, packed_pw, target_lg, is_new_user=(not canon_u))
                     clear_db_cache()
                 st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"] = final_u, p_in, target_lg, target_inv, True
                 st.session_state["confirm_popup"] = {"player": final_u, "league": target_lg, "invite": target_inv, "picks": pending_rows, "logo": logo_b64}
@@ -443,7 +448,7 @@ elif current_tab == "📋 Slip":
                 else:
                     final_u = canon_u or lu
                     if not canon_u:
-                        _ensure_user_registered(final_u, pack_pin_and_recovery(lp), active_league)
+                        _ensure_user_registered(final_u, pack_pin_and_recovery(lp), active_league, is_new_user=True)
                     st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = final_u, lp, True, "📋 Slip"
                     st.rerun()
 
