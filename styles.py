@@ -2,16 +2,16 @@ import streamlit as st
 
 def inject_mobile_css():
     font_href = "https://googleapis.com" + "/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800;900&display=swap"
+    st.markdown(f'<link rel="stylesheet" href="{font_href}">', unsafe_allow_html=True)
     st.markdown(
-        f"""
-        <link rel="stylesheet" href="{font_href}">
+        """
         <style>
-        html, body, [data-testid="stAppViewContainer"], .main {{
+        html, body, [data-testid="stAppViewContainer"], .main {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: #06080d !important;
             overflow-x: hidden !important;
             max-width: 100vw !important;
-        }}
+        }
         .block-container,
         div[data-testid="stAppViewBlockContainer"] {
             padding-top: 0.45rem !important;
