@@ -2,7 +2,7 @@ name: Auto-Sync Boxing Fights & Results
 
 on:
   schedule:
-    - cron: '0 */8 * * *'
+    - cron: '22 */8 * * *'
   workflow_dispatch:
 
 jobs:
