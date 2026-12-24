@@ -205,9 +205,11 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             c3, c4 = st.columns(2)
             c_name = c3.text_input("Your Name *", placeholder="e.g. Coach Dave").strip()
             c_email = c4.text_input("Your Email Address *", placeholder="e.g. dave@withamabc.co.uk").strip()
-            c5, c6 = st.columns(2)
-            c_date = c5.text_input("Event Date & Est. Players", placeholder="e.g. Sat 23 Jan • ~45 people").strip()
-            c_prize = c6.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab / Club Hoodie").strip()
+            c5, c6, c_pl = st.columns([1.15, 1.25, 0.9])
+            ev_dt_val = c5.date_input("Event Date *", value=datetime.now(ZoneInfo("Europe/London")).date(), format="DD/MM/YYYY")
+            c_prize = c6.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab").strip()
+            c_players = c_pl.text_input("Est. Players", placeholder="e.g. ~45").strip()
+            c_date = f"{ev_dt_val.strftime('%a %d %b %Y')}{f' • {c_players} players' if c_players else ''}"
             pkg_opts = st.multiselect("What would you like included?", ["📺 Pro TV Fight Card", "🥊 Home Show / Local Bout List", "🤝 Multi-Sponsor TV Rotation", "⚡ Live Show-Night Result Grading"], default=["📺 Pro TV Fight Card"])
             c7, c8 = st.columns(2)
             c_spon = c7.text_input("Sponsor Name(s) / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding").strip()
@@ -302,7 +304,7 @@ def render_host_league_manager(league_code, active_user, all_fights, all_leagues
             fb = st.text_input("Blue Corner Boxer").strip()
             ev = st.text_input("Show Name", value=f"{league_code} Fight Night").strip()
             d_col, t_col = st.columns(2)
-            b_dt = d_col.date_input("Show Date", value=uk_now.date())
+            b_dt = d_col.date_input("Show Date", value=uk_now.date(), format="DD/MM/YYYY")
             b_tm = t_col.time_input("Ringwalk Time (UK)", value=time(20, 0))
             if st.form_submit_button("Add Bout to League", use_container_width=True) and fa and fb and supabase:
                 iso_utc = datetime.combine(b_dt, b_tm, tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
@@ -371,7 +373,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             ev = st.text_input("Event Name", value="Pro Fight Night").strip()
             wc = st.text_input("Weight Class / Title (Optional)", placeholder="e.g. Heavyweight • WBC Title").strip()
             d1, t1, x2_col = st.columns([1.3, 1.1, 1])
-            f_date = d1.date_input("Fight Date", value=uk_now.date())
+            f_date = d1.date_input("Fight Date", value=uk_now.date(), format="DD/MM/YYYY")
             f_time = t1.time_input("Ringwalk (UK)", value=time(22, 0))
             is_main = x2_col.checkbox("🔥 2X Pts", value=False)
             if st.form_submit_button("➕ Add Fight to Card", type="primary", use_container_width=True) and fa and fb and supabase:
@@ -385,7 +387,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
         with st.form("adm_bulk_paste"):
             b_ev = st.text_input("Show / Event Name", placeholder="e.g. Riyadh Season • Wembley").strip()
             bd1, bt1 = st.columns(2)
-            b_date = bd1.date_input("Card Date", value=uk_now.date())
+            b_date = bd1.date_input("Card Date", value=uk_now.date(), format="DD/MM/YYYY")
             b_time = bt1.time_input("Card Lock Time (UK)", value=time(20, 0))
             raw_lines = st.text_area("Paste Bouts (add [2X] on Main Event line):", height=150, placeholder="Tyson Fury vs Oleksandr Usyk [2X]\nFabio Wardley vs Frazer Clarke")
             if st.form_submit_button("🚀 Import Entire Fight Card", type="primary", use_container_width=True) and raw_lines.strip() and supabase:
@@ -606,7 +608,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             if lc.startswith("REQ_"):
                 continue
             cu = str(lg.get("creator_username") or "").strip()
-            if cu and cu.lower() not in {"system", "admin", "global"}:
+            if cu and not re.fullmatch(r"[0-9a-f]{16,}", cu.lower()) and cu.lower() not in {"system", "admin", "global"}:
                 users_map.setdefault(cu.lower(), cu)
             for t in re.split(r"[|,]", str(lg.get("members") or "")):
                 t = t.strip()
@@ -619,7 +621,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     u = t.split(":", 1)[1].strip()
                 else:
                     u = t
-                if u and ":" not in u and u.lower() not in {"system", "admin", "global"}:
+                if u and ":" not in u and not re.fullmatch(r"[0-9a-f]{16,}", u.lower()) and u.lower() not in {"system", "admin", "global"}:
                     users_map.setdefault(u.lower(), u)
 
         all_users = sorted(users_map.values(), key=lambda x: x.lower())
