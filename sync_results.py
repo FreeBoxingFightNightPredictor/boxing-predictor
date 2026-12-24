@@ -13,9 +13,10 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 ODDS_HOST = "api." + "the-odds-api." + "com"
 ESPN_HOST = "site." + "api." + "espn." + "com"
 SPORTSDB_HOST = "www." + "thesportsdb." + "com"
+FLASH_HOST = "m." + "flashscore." + "co.uk"
 WIKI_HOST = "en." + "wikipedia." + "org"
 WIKI_HEADERS = {
-    "User-Agent": "BoxingFightNightPredictor/1.0 (https://streamlit.app; freeboxingfightnightpredictor@gmail.com)"
+    "User-Agent": "FinalBellBoxingPredictor/1.0 (freeboxingfightnightpredictor@gmail.com)"
 }
 
 
@@ -57,8 +58,6 @@ def upsert_result(results, fa, fb, entry, ev_id=""):
             or (not cur.get("round") and entry.get("round"))
         ):
             results[k] = entry
-
-
 def fetch_wiki_results(open_fights):
     results = {}
     now_utc = datetime.now(timezone.utc)
@@ -78,7 +77,6 @@ def fetch_wiki_results(open_fights):
 
     cur_year = now_utc.year
     years_to_check = [cur_year - 1, cur_year] if now_utc.month == 1 else [cur_year]
-    url = f"https://{WIKI_HOST}/w/api.php"
     html_pages = []
     event_slugs = []
 
@@ -90,36 +88,23 @@ def fetch_wiki_results(open_fights):
 
     for yr in years_to_check:
         try:
-            res = requests.get(
-                url,
-                params={"action": "parse", "page": f"{yr}_in_boxing", "prop": "text", "redirects": 1, "format": "json"},
-                headers=WIKI_HEADERS,
-                timeout=15,
-            )
-            if res.status_code == 200:
-                html = res.json().get("parse", {}).get("text", {}).get("*", "")
-                if html:
-                    html_pages.append(html)
-                    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
-                        if any(k in row.lower() for k in uk_keywords):
-                            for slug in re.findall(r'href="/wiki/([^"#]+)"', row):
-                                if ":" not in slug and slug not in event_slugs and not slug.endswith("_in_boxing"):
-                                    event_slugs.append(slug)
+            wiki_u = "https://" + WIKI_HOST + f"/w/index.php?title={yr}_in_boxing&action=render"
+            res = requests.get(wiki_u, headers=WIKI_HEADERS, timeout=15)
+            if res.status_code == 200 and res.text:
+                html_pages.append(res.text)
+                for row in re.findall(r"<tr[^>]*>(.*?)</tr>", res.text, flags=re.DOTALL | re.IGNORECASE):
+                    if any(k in row.lower() for k in uk_keywords):
+                        for slug in re.findall(r'/wiki/([^"#]+)', row):
+                            if ":" not in slug and slug not in event_slugs and not slug.endswith("_in_boxing"):
+                                event_slugs.append(slug)
         except Exception as e:
             print(f"Wikipedia ({yr}) error:", e)
 
     for slug in event_slugs[:15]:
         try:
-            ev_res = requests.get(
-                url,
-                params={"action": "parse", "page": slug, "prop": "text", "redirects": 1, "format": "json"},
-                headers=WIKI_HEADERS,
-                timeout=12,
-            )
-            if ev_res.status_code == 200:
-                ev_html = ev_res.json().get("parse", {}).get("text", {}).get("*", "")
-                if ev_html and "def." in ev_html.lower():
-                    html_pages.append(ev_html)
+            ev_res = requests.get("https://" + WIKI_HOST + f"/w/index.php?title={slug}&action=render", headers=WIKI_HEADERS, timeout=12)
+            if ev_res.status_code == 200 and "def." in ev_res.text.lower():
+                html_pages.append(ev_res.text)
         except Exception:
             continue
 
@@ -162,13 +147,7 @@ def fetch_wiki_results(open_fights):
             if re.search(r"\b(draw|majority draw|split draw|technical draw)\b", rtxt, flags=re.IGNORECASE):
                 winner = "Draw"
             method, rd_num = parse_method_and_round(rtxt[def_m.end() :], winner)
-            upsert_result(
-                results,
-                fa,
-                fb,
-                {"status": "FINISHED", "winner": winner, "method": method, "round": rd_num},
-                f["id"],
-            )
+            upsert_result(results, fa, fb, {"status": "FINISHED", "winner": winner, "method": method, "round": rd_num}, f["id"])
             break
 
     return results
@@ -180,20 +159,12 @@ def fetch_completed_results(open_fights):
             sport_keys = ["boxing_boxing"]
             sp_res = requests.get(f"https://{ODDS_HOST}/v4/sports", params={"apiKey": ODDS_API_KEY}, timeout=15)
             if sp_res.status_code == 200:
-                found = [
-                    s["key"]
-                    for s in (sp_res.json() or [])
-                    if "boxing" in (s.get("key", "") + s.get("group", "")).lower()
-                ]
+                found = [s["key"] for s in (sp_res.json() or []) if "boxing" in (s.get("key", "") + s.get("group", "")).lower()]
                 if found:
                     sport_keys = found
 
             for sk in sport_keys:
-                r = requests.get(
-                    f"https://{ODDS_HOST}/v4/sports/{sk}/scores",
-                    params={"apiKey": ODDS_API_KEY, "daysFrom": 3},
-                    timeout=15,
-                )
+                r = requests.get(f"https://{ODDS_HOST}/v4/sports/{sk}/scores", params={"apiKey": ODDS_API_KEY, "daysFrom": 3}, timeout=15)
                 if r.status_code != 200:
                     continue
                 for ev in r.json():
@@ -204,26 +175,15 @@ def fetch_completed_results(open_fights):
                         continue
                     items = list(s_map.items())
                     winner = "Draw" if items[0][1] == items[1][1] else max(items, key=lambda x: x[1])[0]
-                    entry = {
-                        "status": "FINISHED",
-                        "winner": winner,
-                        "method": "Draw" if winner == "Draw" else "Official Result",
-                        "round": None,
-                    }
+                    entry = {"status": "FINISHED", "winner": winner, "method": "Draw" if winner == "Draw" else "Official Result", "round": None}
                     upsert_result(results, ev.get("home_team"), ev.get("away_team"), entry, ev.get("id", ""))
         except Exception as e:
             print("Odds API error:", e)
 
     try:
         now_utc = datetime.now(timezone.utc)
-        date_range = (
-            f"{(now_utc - timedelta(days=2)).strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
-        )
-        er = requests.get(
-            f"https://{ESPN_HOST}/apis/site/v2/sports/boxing/scoreboard",
-            params={"dates": date_range, "limit": 100},
-            timeout=15,
-        )
+        date_range = f"{(now_utc - timedelta(days=2)).strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
+        er = requests.get(f"https://{ESPN_HOST}/apis/site/v2/sports/boxing/scoreboard", params={"dates": date_range, "limit": 100}, timeout=15)
         if er.status_code == 200:
             for ev in er.json().get("events", []):
                 for comp in ev.get("competitions") or []:
@@ -234,12 +194,7 @@ def fetch_completed_results(open_fights):
                         continue
                     names = [c.get("athlete", {}).get("displayName", "") for c in cands]
                     if any(x in st_name for x in ["CANCEL", "POSTPON", "ABANDON"]):
-                        upsert_result(
-                            results,
-                            names[0],
-                            names[1],
-                            {"status": "CANCELLED", "winner": "Cancelled", "method": "Cancelled", "round": None},
-                        )
+                        upsert_result(results, names[0], names[1], {"status": "CANCELLED", "winner": "Cancelled", "method": "Cancelled", "round": None})
                         continue
                     if not st_type.get("completed"):
                         continue
@@ -247,23 +202,14 @@ def fetch_completed_results(open_fights):
                     winner = win_c.get("athlete", {}).get("displayName") if win_c else "Draw"
                     detail = f"{st_type.get('detail', '')} {st_type.get('shortDetail', '')}"
                     method, rd_num = parse_method_and_round(detail, winner)
-                    upsert_result(
-                        results,
-                        names[0],
-                        names[1],
-                        {"status": "FINISHED", "winner": winner, "method": method, "round": rd_num},
-                    )
+                    upsert_result(results, names[0], names[1], {"status": "FINISHED", "winner": winner, "method": method, "round": rd_num})
     except Exception as e:
         print("ESPN error:", e)
 
     for d_off in range(0, 4):
         day_str = (datetime.now(timezone.utc) - timedelta(days=d_off)).strftime("%Y-%m-%d")
         try:
-            sr = requests.get(
-                f"https://{SPORTSDB_HOST}/api/v1/json/3/eventsday.php",
-                params={"d": day_str, "s": "Fighting"},
-                timeout=15,
-            )
+            sr = requests.get(f"https://{SPORTSDB_HOST}/api/v1/json/3/eventsday.php", params={"d": day_str, "s": "Fighting"}, timeout=15)
             if sr.status_code == 200:
                 for ev in sr.json().get("events") or []:
                     if "box" not in (ev.get("strLeague") or "").lower() and str(ev.get("idLeague")) != "4443":
@@ -273,27 +219,38 @@ def fetch_completed_results(open_fights):
                         continue
                     st_raw = (ev.get("strStatus") or "").upper()
                     if any(x in st_raw for x in ["CANCEL", "POSTPON", "ABD"]):
-                        upsert_result(
-                            results,
-                            fa,
-                            fb,
-                            {"status": "CANCELLED", "winner": "Cancelled", "method": "Cancelled", "round": None},
-                        )
+                        upsert_result(results, fa, fb, {"status": "CANCELLED", "winner": "Cancelled", "method": "Cancelled", "round": None})
                         continue
                     hs, as_ = ev.get("intHomeScore"), ev.get("intAwayScore")
                     if hs is not None and as_ is not None:
                         hi, ai = int(hs), int(as_)
                         winner = "Draw" if hi == ai else (fa if hi > ai else fb)
                         method, rd_num = parse_method_and_round(ev.get("strResult") or "", winner)
-                        upsert_result(
-                            results,
-                            fa,
-                            fb,
-                            {"status": "FINISHED", "winner": winner, "method": method, "round": rd_num},
-                        )
+                        upsert_result(results, fa, fb, {"status": "FINISHED", "winner": winner, "method": method, "round": rd_num})
         except Exception as e:
             print("TheSportsDB error:", e)
 
+    try:
+        fs_hdrs = {"User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"}
+        r_fs = requests.get("https://" + FLASH_HOST + "/boxing/", headers=fs_hdrs, timeout=15)
+        if r_fs.status_code == 200:
+            fs_pages = [r_fs.text]
+            yd_m = re.search(r'href="([^"]+)"[^>]*>\s*Yesterday\s*<', r_fs.text, re.I)
+            if yd_m:
+                yh = yd_m.group(1)
+                ry = requests.get(yh if yh.startswith("http") else ("https://" + FLASH_HOST + yh), headers=fs_hdrs, timeout=15)
+                if ry.status_code == 200:
+                    fs_pages.append(ry.text)
+            for pg_html in fs_pages:
+                for raw_ln in re.sub(r"<[^>]+>", "\n", pg_html).splitlines():
+                    ln = re.sub(r"\s+", " ", raw_ln).strip()
+                    m = re.match(r"^\d{1,2}:\d{2}\s+(.+?)\s+-\s+(.+?)\s+(\d+)\s*-\s*(\d+)$", ln)
+                    if m:
+                        fa, fb, sa, sb = m.group(1).strip(), m.group(2).strip(), int(m.group(3)), int(m.group(4))
+                        winner = "Draw" if sa == sb else (fa if sa > sb else fb)
+                        upsert_result(results, fa, fb, {"status": "FINISHED", "winner": winner, "method": "Draw" if winner == "Draw" else "Official Result", "round": None})
+    except Exception as e:
+        print("Flashscore results error:", e)
     unmatched = []
     for f in open_fights:
         k_full = tuple(sorted([norm(f.get("fighter_a")), norm(f.get("fighter_b"))]))
