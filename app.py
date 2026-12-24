@@ -207,7 +207,7 @@ def quick_auth_modal(pending_rows, target_lg, target_inv, logo_b64=""):
                 st.error(f"🔒 **{canon_u}** is taken — enter its PIN or pick a new nickname.")
             else:
                 final_u = canon_u or u_in
-                packed_pw = pack_pin_and_recovery(p_in, r_in)
+                packed_pw = (saved_pins[0] if (canon_u and saved_pins) else pack_pin_and_recovery(p_in, r_in))
                 for row in pending_rows:
                     row["username"], row["pin"] = final_u, packed_pw
                 if supabase:
@@ -318,6 +318,7 @@ if current_tab == "🥊 Card":
         chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_dk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
         sel_bucket = d_map[chosen_d]
         vis_fights = d_groups[sel_bucket]["fights"]
+
         if sel_bucket.startswith(("Y-", "M-")):
             sub_days = {}
             for vf in vis_fights:
@@ -416,7 +417,6 @@ if current_tab == "🥊 Card":
             if st.button(btn_lbl, type="primary", use_container_width=True, disabled=(len(rows_to_save) == 0)):
                 if is_logged_in and supabase:
                     supabase.table("picks").upsert(rows_to_save, on_conflict="username,fight_id,league_code").execute()
-                    _ensure_user_registered(active_user, rows_to_save[0]["pin"], active_league)
                     clear_db_cache()
                     st.session_state["confirm_popup"] = {"player": active_user, "league": active_league, "invite": inv_code, "picks": rows_to_save, "logo": lg_logo}
                     st.session_state["next_tab"] = "📋 Slip"
@@ -442,8 +442,8 @@ elif current_tab == "📋 Slip":
                     st.error(f"🔒 Incorrect PIN for **{canon_u}**.")
                 else:
                     final_u = canon_u or lu
-                    packed_pw = pack_pin_and_recovery(lp)
-                    _ensure_user_registered(final_u, packed_pw, active_league)
+                    if not canon_u:
+                        _ensure_user_registered(final_u, pack_pin_and_recovery(lp), active_league)
                     st.session_state["active_user"], st.session_state["active_pw"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = final_u, lp, True, "📋 Slip"
                     st.rerun()
 
@@ -571,6 +571,7 @@ elif current_tab == "📋 Slip":
             b2.link_button("𝕏 X", sx, use_container_width=True)
             b3.link_button("📘 Facebook", sfb, use_container_width=True)
             b4.link_button("✈️ Telegram", stg, use_container_width=True)
+
 elif current_tab == "🏆 Table":
     th1, th2 = st.columns([2.6, 1.3])
     th1.subheader(f"🏆 {active_league if active_league != 'GLOBAL' else 'Main Pro'} Standings")
@@ -643,6 +644,7 @@ elif current_tab == "🏆 Table":
                 st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else:
         st.info("No points scored yet — standings update automatically as fights finish!")
+
 elif current_tab == "🏟️ Host":
     st.subheader("🏟️ Private Club, Pub & Mates Leagues")
     if is_logged_in and active_league != "GLOBAL" and all_leagues.get(active_league, {}).get("creator_username", "").lower() == active_user.lower():
