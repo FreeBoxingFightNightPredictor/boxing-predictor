@@ -257,7 +257,12 @@ if "next_tab" in st.session_state:
     st.session_state["nav_tab"] = st.session_state.pop("next_tab")
 if "nav_tab" not in st.session_state or st.session_state["nav_tab"] not in TABS:
     st.session_state["nav_tab"] = "🥊 Card"
-current_tab = st.segmented_control("Nav", TABS, key="nav_tab", label_visibility="collapsed") or "🥊 Card"
+current_tab = st.session_state["nav_tab"]
+nav_cols = st.columns(4)
+for idx, t_lbl in enumerate(TABS):
+    if nav_cols[idx].button(t_lbl, key=f"top_nav_{idx}", type="primary" if current_tab == t_lbl else "secondary", use_container_width=True):
+        st.session_state["nav_tab"] = t_lbl
+        st.rerun()
 if current_tab == "🥊 Card":
     if is_logged_in:
         u_lgs = get_user_local_leagues(active_user, all_picks, all_leagues)
