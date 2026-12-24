@@ -235,20 +235,29 @@ active_league = st.session_state.get("active_league", "GLOBAL")
 logo_b64 = get_default_brand_logo_b64()
 st.markdown(f"<div class='hero-banner'><img src='data:image/png;base64,{logo_b64}' class='hero-logo'/><div class='hero-text'><h1>FINAL BELL <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p></div></div>", unsafe_allow_html=True)
 
-auth_pill = "🚪 Out" if is_logged_in else "🔓 Log In"
-TABS = [auth_pill, "🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host"]
+if not is_logged_in:
+    if st.button("🔓 Log In / Register", use_container_width=True):
+        st.session_state["next_tab"] = "📋 Slip"
+        st.rerun()
+else:
+    u_bar1, u_bar2 = st.columns([2.6, 1.2])
+    u_bar1.markdown(
+        f"<div style='background:#0b0e14;border:1px solid rgba(212,175,55,0.45);border-radius:10px;padding:7px 12px;font-size:12.5px;font-weight:800;color:#e5c158;'>"
+        f"🥊 {active_user} <span style='color:#94a3b8;font-weight:600;'>• {active_league}</span>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+    if u_bar2.button("🚪 Log Out", use_container_width=True):
+        st.session_state["profile_confirmed"] = False
+        st.session_state["next_tab"] = "🥊 Card"
+        st.rerun()
+
+TABS = ["🥊 Card", "📋 Slip", "🏆 Table", "🏟️ Host"]
 if "next_tab" in st.session_state:
     st.session_state["nav_tab"] = st.session_state.pop("next_tab")
 if "nav_tab" not in st.session_state or st.session_state["nav_tab"] not in TABS:
     st.session_state["nav_tab"] = "🥊 Card"
 current_tab = st.segmented_control("Nav", TABS, key="nav_tab", label_visibility="collapsed") or "🥊 Card"
-
-if current_tab == "🚪 Out":
-    st.session_state["profile_confirmed"] = False
-    st.session_state["next_tab"] = "🥊 Card"
-    st.rerun()
-elif current_tab == "🔓 Log In":
-    current_tab = "📋 Slip"
 if current_tab == "🥊 Card":
     if is_logged_in:
         u_lgs = get_user_local_leagues(active_user, all_picks, all_leagues)
