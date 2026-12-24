@@ -228,7 +228,12 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                         }).execute()
                         clear_db_cache()
                     send_admin_alert_email(f"🏟️ Promoter Pack Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}")
-                    st.success(f"✅ Promoter Pack Request Received! We'll build your branded league and email your A4 poster, table cards & TV link to **{c_email}** shortly.")
+                    send_admin_alert_email(
+                        f"🥊 We've Received Your {c_org} Promoter Pack Request!",
+                        f"Hi {c_name},\n\nThanks for requesting a free Final Bell Fight Night Promoter Pack for {c_org} ({v_type})!\n\nWe're setting up your custom branded league, A4 QR wall poster, table cards, and big-screen TV leaderboard now, and will email your full launch pack to you shortly.\n\nIf you have extra sponsor logos or bout sheets to add, just reply directly to this email.\n\nFinal Bell Predictor\n{APP_SHARE_URL}",
+                        to_override=c_email,
+                    )
+                    st.success(f"✅ Promoter Pack Request Received! We've emailed a confirmation to **{c_email}** and will send your full A4 poster, table cards & TV link shortly.")
 def _fetch_espn_upcoming_bouts():
     found = []
     try:
