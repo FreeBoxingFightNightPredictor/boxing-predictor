@@ -90,6 +90,19 @@ current_tab = st.segmented_control("Nav", nav_opts, default=nav_opts[1], key="ma
 if current_tab.startswith(("🔓", "🚪")):
     if is_logged_in:
         st.success(f"Signed in as **{active_user}**")
+        _, u_pins = find_existing_nickname(active_user, all_picks, all_leagues)
+        if not has_recovery_set(u_pins):
+            with st.expander("🔐 Set Secret Recovery Word (Recommended)", expanded=False):
+                with st.form("set_rec_form"):
+                    rw = st.text_input("Recovery Word (for forgotten PINs):").strip()
+                    if st.form_submit_button("Save Recovery Word", use_container_width=True) and len(rw) >= 3 and st.session_state.get("active_pw"):
+                        update_user_credentials_everywhere(active_user, pack_pin_and_recovery(st.session_state["active_pw"], rw), all_leagues)
+                        st.success("✅ Recovery word saved!")
+        if active_league != "GLOBAL" and all_leagues.get(active_league, {}).get("creator_username", "").lower() != active_user.lower():
+            if st.button(f"🚪 Leave {active_league} League", use_container_width=True):
+                leave_local_league(active_league, active_user, all_leagues)
+                st.session_state.update({"active_league": "GLOBAL", "next_tab": "🥊 Card"})
+                st.rerun()
         if st.button("🚪 Sign Out", type="primary", use_container_width=True):
             st.session_state.update({"active_user": "", "active_pw": "", "profile_confirmed": False, "active_league": "GLOBAL", "next_tab": "🥊 Card"})
             st.rerun()
@@ -144,6 +157,9 @@ elif current_tab == "🥊 Card":
             st.markdown(f"<div class='hof-strip'>👑 <strong>Hall of Fame:</strong> {hof}</div>", unsafe_allow_html=True)
         render_ringside_corner(active_league, all_leagues, active_user)
 
+    with st.expander("ℹ️ How Scoring Works (5 + 3 + 5 pts • 2X Main Events)", expanded=False):
+        st.markdown("• **+5 PTS** Correct Fight Winner &nbsp;•&nbsp; **+3 PTS** Exact Method (`KO/TKO` or `Decision`) &nbsp;•&nbsp; **+5 PTS** Exact KO Round Group (`1–4`, `5–8`, `9–12`) &nbsp;•&nbsp; **🔥 2X Double Points** on Main Events!")
+
     sel_dates = [x.replace("DATE:", "", 1) for x in (all_leagues.get(active_league, {}).get("selected_fights") or "").split(",") if x.strip().startswith("DATE:")]
     card_fights = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == active_league or (active_league != "GLOBAL" and (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and (not sel_dates or get_tiered_date_bucket(f.get("lock_time"))[0] in sel_dates))]
     open_card = sorted([f for f in card_fights if f.get("status") == "OPEN" and not is_locked(f.get("lock_time"))], key=lambda x: str(x.get("lock_time") or ""))
@@ -167,13 +183,19 @@ elif current_tab == "🥊 Card":
                 ex_p = my_picks_map.get(fid, {})
                 is_2x = is_double_points_fight(f)
                 badge_2x = "<span class='badge-pill' style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;margin-left:5px;'>🔥 2X PTS</span>" if is_2x else ""
+                wt_lbl = clean_title_text(f.get("weight_class"))
+                ti_lbl = clean_title_text(f.get("title_info"))
+                div_str = " • ".join([x for x in [wt_lbl, ti_lbl] if x])
+                div_html = f"<div style='font-size:10.5px;color:#e5c158;font-weight:700;margin-top:2px;'>🏆 {div_str}</div>" if div_str else ""
+                rec_a_html = f"<div style='font-size:10.5px;color:#94a3b8;'>({f['record_a']})</div>" if f.get("record_a") else ""
+                rec_b_html = f"<div style='font-size:10.5px;color:#94a3b8;'>({f['record_b']})</div>" if f.get("record_b") else ""
                 red_o, blue_o = get_split_fighter_odds(f["fighter_a"], f["fighter_b"], odds_map)
                 st.markdown(
                     f"<div style='display:flex;justify-content:space-between;align-items:center;margin-top:8px;'>"
-                    f"<span style='font-size:11px;color:#94a3b8;font-weight:700;'>{f.get('event_name') or 'Pro Fight Night'} • {format_fight_times(f.get('lock_time'))}</span>"
+                    f"<div><span style='font-size:11px;color:#94a3b8;font-weight:700;'>{f.get('event_name') or 'Pro Fight Night'} • {format_fight_times(f.get('lock_time'))}</span>{div_html}</div>"
                     f"<div>{get_countdown_badge(f.get('lock_time'), f.get('status'))}{badge_2x}</div></div>"
-                    f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div>{red_o}</div>"
-                    f"<div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div>{blue_o}</div></div>",
+                    f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div>{rec_a_html}{red_o}</div>"
+                    f"<div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div>{rec_b_html}{blue_o}</div></div>",
                     unsafe_allow_html=True,
                 )
                 render_crowd_bar(f, all_picks)
@@ -200,6 +222,13 @@ elif current_tab == "🥊 Card":
                     clear_db_cache()
                     show_confirmation_modal(active_user, active_league, pending_upserts, fight_lookup, all_leagues.get(active_league, {}).get("invite_code", ""))
 
+    recent_fin = sorted([f for f in card_fights if f.get("status") == "FINISHED"], key=lambda x: str(x.get("lock_time") or ""), reverse=True)[:8]
+    if recent_fin:
+        with st.expander(f"✅ Recent Official Results ({len(recent_fin)})", expanded=False):
+            for rf in recent_fin:
+                rd_s = f" (Rd {rf['actual_round']})" if rf.get("actual_method") == "KO/TKO" and rf.get("actual_round") else ""
+                st.markdown(f"<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:8px;padding:6px 10px;margin-bottom:5px;display:flex;justify-content:space-between;font-size:11.5px;'><span style='color:#cbd5e1;'>{rf['fighter_a']} vs {rf['fighter_b']}</span><span style='color:#10b981;font-weight:800;'>🏆 {rf.get('actual_winner', '')} • {rf.get('actual_method', '')}{rd_s}</span></div>", unsafe_allow_html=True)
+
     render_concierge_setup_box(all_leagues, key_prefix="card_btm", show_banner=True)
 elif current_tab == "📋 Slip":
     if not is_logged_in:
@@ -207,7 +236,8 @@ elif current_tab == "📋 Slip":
     else:
         u_rows = [p for p in all_picks if p["username"].lower() == active_user.lower() and (p.get("league_code") or "GLOBAL").upper() == active_league]
         summ = compute_player_summary(u_rows, fight_lookup)
-        st.markdown(f"<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#0b0e14;border:1px solid #d4af37;border-radius:12px;padding:8px;text-align:center;margin-bottom:8px;'><div><div style='font-size:10px;color:#94a3b8;'>POINTS</div><div style='font-size:18px;font-weight:900;color:#e5c158;'>{summ['pts']}</div></div><div><div style='font-size:10px;color:#94a3b8;'>EXACT</div><div style='font-size:18px;font-weight:900;color:#10b981;'>{summ['exact']}</div></div><div><div style='font-size:10px;color:#94a3b8;'>WINNERS</div><div style='font-size:18px;font-weight:900;color:#fff;'>{summ['wins']}/{summ['scored']}</div></div><div><div style='font-size:10px;color:#94a3b8;'>ACCURACY</div><div style='font-size:18px;font-weight:900;color:#60a5fa;'>{summ['acc']}%</div></div></div>", unsafe_allow_html=True)
+        stk_html = f"<div style='text-align:center;font-size:11.5px;color:#f97316;font-weight:800;margin-bottom:6px;'>🔥 Current Winning Streak: {summ['streak']} in a row!</div>" if summ["streak"] >= 2 else ""
+        st.markdown(f"<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:#0b0e14;border:1px solid #d4af37;border-radius:12px;padding:8px;text-align:center;margin-bottom:6px;'><div><div style='font-size:10px;color:#94a3b8;'>POINTS</div><div style='font-size:18px;font-weight:900;color:#e5c158;'>{summ['pts']}</div></div><div><div style='font-size:10px;color:#94a3b8;'>EXACT</div><div style='font-size:18px;font-weight:900;color:#10b981;'>{summ['exact']}</div></div><div><div style='font-size:10px;color:#94a3b8;'>WINNERS</div><div style='font-size:18px;font-weight:900;color:#fff;'>{summ['wins']}/{summ['scored']}</div></div><div><div style='font-size:10px;color:#94a3b8;'>ACCURACY</div><div style='font-size:18px;font-weight:900;color:#60a5fa;'>{summ['acc']}%</div></div></div>{stk_html}", unsafe_allow_html=True)
         if u_rows:
             slip_txt = build_share_slip_text(active_user, active_league, u_rows, fight_lookup, all_leagues.get(active_league, {}).get("invite_code", ""))
             st.link_button("📲 Share Slip on WhatsApp", build_whatsapp_url(slip_txt), type="primary", use_container_width=True)
