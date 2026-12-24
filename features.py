@@ -609,11 +609,18 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             if cu and cu.lower() not in {"system", "admin", "global"}:
                 users_map.setdefault(cu.lower(), cu)
             for t in str(lg.get("members") or "").split("|"):
+                t = t.strip()
+                if not t or t.startswith(("NOTE:", "PRMREQ:")):
+                    continue
                 if t.startswith("AUTH:"):
                     parts = t.split(":", 2)
-                    if len(parts) >= 2 and parts[1].strip():
-                        u = parts[1].strip()
-                        users_map.setdefault(u.lower(), u)
+                    u = parts[1].strip() if len(parts) >= 2 else ""
+                elif t.startswith("MEMBER:"):
+                    u = t.split(":", 1)[1].strip()
+                else:
+                    u = t
+                if u and u.lower() not in {"system", "admin", "global"}:
+                    users_map.setdefault(u.lower(), u)
 
         all_users = sorted(users_map.values(), key=lambda x: x.lower())
         if all_users:
@@ -630,7 +637,18 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 supabase.table("picks").delete().ilike("username", pu).execute()
                 for lc, lg in all_leagues.items():
                     raw_m = str(lg.get("members") or "")
-                    toks = [t for t in raw_m.split("|") if t and not (t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == pu.lower())]
+                    toks = []
+                    for t in raw_m.split("|"):
+                        t = t.strip()
+                        if not t:
+                            continue
+                        if t.startswith("AUTH:") and len(t.split(":", 2)) >= 2 and t.split(":", 2)[1].strip().lower() == pu.lower():
+                            continue
+                        if t.startswith("MEMBER:") and t.split(":", 1)[1].strip().lower() == pu.lower():
+                            continue
+                        if t.lower() == pu.lower():
+                            continue
+                        toks.append(t)
                     if "|".join(toks) != raw_m:
                         supabase.table("leagues").update({"members": "|".join(toks)}).eq("league_name", lc).execute()
                 clear_db_cache()
