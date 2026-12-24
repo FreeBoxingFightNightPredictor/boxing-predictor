@@ -1,218 +1,202 @@
 import os
 import re
-import random
 import hashlib
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from email.mime.application import MIMEApplication
-import streamlit as st
+import requests
+from datetime import datetime, timezone, timedelta
 from supabase import create_client
 
-SUPABASE_URL = st.secrets.get("SUPABASE_URL", os.environ.get("SUPABASE_URL", ""))
-SUPABASE_KEY = st.secrets.get("SUPABASE_KEY", os.environ.get("SUPABASE_KEY", ""))
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "").strip()
+ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if (SUPABASE_URL and SUPABASE_KEY) else None
 
-@st.cache_data(ttl=25, show_spinner=False)
-def load_data():
-    if not supabase:
-        return [], {}, []
+ODDS_HOST = "api." + "the-odds-api." + "com"
+ESPN_API_HOST = "site." + "api." + "espn." + "com"
+
+WEIGHT_DIVISIONS = [
+    ("super-heavyweight", "Super-Heavyweight"), ("heavyweight", "Heavyweight"),
+    ("bridgerweight", "Bridgerweight"), ("cruiserweight", "Cruiserweight"),
+    ("light-heavyweight", "Light-Heavyweight"), ("light heavyweight", "Light-Heavyweight"),
+    ("super-middleweight", "Super-Middleweight"), ("super middleweight", "Super-Middleweight"),
+    ("middleweight", "Middleweight"),
+    ("super-welterweight", "Super-Welterweight"), ("light-middleweight", "Super-Welterweight"),
+    ("welterweight", "Welterweight"),
+    ("super-lightweight", "Super-Lightweight"), ("light-welterweight", "Super-Lightweight"),
+    ("lightweight", "Lightweight"),
+    ("super-featherweight", "Super-Featherweight"), ("junior lightweight", "Super-Featherweight"),
+    ("featherweight", "Featherweight"),
+    ("super-bantamweight", "Super-Bantamweight"), ("junior featherweight", "Super-Bantamweight"),
+    ("bantamweight", "Bantamweight"),
+    ("super-flyweight", "Super-Flyweight"), ("flyweight", "Flyweight"),
+    ("light-flyweight", "Light-Flyweight"), ("minimumweight", "Minimumweight"), ("strawweight", "Strawweight"),
+]
+
+def normalize_name(name):
+    return re.sub(r"[^a-z0-9 ]", "", (name or "").lower()).strip()
+
+def extract_weight_and_titles(row_text):
+    low = (row_text or "").lower()
+    weight_found = next((label for kw, label in WEIGHT_DIVISIONS if kw in low), "")
+    belts = [b for b in ["WBA", "WBC", "IBF", "WBO", "IBO", "The Ring", "British", "Commonwealth", "European", "BBBofC"] if re.search(rf"\b{re.escape(b.lower())}\b", low)]
+    title_str = ""
+    if belts:
+        belt_lbl = "/".join(belts)
+        title_str = f"{belt_lbl} {'Interim ' if 'interim' in low else ''}World Title" if any(b in belts for b in ["WBA", "WBC", "IBF", "WBO", "The Ring"]) else f"{belt_lbl} Title"
+    return weight_found, title_str
+def fetch_espn_bouts():
+    bouts, seen_ids, now_utc = [], set(), datetime.now(timezone.utc)
+    url = f"https://{ESPN_API_HOST}/apis/site/v2/sports/boxing/scoreboard"
+    for wk in range(4):
+        s_dt = now_utc - timedelta(days=2) + timedelta(days=wk * 7)
+        e_dt = s_dt + timedelta(days=7)
+        try:
+            res = requests.get(url, params={"dates": f"{s_dt.strftime('%Y%m%d')}-{e_dt.strftime('%Y%m%d')}", "limit": 100}, timeout=15)
+            if res.status_code != 200:
+                continue
+            for ev in (res.json().get("events") or []):
+                ev_title = (ev.get("name") or ev.get("shortName") or "Pro Fight Night").strip()
+                for comp in (ev.get("competitions") or []):
+                    cid = str(comp.get("id") or "")
+                    if cid and cid in seen_ids:
+                        continue
+                    fighters = comp.get("competitors") or []
+                    if len(fighters) < 2:
+                        continue
+                    fa = (fighters[0].get("athlete", {}).get("displayName") or fighters[0].get("team", {}).get("displayName") or "").strip()
+                    fb = (fighters[1].get("athlete", {}).get("displayName") or fighters[1].get("team", {}).get("displayName") or "").strip()
+                    if len(fa) < 3 or len(fb) < 3:
+                        continue
+                    if cid:
+                        seen_ids.add(cid)
+                    rec_a = next((r.get("summary", "") for r in (fighters[0].get("records") or []) if r.get("summary")), "")
+                    rec_b = next((r.get("summary", "") for r in (fighters[1].get("records") or []) if r.get("summary")), "")
+                    dt_raw = comp.get("date") or ev.get("date") or ""
+                    try:
+                        dt_obj = datetime.fromisoformat(dt_raw.replace("Z", "+00:00"))
+                    except Exception:
+                        continue
+                    venue_name = (comp.get("venue") or {}).get("fullName") or ""
+                    bcasts = [b.get("names", [""])[0] for b in (comp.get("broadcasts") or []) if b.get("names")]
+                    tv_str = f"📺 {bcasts[0]}" if bcasts else ""
+                    ev_parts = [p for p in [venue_name or ev_title, tv_str] if p]
+                    notes = " ".join(n.get("headline", "") for n in (comp.get("notes") or []))
+                    w_cls, t_inf = extract_weight_and_titles(f"{notes} {ev_title}")
+                    st_type = (comp.get("status") or {}).get("type") or {}
+                    is_done = bool(st_type.get("completed"))
+                    winner_name, method_str, round_num = "", "", None
+                    if is_done:
+                        w_obj = next((c for c in fighters if c.get("winner")), None)
+                        if w_obj:
+                            winner_name = (w_obj.get("athlete", {}).get("displayName") or "").strip()
+                        elif st_type.get("description", "").lower() in ["draw", "majority draw", "split draw"]:
+                            winner_name = "Draw"
+                        det = (st_type.get("detail") or st_type.get("shortDetail") or "").upper()
+                        if any(k in det for k in ["KO", "TKO", "RTD"]):
+                            method_str = "KO/TKO"
+                            rm = re.search(r"(?:R|RD|ROUND)\s*0?([1-9]|1[0-2])", det)
+                            round_num = int(rm.group(1)) if rm else None
+                        elif any(k in det for k in ["UD", "SD", "MD", "DEC", "PTS"]):
+                            method_str = "Decision"
+                        else:
+                            method_str = "Official Result"
+                    bouts.append({"id": f"espn-{cid or hashlib.md5(f'{normalize_name(fa)}-{normalize_name(fb)}'.encode()).hexdigest()[:12]}", "event_name": " • ".join(ev_parts) if ev_parts else "Pro Fight Night", "fighter_a": fa, "fighter_b": fb, "record_a": rec_a, "record_b": rec_b, "weight_class": w_cls, "title_info": t_inf, "lock_time": dt_obj.isoformat(), "completed": is_done, "winner": winner_name, "method": method_str, "round": round_num})
+        except Exception as e:
+            print(f"ESPN week {wk} error: {e}")
+    print(f"ESPN API parsed {len(bouts)} bouts.")
+    return bouts
+def calc_implied_pct(dec_odds):
     try:
-        f_res = supabase.table("fights").select("*").order("lock_time").execute().data or []
-        l_res = supabase.table("leagues").select("*").execute().data or []
-        p_res = supabase.table("picks").select("*").execute().data or []
-        lg_map = {str(r["league_name"]).strip().upper(): r for r in l_res if r.get("league_name")}
-        return f_res, lg_map, p_res
+        val = float(dec_odds)
+        return f"{val:.2f} ({round((1.0 / val) * 100)}%)" if val > 1.0 else ""
     except Exception:
-        return [], {}, []
+        return ""
 
-def clear_db_cache():
-    load_data.clear()
-
-def send_admin_alert_email(subject, body, to_override="", pdf_bytes=None, pdf_filename="poster.pdf"):
-    to_addr = (to_override or st.secrets.get("ADMIN_EMAIL", os.environ.get("ADMIN_EMAIL", ""))).strip()
-    smtp_user = st.secrets.get("SMTP_USER", os.environ.get("SMTP_USER", "")).strip()
-    smtp_pass = st.secrets.get("SMTP_PASS", os.environ.get("SMTP_PASS", "")).strip()
-    if not (to_addr and smtp_user and smtp_pass):
-        return False
+def sync_upcoming_odds(existing_map):
+    sport_keys = ["boxing_boxing"]
     try:
-        msg = MIMEMultipart()
-        msg["Subject"] = subject
-        msg["From"] = smtp_user
-        msg["To"] = to_addr
-        msg.attach(MIMEText(body, "plain", "utf-8"))
-        if pdf_bytes:
-            part = MIMEApplication(pdf_bytes, _subtype="pdf")
-            part.add_header("Content-Disposition", "attachment", filename=pdf_filename)
-            msg.attach(part)
-        smtp_host = "smtp." + "gmail." + "com"
-        with smtplib.SMTP_SSL(smtp_host, 465, timeout=10) as s:
-            s.login(smtp_user, smtp_pass)
-            s.send_message(msg)
-        return True
+        sp_res = requests.get(f"https://{ODDS_HOST}/v4/sports", params={"apiKey": ODDS_API_KEY}, timeout=15)
+        if sp_res.status_code == 200:
+            found_keys = [s["key"] for s in (sp_res.json() or []) if "boxing" in (s.get("key", "") + s.get("group", "")).lower() and s.get("active")]
+            if found_keys:
+                sport_keys = found_keys
+            print(f"Active boxing sport keys: {sport_keys}")
     except Exception:
-        return False
-def hash_pw(raw_pw):
-    return hashlib.sha256(str(raw_pw or "").strip().encode("utf-8")).hexdigest()[:24]
-
-def _all_hash_variants(raw_str):
-    s = str(raw_str or "").strip()
-    if not s:
-        return set()
-    full = hashlib.sha256(s.encode("utf-8")).hexdigest()
-    return {s, full, full[:16], full[:24], full[:32]}
-
-def pack_pin_and_recovery(raw_pin, raw_rec=""):
-    ph = hash_pw(raw_pin)
-    rc = str(raw_rec or "").strip().lower()
-    if rc:
-        return f"{ph}~R:{hash_pw(rc)}"
-    return ph
-
-def unpack_pin_and_recovery(packed_str):
-    s = str(packed_str or "").strip()
-    if "~R:" in s:
-        p_part, r_part = s.split("~R:", 1)
-        return p_part, r_part
-    return s, ""
-
-def check_pw(raw_input, saved_pins_set):
-    if not raw_input or not saved_pins_set:
-        return False
-    cands = _all_hash_variants(raw_input)
-    for sp in saved_pins_set:
-        p_hash, _ = unpack_pin_and_recovery(sp)
-        if p_hash and p_hash in cands:
-            return True
-    return False
-
-def has_recovery_set(saved_pins_set):
-    return any(unpack_pin_and_recovery(sp)[1] for sp in (saved_pins_set or []))
-
-def check_recovery_word(raw_word, saved_pins_set):
-    if not raw_word or not saved_pins_set:
-        return False
-    cands = _all_hash_variants(str(raw_word).strip().lower())
-    return any(unpack_pin_and_recovery(sp)[1] in cands for sp in saved_pins_set)
-def generate_invite_code():
-    return f"BOX-{random.randint(100000, 999999)}"
-
-def is_clean_name(name_str):
-    s = str(name_str or "").strip()
-    return bool(3 <= len(s) <= 20 and re.match(r"^[A-Za-z0-9_ ]+$", s))
-
-def find_existing_nickname(target_nick, all_picks, all_leagues):
-    tn = str(target_nick or "").strip().lower()
-    if not tn:
-        return None, set()
-    canon = None
-    pins = set()
-    for p in all_picks:
-        u = str(p.get("username") or "").strip()
-        if u.lower() == tn:
-            canon = canon or u
-            if p.get("pin"):
-                pins.add(str(p["pin"]))
-    for k, lg in all_leagues.items():
-        if k == "GLOBAL" or k.startswith("REQ_"):
+        pass
+    raw_events = []
+    for sk in sport_keys:
+        res = requests.get(f"https://{ODDS_HOST}/v4/sports/{sk}/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us,eu,au", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
+        print(f"Odds API ({sk}) status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
+        if res.status_code == 200:
+            raw_events.extend(res.json() or [])
+    cutoff_utc = datetime.now(timezone.utc) - timedelta(hours=2)
+    existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
+    upserted = 0
+    for ev in raw_events:
+        fid, fa, fb, commence = ev.get("id"), (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip(), ev.get("commence_time")
+        if not (fid and fa and fb and commence):
             continue
-        raw_mem = str(lg.get("members") or "")
-        for tok in raw_mem.split("|"):
-            if tok.startswith("AUTH:"):
-                parts = tok.split(":", 2)
-                if len(parts) == 3 and parts[1].strip().lower() == tn:
-                    canon = canon or parts[1].strip()
-                    if parts[2]:
-                        pins.add(parts[2])
-    return canon, pins
-def record_league_member(league_code, username, all_leagues, packed_pin=""):
-    if not supabase or not username:
-        return
-    ul = username.strip().lower()
-    existing_packed = packed_pin
-    for k, lg in all_leagues.items():
-        if k == "GLOBAL" or k.startswith("REQ_"):
+        try:
+            if datetime.fromisoformat(commence.replace("Z", "+00:00")) <= cutoff_utc:
+                continue
+        except Exception:
             continue
-        for tok in str(lg.get("members") or "").split("|"):
-            if tok.startswith("AUTH:"):
-                parts = tok.split(":", 2)
-                if len(parts) == 3 and parts[1].strip().lower() == ul and "~R:" in parts[2]:
-                    if not existing_packed or "~R:" not in existing_packed:
-                        existing_packed = parts[2]
-    if not league_code or league_code == "GLOBAL" or league_code.startswith("REQ_"):
-        return
-    lg = all_leagues.get(league_code)
-    if not lg:
-        return
-    raw_mem = str(lg.get("members") or "")
-    toks = [t for t in raw_mem.split("|") if t]
-    toks = [t for t in toks if not (t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == ul)]
-    toks.append(f"AUTH:{username.strip()}:{existing_packed}")
-    supabase.table("leagues").update({"members": "|".join(toks)}).eq("league_name", league_code).execute()
-    clear_db_cache()
-
-def get_user_local_leagues(username, all_picks, all_leagues):
-    ul = str(username or "").strip().lower()
-    found = set()
-    for p in all_picks:
-        lc = (p.get("league_code") or "GLOBAL").strip().upper()
-        if lc != "GLOBAL" and not lc.startswith("REQ_") and str(p.get("username") or "").strip().lower() == ul:
-            found.add(lc)
-    for k, lg in all_leagues.items():
-        if k == "GLOBAL" or k.startswith("REQ_"):
+        prices_a = [float(o["price"]) for bm in ev.get("bookmakers", []) for m in bm.get("markets", []) if m.get("key") == "h2h" for o in m.get("outcomes", []) if o.get("name") == fa and o.get("price")]
+        prices_b = [float(o["price"]) for bm in ev.get("bookmakers", []) for m in bm.get("markets", []) if m.get("key") == "h2h" for o in m.get("outcomes", []) if o.get("name") == fb and o.get("price")]
+        pair_k = frozenset([normalize_name(fa), normalize_name(fb)])
+        old_row = existing_map.get(fid) or existing_by_pair.get(pair_k) or {}
+        if old_row.get("status") in ["FINISHED", "CANCELLED"]:
             continue
-        if str(lg.get("creator_username") or "").strip().lower() == ul:
-            found.add(k)
-        for tok in str(lg.get("members") or "").split("|"):
-            if tok.startswith("AUTH:") and tok.split(":", 2)[1].strip().lower() == ul:
-                found.add(k)
-    return sorted(found)
+        target_id = old_row.get("id") or fid
+        raw_title = (ev.get("sport_title") or "").strip()
+        clean_ev = old_row.get("event_name") or (raw_title if raw_title.lower() not in ["", "boxing"] else "Pro Fight Night")
+        clean_old_wt = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", old_row.get("weight_class") or "", flags=re.IGNORECASE).strip()
+        payload = {"id": target_id, "event_name": clean_ev, "fighter_a": old_row.get("fighter_a") or fa, "fighter_b": old_row.get("fighter_b") or fb, "lock_time": old_row.get("lock_time") or commence, "status": old_row.get("status") or "OPEN", "league_scope": old_row.get("league_scope") or "GLOBAL", "odds_a": (calc_implied_pct(sum(prices_a) / len(prices_a)) if prices_a else "") or old_row.get("odds_a") or "", "odds_b": (calc_implied_pct(sum(prices_b) / len(prices_b)) if prices_b else "") or old_row.get("odds_b") or "", "record_a": old_row.get("record_a") or "", "record_b": old_row.get("record_b") or "", "weight_class": clean_old_wt, "title_info": old_row.get("title_info") or ""}
+        supabase.table("fights").upsert(payload, on_conflict="id").execute()
+        existing_map[target_id] = payload
+        existing_by_pair[pair_k] = payload
+        upserted += 1
+    print(f"Synced {upserted} Odds API fights.")
 
-def get_league_roster(league_code, all_leagues, all_picks):
-    if league_code == "GLOBAL" or league_code.startswith("REQ_"):
-        return []
-    lg = all_leagues.get(league_code, {})
-    roster = {}
-    cr = str(lg.get("creator_username") or "").strip()
-    if cr:
-        roster[cr.lower()] = cr
-    for tok in str(lg.get("members") or "").split("|"):
-        if tok.startswith("AUTH:"):
-            nm = tok.split(":", 2)[1].strip()
-            if nm:
-                roster.setdefault(nm.lower(), nm)
-    for p in all_picks:
-        if (p.get("league_code") or "").strip().upper() == league_code:
-            nm = str(p.get("username") or "").strip()
-            if nm:
-                roster.setdefault(nm.lower(), nm)
-    return list(roster.values())
+def sync_espn_bouts(existing_map, bouts_list):
+    now_utc = datetime.now(timezone.utc)
+    start_win, end_win = now_utc - timedelta(hours=4), now_utc + timedelta(days=90)
+    existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
+    added, graded = 0, 0
+    for eb in bouts_list:
+        pair_k = frozenset([normalize_name(eb["fighter_a"]), normalize_name(eb["fighter_b"])])
+        old_row = existing_map.get(eb["id"]) or existing_by_pair.get(pair_k)
+        if old_row:
+            if eb["completed"] and eb["winner"] and old_row.get("status") not in ["FINISHED", "CANCELLED"]:
+                supabase.table("fights").update({"status": "FINISHED", "actual_winner": eb["winner"], "actual_method": eb["method"], "actual_round": eb["round"]}).eq("id", old_row["id"]).execute()
+                graded += 1
+            elif not eb["completed"] and old_row.get("status") == "OPEN":
+                upd = {}
+                if eb["record_a"] and not old_row.get("record_a"):
+                    upd["record_a"] = eb["record_a"]
+                if eb["record_b"] and not old_row.get("record_b"):
+                    upd["record_b"] = eb["record_b"]
+                if eb["weight_class"] and not old_row.get("weight_class"):
+                    upd["weight_class"] = eb["weight_class"]
+                if eb["title_info"] and not old_row.get("title_info"):
+                    upd["title_info"] = eb["title_info"]
+                if upd:
+                    supabase.table("fights").update(upd).eq("id", old_row["id"]).execute()
+        elif not eb["completed"]:
+            try:
+                dt_b = datetime.fromisoformat(eb["lock_time"].replace("Z", "+00:00"))
+                if not (start_win <= dt_b <= end_win):
+                    continue
+            except Exception:
+                continue
+            payload = {"id": eb["id"], "event_name": eb["event_name"], "fighter_a": eb["fighter_a"], "fighter_b": eb["fighter_b"], "lock_time": eb["lock_time"], "status": "OPEN", "league_scope": "GLOBAL", "record_a": eb["record_a"], "record_b": eb["record_b"], "weight_class": eb["weight_class"], "title_info": eb["title_info"]}
+            supabase.table("fights").upsert(payload, on_conflict="id").execute()
+            existing_map[eb["id"]] = payload
+            existing_by_pair[pair_k] = payload
+            added += 1
+    print(f"ESPN Sync: added {added} extra bouts, graded {graded} completed bouts.")
 
-def update_user_credentials_everywhere(username, new_packed_pin, all_leagues):
-    if not supabase:
-        return
-    ul = username.strip().lower()
-    supabase.table("picks").update({"pin": new_packed_pin}).ilike("username", username.strip()).execute()
-    for k, lg in all_leagues.items():
-        if k == "GLOBAL" or k.startswith("REQ_"):
-            continue
-        raw_mem = str(lg.get("members") or "")
-        toks = [t for t in raw_mem.split("|") if t]
-        changed = False
-        for i, t in enumerate(toks):
-            if t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == ul:
-                toks[i] = f"AUTH:{t.split(':', 2)[1].strip()}:{new_packed_pin}"
-                changed = True
-        if changed:
-            supabase.table("leagues").update({"members": "|".join(toks)}).eq("league_name", k).execute()
-    clear_db_cache()
-
-def leave_local_league(league_code, username, all_leagues):
-    if not supabase or league_code == "GLOBAL" or league_code.startswith("REQ_"):
-        return
-    lg = all_leagues.get(league_code, {})
-    ul = username.strip().lower()
-    toks = [t for t in str(lg.get("members") or "").split("|") if t and not (t.startswith("AUTH:") and t.split(":", 2)[1].strip().lower() == ul)]
-    supabase.table("leagues").update({"members": "|".join(toks)}).eq("league_name", league_code).execute()
-    supabase.table("picks").delete().eq("league_code", league_code).ilike("username", username.strip()).execute()
-    clear_db_cache()
+if __name__ == "__main__":
+    if supabase and ODDS_API_KEY:
+        existing_map = {r["id"]: r for r in (supabase.table("fights").select("*").execute().data or [])}
+        sync_upcoming_odds(existing_map)
+        sync_espn_bouts(existing_map, fetch_espn_bouts())
