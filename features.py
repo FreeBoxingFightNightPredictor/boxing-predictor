@@ -284,14 +284,19 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                 c_date = ev_dt_val.strftime("%a %d %b %Y")
                 pkg_opts = st.multiselect(
                     "What would you like included?",
-                    ["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards", "🤝 Local Sponsor Banner Rotation", "🎛️ Live Ringside Host Control Link"],
-                    default=["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards", "🎛️ Live Ringside Host Control Link"],
+                st.markdown(
+                    "<div style='background:#121622;border:1px solid rgba(212,175,55,0.45);border-radius:10px;padding:8px 11px;margin:4px 0 8px 0;font-size:11.5px;color:#e2e8f0;'>"
+                    "<strong style='color:#e5c158;'>✅ All Included Free in Your Show Pack:</strong><br/>"
+                    "📱 Mobile QR Running Order • 🖨️ A4 QR Wall Poster & Table Cards • 🎛️ Live Ringside Host Control • 🤝 Sponsor Banner Rotation"
+                    "</div>",
+                    unsafe_allow_html=True,
                 )
                 c_spon = st.text_input("Show Sponsor(s) / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding • The Crown Pub").strip()
-                c_note = st.text_area(
-                    "🥊 Bout Running Order (Main Event at Top, Followed by Undercard)",
-                    height=140,
-                    placeholder="List bouts in order (add [2X] on Main Event so it pins to #1 at the top):\nTommy Miller vs Billy Carter [2X]\nJack Reed vs Ollie Shaw\nAlfie Cole vs Harry Webb\n\nOr upload a photo/PDF of your bout sheet above!",
+                c_main = st.text_input("🔥 Main Event (Pinned #1 at the Top)", placeholder="e.g. Tommy Miller vs Billy Carter").strip()
+                c_undercard = st.text_area(
+                    "🥊 Rest of the Bout Order (One Fight Per Line — Optional)",
+                    height=115,
+                    placeholder="Jack Reed vs Ollie Shaw\nAlfie Cole vs Harry Webb\n\n(Or just upload a photo/PDF of your bout sheet above!)",
                 ).strip()
                 tip_choice = st.selectbox("Optional Promoter Support:", ["🆓 Free Grassroots Gym / Club Setup", "🛎️ We left a tip in the Ringside Tip Jar", "🤝 Local Sponsor is covering a Tip"])
                 if st.form_submit_button("📩 Request Digital Fight Card & QR Pack", type="primary", use_container_width=True):
@@ -309,7 +314,10 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                                 up_bout_sheet.seek(0)
                                 bs_prev_b64 = encode_logo_to_b64(up_bout_sheet, max_px=700)
                         req_id = f"REQ_{int(datetime.now().timestamp())}"
-                        full_note = f"{tip_choice} • {', '.join(pkg_opts)}".strip(" •")
+                        clean_main = re.sub(r"\[2X\]", "", c_main, flags=re.I).strip()
+                        bout_parts = ([f"{clean_main} [2X]"] if clean_main else []) + ([c_undercard] if c_undercard else [])
+                        c_note = "\n".join(bout_parts).strip()
+                        full_note = f"{tip_choice} • Full Show Pack (QR Running Order, A4 Poster, Table Cards, Live Host Control & Sponsor Rotation)"
                         req_meta = json.dumps({"org": c_org, "type": v_type, "name": c_name, "email": c_email, "date": c_date, "note": full_note, "bouts": c_note, "bs_name": bs_fname, "bs_img": bs_prev_b64})
                         brand_blob = pack_league_branding(c_prize[:80], cl_b64, c_spon[:90], sp_b64, [], req_meta)
                         if supabase:
