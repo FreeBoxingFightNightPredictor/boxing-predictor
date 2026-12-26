@@ -66,7 +66,7 @@ def render_footer():
 
     f1, f2 = st.columns(2)
     f1.link_button("🛒 Browse All Boxing Gear (Amazon UK)", AMAZON_URL, use_container_width=True)
-    f2.link_button("☕ Support Final Bell on Ko-fi", TIP_JAR_URL, use_container_width=True)
+    f2.link_button("🔔 Drop a Tip in the Ringside Jar", TIP_JAR_URL, use_container_width=True)
     st.caption("As an Amazon Associate I earn from qualifying purchases • 100% Free Skill-Based Predictor (No Real-Money Gambling)")
 
 def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_players, logo_b64="", spon_txt="", slogo_b64="", extra_sp=None):
