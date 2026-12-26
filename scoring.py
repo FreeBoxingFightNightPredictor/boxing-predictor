@@ -65,10 +65,19 @@ def format_fight_times(lock_time_str):
     et = dt.astimezone(ZoneInfo("America/New_York"))
     return f"{uk.strftime('%a %d %b • %H:%M')} UK ({et.strftime('%I:%M%p').lstrip('0')} ET)"
 
-def get_tiered_date_bucket(lock_time_str):
-    dt = _parse_iso_dt(lock_time_str)
-    if not dt:
-        return ("Y-9999", "📅 TBD", "9999-12-31")
+def get_tiered_date_bucket(iso_utc_str):
+    try:
+        dt_uk = datetime.fromisoformat(str(iso_utc_str).replace(" ", "T").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/London"))
+        now_uk = datetime.now(ZoneInfo("Europe/London"))
+        days_diff = (dt_uk.date() - now_uk.date()).days
+
+        if days_diff < 0:
+            return "ARCHIVE", "🗄️ Past Cards"
+        if days_diff <= 14:
+            return dt_uk.strftime("%Y-%m-%d"), f"🥊 {dt_uk.strftime('%a %d %b')}"
+        return dt_uk.strftime("%Y-%m"), f"🗓️ {dt_uk.strftime('%b %Y')}"
+    except Exception:
+        return "9999-12-31", "🗓️ TBC"
     uk = dt.astimezone(ZoneInfo("Europe/London"))
     now_uk = datetime.now(ZoneInfo("Europe/London"))
     exact_d = uk.strftime("%Y-%m-%d")
