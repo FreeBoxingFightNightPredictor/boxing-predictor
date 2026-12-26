@@ -94,84 +94,110 @@ if qp_league and qp_host and qp_key and qp_league in all_leagues and not st.sess
 
 if qp_view == "card":
     cd_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
-    cd_info = all_leagues.get(cd_lg, {})
-    cd_prize, cd_logo, cd_spon, cd_slogo, cd_ex, cd_hof = unpack_league_branding(cd_info.get("prize_note", ""))
-    cd_badge_b64 = cd_logo or get_default_brand_logo_b64()
-    cd_title = f"{cd_lg} • OFFICIAL RUNNING ORDER" if cd_lg != "GLOBAL" else "FINAL BELL • FIGHT NIGHT PROGRAMME"
-    cd_sub = cd_prize if cd_prize else "LIVE SHOW PROGRAMME • MAIN EVENT AT TOP"
+    if "card_sig" not in st.session_state:
+        st.session_state["card_sig"] = get_tv_state_sig(cd_lg)
 
-    st.markdown(
-        f"<div style='display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px;padding:10px 14px;margin-bottom:8px;'>"
-        f"<img src='data:image/png;base64,{cd_badge_b64}' style='height:54px;width:54px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
-        f"<div style='min-width:0;'>"
-        f"<div style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.6px;'>🥊 {cd_sub.upper()}</div>"
-        f"<div style='font-family:Cinzel,serif;font-size:19px;font-weight:900;color:#fff;line-height:1.15;margin-top:2px;'>{cd_title}</div>"
-        f"</div></div>",
-        unsafe_allow_html=True,
-    )
-    if cd_spon or cd_slogo or cd_ex or cd_hof:
-        render_league_branding(cd_lg, "", "", cd_spon, cd_slogo, cd_ex, cd_hof)
+    @st.fragment(run_every=8)
+    def live_show_programme():
+        new_sig = get_tv_state_sig(cd_lg)
+        if new_sig and new_sig != st.session_state.get("card_sig"):
+            st.session_state["card_sig"] = new_sig
+            clear_db_cache()
+            st.rerun()
 
-    if cd_lg == "GLOBAL":
-        card_bouts = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] in ["OPEN", "FINISHED"]]
-    else:
-        sel_toks = [x.strip() for x in (cd_info.get("selected_fights") or "").split(",") if x.strip()]
-        c_ids = {x for x in sel_toks if not x.startswith("DATE:")}
-        s_dts = {x.replace("DATE:", "", 1) for x in sel_toks if x.startswith("DATE:")}
-        card_bouts = [f for f in all_fights if ((f.get("league_scope") or "").upper() == cd_lg or f["id"] in c_ids or ((f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and get_tiered_date_bucket(f.get("lock_time"))[0] in s_dts))]
+        f_live, l_live, _ = load_data()
+        cd_info = l_live.get(cd_lg, {})
+        cd_prize, cd_logo, cd_spon, cd_slogo, cd_ex, cd_hof = unpack_league_branding(cd_info.get("prize_note", ""))
+        cd_badge_b64 = cd_logo or get_default_brand_logo_b64()
+        cd_title = f"{cd_lg} • OFFICIAL RUNNING ORDER" if cd_lg != "GLOBAL" else "FINAL BELL • FIGHT NIGHT PROGRAMME"
+        cd_sub = cd_prize if cd_prize else "LIVE SHOW PROGRAMME • MAIN EVENT AT TOP"
 
-    card_bouts.sort(key=lambda x: (0 if is_double_points_fight(x) else 1, str(x.get("lock_time") or ""), str(x.get("id") or "")))
-    if not card_bouts:
-        st.info("No bouts published on this show programme yet.")
-    else:
-        open_indices = [i for i, b in enumerate(card_bouts) if b["status"] == "OPEN"]
-        next_up_idx = open_indices[-1] if (open_indices and len(open_indices) < len(card_bouts)) else None
-        mid_break = len(card_bouts) // 2 if len(card_bouts) >= 6 else -1
+        raw_mem = str(cd_info.get("members") or "")
+        live_notice = next((x.replace("LIVE:", "", 1) for x in reversed(raw_mem.split("|")) if x.startswith("LIVE:") and x.replace("LIVE:", "", 1).strip()), "")
 
-        for idx, bf in enumerate(card_bouts):
-            if idx == mid_break:
-                st.markdown(
-                    "<div style='background:linear-gradient(90deg,#1a150b 0%,#261c0d 100%);border:1px dashed rgba(212,175,55,0.55);border-radius:10px;padding:6px 10px;margin:6px 0;text-align:center;font-size:11px;font-weight:800;color:#fde68a;'>"
-                    "🛎️ 15-MIN INTERVAL • BAR & RINGSIDE RAFFLE DRAW"
-                    "</div>",
-                    unsafe_allow_html=True,
-                )
-            is_me = is_double_points_fight(bf)
-            role_pill = (
-                "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;letter-spacing:0.4px;'>🔥 MAIN EVENT</span>"
-                if is_me else
-                f"<span style='font-size:10.5px;font-weight:800;color:#cbd5e1;letter-spacing:0.4px;'>BOUT {idx + 1}</span>"
-            )
-            w_cls = re.sub(r"\[2X\]", "", str(bf.get("weight_class") or ""), flags=re.I).strip()
-            t_inf = clean_title_text(bf.get("title_info"))
-            meta_txt = " • ".join([x for x in [w_cls, t_inf] if x]) or bf.get("event_name", "")
-            if bf["status"] == "FINISHED":
-                rnd_s = f" R{bf['actual_round']}" if bf.get("actual_round") else ""
-                st_pill = f"<span style='background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>✅ {bf.get('actual_winner', '')} ({bf.get('actual_method', '')}{rnd_s})</span>"
-            elif bf["status"] == "CANCELLED":
-                st_pill = "<span style='background:#1f2937;color:#9ca3af;border:1px solid #4b5563;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:800;'>🚫 OFF</span>"
-            elif idx == next_up_idx:
-                st_pill = "<span style='background:#78350f;color:#fde68a;border:1px solid #f59e0b;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>🔔 NEXT IN RING</span>"
-            else:
-                st_pill = f"<span style='background:#121621;color:#cbd5e1;border:1px solid #262d40;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:700;'>⏰ {format_fight_times(bf.get('lock_time'))}</span>"
-
+        st.markdown(
+            f"<div style='display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px;padding:10px 14px;margin-bottom:8px;'>"
+            f"<img src='data:image/png;base64,{cd_badge_b64}' style='height:54px;width:54px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
+            f"<div style='min-width:0;flex:1;'>"
+            f"<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;'>"
+            f"<span style='background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:900;'>● LIVE</span>"
+            f"<span style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.5px;'>{cd_sub.upper()}</span>"
+            f"</div>"
+            f"<div style='font-family:Cinzel,serif;font-size:19px;font-weight:900;color:#fff;line-height:1.15;margin-top:2px;'>{cd_title}</div>"
+            f"</div></div>",
+            unsafe_allow_html=True,
+        )
+        if live_notice:
             st.markdown(
-                f"<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:12px;padding:9px 11px;margin-bottom:7px;'>"
-                f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;'>"
-                f"{role_pill}{st_pill}"
-                f"</div>"
-                f"<div class='bout-split' style='margin:2px 0 4px 0;'>"
-                f"<div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{bf['fighter_a']}</div></div>"
-                f"<div class='vs-badge'>VS</div>"
-                f"<div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{bf['fighter_b']}</div></div>"
-                f"</div>"
-                f"<div style='font-size:11px;color:#94a3b8;text-align:center;'>{meta_txt}</div>"
+                f"<div style='background:linear-gradient(90deg,#3b1212 0%,#1f1610 100%);border:1.5px solid #f59e0b;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center;font-size:12.5px;font-weight:900;color:#fde68a;'>"
+                f"📢 {live_notice}"
                 f"</div>",
                 unsafe_allow_html=True,
             )
+        if cd_spon or cd_slogo or cd_ex or cd_hof:
+            render_league_branding(cd_lg, "", "", cd_spon, cd_slogo, cd_ex, cd_hof)
 
+        if cd_lg == "GLOBAL":
+            card_bouts = [f for f in f_live if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] in ["OPEN", "FINISHED"]]
+        else:
+            sel_toks = [x.strip() for x in (cd_info.get("selected_fights") or "").split(",") if x.strip()]
+            c_ids = {x for x in sel_toks if not x.startswith("DATE:")}
+            s_dts = {x.replace("DATE:", "", 1) for x in sel_toks if x.startswith("DATE:")}
+            card_bouts = [f for f in f_live if ((f.get("league_scope") or "").upper() == cd_lg or f["id"] in c_ids or ((f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and get_tiered_date_bucket(f.get("lock_time"))[0] in s_dts))]
+
+        card_bouts.sort(key=lambda x: (0 if is_double_points_fight(x) else 1, str(x.get("lock_time") or ""), str(x.get("id") or "")))
+        if not card_bouts:
+            st.info("No bouts published on this show programme yet.")
+        else:
+            open_indices = [i for i, b in enumerate(card_bouts) if b["status"] == "OPEN"]
+            next_up_idx = open_indices[-1] if (open_indices and len(open_indices) < len(card_bouts)) else None
+            mid_break = len(card_bouts) // 2 if len(card_bouts) >= 6 else -1
+
+            for idx, bf in enumerate(card_bouts):
+                if idx == mid_break:
+                    st.markdown(
+                        "<div style='background:linear-gradient(90deg,#1a150b 0%,#261c0d 100%);border:1px dashed rgba(212,175,55,0.55);border-radius:10px;padding:6px 10px;margin:6px 0;text-align:center;font-size:11px;font-weight:800;color:#fde68a;'>"
+                        "🛎️ 15-MIN INTERVAL • BAR & RINGSIDE RAFFLE DRAW"
+                        "</div>",
+                        unsafe_allow_html=True,
+                    )
+                is_me = is_double_points_fight(bf)
+                role_pill = (
+                    "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;letter-spacing:0.4px;'>🔥 MAIN EVENT</span>"
+                    if is_me else
+                    f"<span style='font-size:10.5px;font-weight:800;color:#cbd5e1;letter-spacing:0.4px;'>BOUT {idx + 1}</span>"
+                )
+                w_cls = re.sub(r"\[2X\]", "", str(bf.get("weight_class") or ""), flags=re.I).strip()
+                t_inf = clean_title_text(bf.get("title_info"))
+                meta_txt = " • ".join([x for x in [w_cls, t_inf] if x]) or bf.get("event_name", "")
+                if bf["status"] == "FINISHED":
+                    rnd_s = f" R{bf['actual_round']}" if bf.get("actual_round") else ""
+                    st_pill = f"<span style='background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>✅ {bf.get('actual_winner', '')} ({bf.get('actual_method', '')}{rnd_s})</span>"
+                elif bf["status"] == "CANCELLED":
+                    st_pill = "<span style='background:#1f2937;color:#9ca3af;border:1px solid #4b5563;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:800;'>🚫 BOUT OFF</span>"
+                elif idx == next_up_idx:
+                    st_pill = "<span style='background:#78350f;color:#fde68a;border:1px solid #f59e0b;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>🔔 NEXT IN RING</span>"
+                else:
+                    st_pill = f"<span style='background:#121621;color:#cbd5e1;border:1px solid #262d40;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:700;'>⏰ {format_fight_times(bf.get('lock_time'))}</span>"
+
+                st.markdown(
+                    f"<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:12px;padding:9px 11px;margin-bottom:7px;'>"
+                    f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;'>"
+                    f"{role_pill}{st_pill}"
+                    f"</div>"
+                    f"<div class='bout-split' style='margin:2px 0 4px 0;'>"
+                    f"<div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{bf['fighter_a']}</div></div>"
+                    f"<div class='vs-badge'>VS</div>"
+                    f"<div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{bf['fighter_b']}</div></div>"
+                    f"</div>"
+                    f"<div style='font-size:11px;color:#94a3b8;text-align:center;'>{meta_txt}</div>"
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+
+    live_show_programme()
     card_url = f"{APP_SHARE_URL}/?view=card&league={cd_lg}"
-    share_msg = f"🥊 {cd_title}\nCheck out tonight's full bout running order & live results:\n{card_url}"
+    share_msg = f"🥊 {cd_lg} Fight Night Running Order & Live Results:\n{card_url}"
     nav_c1, nav_c2, nav_c3 = st.columns(3)
     nav_c1.link_button("📲 Share Card", build_whatsapp_url(share_msg), use_container_width=True)
     if nav_c2.button("🥊 Play Predictor", type="primary", use_container_width=True):
