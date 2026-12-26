@@ -189,41 +189,164 @@ def render_concierge_setup_box(all_leagues, key_prefix="top", show_banner=True):
 
             if st.session_state.get(f"show_demo_{key_prefix}"):
                 demo_logo = get_default_brand_logo_b64()
-                demo_bouts = [
-                    ("MAIN EVENT", "Tommy Miller • Witham ABC", "Billy Carter • Essex", "Welterweight • 3x2 Mins", "🔔 NEXT IN RING", "#78350f", "#fde68a", "#f59e0b"),
-                    ("BOUT 2", "Jack Reed • Chelmsford", "Ollie Shaw • Colchester", "Middleweight • 3x2 Mins", "⏰ 8:15 PM", "#121621", "#cbd5e1", "#262d40"),
-                    ("BOUT 1", "Alfie Cole • Witham ABC", "Harry Webb • Southend", "Lightweight • 3x2 Mins", "✅ Alfie Cole (PTS)", "#064e3b", "#a7f3d0", "#10b981"),
-                ]
-                cards_html = ""
-                for role, red_f, blue_f, meta, st_txt, st_bg, st_fg, st_bd in demo_bouts:
-                    role_h = f"<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:900;'>🔥 {role}</span>" if role == "MAIN EVENT" else f"<span style='font-size:9.5px;font-weight:800;color:#94a3b8;'>{role}</span>"
-                    cards_html += (
-                        f"<div style='background:#090c12;border:1px solid #1e2536;border-radius:10px;padding:7px 9px;margin-bottom:6px;'>"
-                        f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;'>{role_h}"
-                        f"<span style='background:{st_bg};color:{st_fg};border:1px solid {st_bd};border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:800;'>{st_txt}</span></div>"
-                        f"<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;'>"
-                        f"<div style='background:rgba(185,28,28,0.2);border-left:3px solid #dc2626;border-radius:6px;padding:4px 7px;'><div style='font-size:8px;color:#f87171;font-weight:900;'>RED CORNER</div><div style='font-size:11.5px;font-weight:800;color:#fff;'>{red_f}</div></div>"
-                        f"<div style='font-size:9.5px;font-weight:900;color:#e5c158;'>VS</div>"
-                        f"<div style='background:rgba(29,78,216,0.2);border-right:3px solid #2563eb;border-radius:6px;padding:4px 7px;text-align:right;'><div style='font-size:8px;color:#60a5fa;font-weight:900;'>BLUE CORNER</div><div style='font-size:11.5px;font-weight:800;color:#fff;'>{blue_f}</div></div>"
-                        f"</div><div style='font-size:10px;color:#94a3b8;text-align:center;margin-top:3px;'>{meta}</div></div>"
-                    )
+                sim_key = f"demo_sim_done_{key_prefix}"
+                votes_key = f"demo_votes_{key_prefix}"
+                cheers_key = f"demo_cheers_{key_prefix}"
+
+                if votes_key not in st.session_state:
+                    st.session_state[votes_key] = {
+                        "me": {"red": 68, "blue": 44, "user": None},
+                        "b2": {"red": 31, "blue": 29, "user": None},
+                    }
+                if cheers_key not in st.session_state:
+                    st.session_state[cheers_key] = {"me_r": 47, "me_b": 38, "b2_r": 21, "b2_b": 19, "b1_r": 54, "b1_b": 26}
+
+                f_col1, f_col2 = st.columns([1.8, 1.2])
+                demo_filter = f_col1.segmented_control(
+                    "Filter Bouts:", ["All (3)", "Upcoming", "Results"], default="All (3)",
+                    key=f"demo_flt_{key_prefix}", label_visibility="collapsed"
+                ) or "All (3)"
+                sim_finished = f_col2.toggle("⚡ Simulate Main Event Result", key=sim_key)
+
+                q_search = st.text_input(
+                    "Search boxer or gym:", placeholder="🔍 Search fighter or club (e.g. Witham, Tommy, Essex)...",
+                    key=f"demo_q_{key_prefix}", label_visibility="collapsed"
+                ).strip().lower()
+
                 st.markdown(
-                    f"<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.55);border-radius:12px;padding:10px 12px;margin:6px 0 8px 0;'>"
-                    f"<div style='display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1px solid rgba(212,175,55,0.45);border-radius:10px;padding:7px 10px;margin-bottom:8px;'>"
+                    f"<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.6);border-radius:12px 12px 0 0;border-bottom:none;padding:10px 12px;margin-top:4px;'>"
+                    f"<div style='display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1px solid rgba(212,175,55,0.45);border-radius:10px;padding:7px 10px;'>"
                     f"<img src='data:image/png;base64,{demo_logo}' style='height:38px;width:38px;border-radius:8px;border:1px solid #d4af37;background:#090c12;padding:2px;'/>"
                     f"<div style='min-width:0;flex:1;'>"
-                    f"<div style='font-size:9.5px;font-weight:900;color:#e5c158;letter-spacing:0.4px;'>DOORS 6:30PM • FIRST BELL 7:30PM</div>"
-                    f"<div style='font-size:13px;font-weight:900;color:#fff;'>🥊 YOURCLUBABC • OFFICIAL RUNNING ORDER</div>"
-                    f"</div></div>"
-                    f"{cards_html}"
-                    f"<div style='display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.45);border-radius:8px;padding:6px 9px;margin-top:2px;'>"
+                    f"<div style='font-size:9.5px;font-weight:900;color:#e5c158;letter-spacing:0.4px;'>DOORS 6:30PM • FIRST BELL 7:30PM • LIVE QR CARD</div>"
+                    f"<div style='font-size:13px;font-weight:900;color:#fff;'>🥊 YOURCLUBABC • INTERACTIVE RUNNING ORDER</div>"
+                    f"</div></div></div>",
+                    unsafe_allow_html=True,
+                )
+
+                me_done = bool(sim_finished)
+                demo_bouts = [
+                    {
+                        "id": "me", "role": "MAIN EVENT", "is_me": True,
+                        "red": "Tommy Miller • Witham ABC", "blue": "Billy Carter • Essex",
+                        "meta": "Welterweight • 3x2 Mins • Championship Bout",
+                        "done": me_done,
+                        "st_txt": "✅ Tommy Miller (PTS)" if me_done else "🔔 NEXT IN RING",
+                        "st_bg": "#064e3b" if me_done else "#78350f",
+                        "st_fg": "#a7f3d0" if me_done else "#fde68a",
+                        "st_bd": "#10b981" if me_done else "#f59e0b",
+                    },
+                    {
+                        "id": "b2", "role": "BOUT 2", "is_me": False,
+                        "red": "Jack Reed • Chelmsford", "blue": "Ollie Shaw • Colchester",
+                        "meta": "Middleweight • 3x2 Mins",
+                        "done": False,
+                        "st_txt": "⏰ 8:15 PM", "st_bg": "#121621", "st_fg": "#cbd5e1", "st_bd": "#262d40",
+                    },
+                    {
+                        "id": "b1", "role": "BOUT 1", "is_me": False,
+                        "red": "Alfie Cole • Witham ABC", "blue": "Harry Webb • Southend",
+                        "meta": "Lightweight • 3x2 Mins",
+                        "done": True,
+                        "st_txt": "✅ Alfie Cole (PTS)", "st_bg": "#064e3b", "st_fg": "#a7f3d0", "st_bd": "#10b981",
+                    },
+                ]
+
+                shown_any = False
+                for b in demo_bouts:
+                    if demo_filter == "Upcoming" and b["done"]:
+                        continue
+                    if demo_filter == "Results" and not b["done"]:
+                        continue
+                    if q_search and q_search not in f"{b['red']} {b['blue']} {b['meta']}".lower():
+                        continue
+                    shown_any = True
+
+                    role_h = (
+                        f"<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:900;'>🔥 {b['role']}</span>"
+                        if b["is_me"]
+                        else f"<span style='font-size:9.5px;font-weight:800;color:#94a3b8;'>{b['role']}</span>"
+                    )
+
+                    crowd_html = ""
+                    if not b["done"] and b["id"] in st.session_state[votes_key]:
+                        vd = st.session_state[votes_key][b["id"]]
+                        tot = max(1, vd["red"] + vd["blue"])
+                        rp = round((vd["red"] / tot) * 100)
+                        bp = 100 - rp
+                        crowd_html = (
+                            f"<div style='margin-top:6px;'>"
+                            f"<div style='display:flex;justify-content:space-between;font-size:9px;font-weight:800;margin-bottom:2px;'>"
+                            f"<span style='color:#f87171;'>🔴 {rp}% ({vd['red']})</span>"
+                            f"<span style='color:#94a3b8;'>CROWD PICK ({vd['red'] + vd['blue']} votes)</span>"
+                            f"<span style='color:#60a5fa;'>({vd['blue']}) {bp}% 🔵</span></div>"
+                            f"<div style='display:flex;height:5px;border-radius:4px;overflow:hidden;background:#1e2536;'>"
+                            f"<div style='width:{rp}%;background:#dc2626;'></div>"
+                            f"<div style='width:{bp}%;background:#2563eb;'></div></div></div>"
+                        )
+
+                    st.markdown(
+                        f"<div style='background:#090c12;border-left:1.5px solid rgba(212,175,55,0.6);border-right:1.5px solid rgba(212,175,55,0.6);padding:6px 12px;'>"
+                        f"<div style='background:#0f131d;border:1px solid #1e2536;border-radius:10px;padding:8px 10px;'>"
+                        f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;'>{role_h}"
+                        f"<span style='background:{b['st_bg']};color:{b['st_fg']};border:1px solid {b['st_bd']};border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:800;'>{b['st_txt']}</span></div>"
+                        f"<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;'>"
+                        f"<div style='background:rgba(185,28,28,0.2);border-left:3px solid #dc2626;border-radius:6px;padding:5px 7px;'><div style='font-size:8px;color:#f87171;font-weight:900;'>RED CORNER</div><div style='font-size:11.5px;font-weight:800;color:#fff;'>{b['red']}</div></div>"
+                        f"<div style='font-size:9.5px;font-weight:900;color:#e5c158;'>VS</div>"
+                        f"<div style='background:rgba(29,78,216,0.2);border-right:3px solid #2563eb;border-radius:6px;padding:5px 7px;text-align:right;'><div style='font-size:8px;color:#60a5fa;font-weight:900;'>BLUE CORNER</div><div style='font-size:11.5px;font-weight:800;color:#fff;'>{b['blue']}</div></div>"
+                        f"</div><div style='font-size:10px;color:#94a3b8;text-align:center;margin-top:4px;'>{b['meta']}</div>"
+                        f"{crowd_html}</div></div>",
+                        unsafe_allow_html=True,
+                    )
+
+                    ch = st.session_state[cheers_key]
+                    if not b["done"] and b["id"] in st.session_state[votes_key]:
+                        vd = st.session_state[votes_key][b["id"]]
+                        ac1, ac2, ac3, ac4 = st.columns([1.3, 1.3, 0.8, 0.8])
+                        r_picked = vd["user"] == "red"
+                        b_picked = vd["user"] == "blue"
+                        if ac1.button(f"{'✅ ' if r_picked else '🔴 '}Back Red", key=f"dv_r_{b['id']}_{key_prefix}", use_container_width=True):
+                            if vd["user"] == "blue":
+                                vd["blue"] -= 1
+                            if vd["user"] != "red":
+                                vd["red"] += 1
+                                vd["user"] = "red"
+                            st.rerun()
+                        if ac2.button(f"{'✅ ' if b_picked else '🔵 '}Back Blue", key=f"dv_b_{b['id']}_{key_prefix}", use_container_width=True):
+                            if vd["user"] == "red":
+                                vd["red"] -= 1
+                            if vd["user"] != "blue":
+                                vd["blue"] += 1
+                                vd["user"] = "blue"
+                            st.rerun()
+                        if ac3.button(f"👏 {ch[b['id'] + '_r']}", key=f"dc_r_{b['id']}_{key_prefix}", use_container_width=True):
+                            ch[b["id"] + "_r"] += 1
+                            st.rerun()
+                        if ac4.button(f"👏 {ch[b['id'] + '_b']}", key=f"dc_b_{b['id']}_{key_prefix}", use_container_width=True):
+                            ch[b["id"] + "_b"] += 1
+                            st.rerun()
+                    else:
+                        cc1, cc2 = st.columns(2)
+                        if cc1.button(f"👏 Cheer Red ({ch[b['id'] + '_r']})", key=f"dc_fr_{b['id']}_{key_prefix}", use_container_width=True):
+                            ch[b["id"] + "_r"] += 1
+                            st.rerun()
+                        if cc2.button(f"👏 Cheer Blue ({ch[b['id'] + '_b']})", key=f"dc_fb_{b['id']}_{key_prefix}", use_container_width=True):
+                            ch[b["id"] + "_b"] += 1
+                            st.rerun()
+
+                if not shown_any:
+                    st.info("No bouts match your current filter or search.")
+
+                st.markdown(
+                    f"<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.6);border-top:none;border-radius:0 0 12px 12px;padding:8px 12px 10px 12px;margin-bottom:8px;'>"
+                    f"<div style='display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.45);border-radius:8px;padding:6px 9px;'>"
                     f"<img src='data:image/png;base64,{demo_logo}' style='height:26px;width:26px;border-radius:5px;'/>"
                     f"<div style='font-size:11px;color:#fff;'><span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL SHOW SPONSOR:</span> Your Local Business / Gym Sponsor Here</div>"
                     f"</div></div>",
                     unsafe_allow_html=True,
                 )
                 sc1, sc2 = st.columns([2.2, 1])
-                sc1.info("📱 **Instant QR Scan — No Login Needed:** Spectators scan the table card or wall poster to see the Main Event at the top, full bout order, live results & show sponsors.")
+                sc1.info("📱 **Instant QR Scan — No Login Needed:** Spectators scan the table card or wall poster to vote on bouts, cheer fighters, see the Main Event at the top & view live results.")
                 sc2.image(generate_qr_png_bytes(f"{APP_SHARE_URL}/?view=card", demo_logo), caption="Scan for Fight Order", use_container_width=True)
                 sample_pdf = build_qr_flyer_pdf_bytes("YOURCLUBABC", "SCAN-CARD", f"{APP_SHARE_URL}/?view=card", "Official Show Running Order", demo_logo, "Your Local Sponsor")
                 st.download_button("🖨️ Download Sample A4 Show Poster (.pdf)", sample_pdf, "sample-show-poster.pdf", "application/pdf", key=f"smp_pdf_{key_prefix}", use_container_width=True)
@@ -324,6 +447,7 @@ def _fetch_espn_upcoming_bouts():
     except Exception:
         pass
     return found
+
 def render_host_league_manager(league_code, active_user, all_fights, all_leagues, all_picks):
     lg = all_leagues.get(league_code, {})
     inv_code = lg.get("invite_code", "")
@@ -475,7 +599,6 @@ def render_host_league_manager(league_code, active_user, all_fights, all_leagues
         st.caption("📺 **Venue Big-Screen TV Link:**")
         st.code(tv_lnk, language=None)
         render_local_invite_kit(league_code, inv_code, key_suffix="host_mgr", prize_note=prize, logo_b64=logo_b64, spon_txt=spon, slogo_b64=slogo_b64, extra_sponsors=extra_sp)
-
 def render_full_admin_panel(all_fights, all_leagues, all_picks):
     open_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "OPEN")
     fin_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "FINISHED")
@@ -546,6 +669,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 supabase.table("fights").insert({"id": f"pro_{int(datetime.now().timestamp())}", "event_name": ev, "fighter_a": fa, "fighter_b": fb, "weight_class": wc_final, "lock_time": iso_utc, "status": "OPEN", "league_scope": "GLOBAL"}).execute()
                 clear_db_cache()
                 st.rerun()
+
     elif adm_sec == "📦 Bulk Paste":
         with st.form("adm_bulk_paste"):
             b_ev = st.text_input("Show / Event Name", placeholder="e.g. Riyadh Season • Wembley").strip()
@@ -659,6 +783,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 st.rerun()
         else:
             st.info("No open events available to shift.")
+
     elif adm_sec.startswith("🏟️ Packs"):
         if "prm_built_pack" in st.session_state:
             vp = st.session_state["prm_built_pack"]
