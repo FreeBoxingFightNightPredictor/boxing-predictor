@@ -477,7 +477,7 @@ if current_tab == "🥊 Card":
         d_opts = [f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})" for k in ordered_bks]
         d_map = {f"{d_groups[k]['label']} ({len(d_groups[k]['fights'])})": k for k in ordered_bks}
         chosen_d = st.pills("Date:", d_opts, default=next((o for o in d_opts if d_map[o] == def_bk), d_opts[0]), key=f"dp_{active_league}", label_visibility="collapsed") or d_opts[0]
-        vis_fights = sorted(d_groups[d_map[chosen_d]]["fights"], key=lambda x: (0 if is_double_points_fight(x) else 1, str(x.get("lock_time") or ""), str(x.get("id") or "")))
+        vis_fights = sorted(d_groups[d_map[chosen_d]]["fights"], key=lambda x: (str(x.get("lock_time") or "")[:10], 0 if is_double_points_fight(x) else 1, str(x.get("lock_time") or ""), str(x.get("id") or "")))
 
         open_vis = [vf for vf in vis_fights if vf["status"] == "OPEN" and not is_locked(vf["lock_time"])]
         done_cnt = sum(1 for vf in open_vis if st.session_state.get(f"w_{active_league}_{vf['id']}") is not None or vf["id"] in user_picks)
@@ -513,7 +513,7 @@ if current_tab == "🥊 Card":
                 red_odds_sub, blue_odds_sub = get_split_fighter_odds(f["fighter_a"], f["fighter_b"], live_odds) if not locked else ("", "")
                 st.markdown(f"<div class='bout-split'><div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{f['fighter_a']}</div>{red_odds_sub}</div><div class='vs-badge'>VS</div><div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{f['fighter_b']}</div>{blue_odds_sub}</div></div>", unsafe_allow_html=True)
 
-                w_cls = re.sub(r"\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", f.get("weight_class") or "", flags=re.IGNORECASE).strip()
+                w_cls = re.sub(r"\[2X\]|\b(?:4|6|8|10|12)\s*(?:rounds?|rds?|x3|x2)\s*•?\s*", "", f.get("weight_class") or "", flags=re.IGNORECASE).strip()
                 t_inf = clean_title_text(f.get("title_info"))
                 is_2x = is_double_points_fight(f)
                 if w_cls or t_inf or is_2x:
