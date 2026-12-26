@@ -19,7 +19,6 @@ from media import (
     get_default_brand_logo_b64, encode_logo_to_b64, pack_league_branding,
     unpack_league_branding, get_all_sponsors, generate_qr_png_bytes,
     build_qr_flyer_pdf_bytes, build_table_tent_png_bytes, build_whatsapp_url,
-    _load_font, _round_paste,
 )
 from auth_db import (
     supabase, clear_db_cache, send_admin_alert_email,
