@@ -125,8 +125,11 @@ if qp_view == "card":
     else:
         for idx, bf in enumerate(card_bouts):
             is_me = is_double_points_fight(bf)
-            role_lbl = "🔥 MAIN EVENT" if is_me else ("⭐ CO-MAIN EVENT" if idx == 1 else f"BOUT {idx + 1}")
-            bd_col = "#d4af37" if is_me else "#1e2536"
+            role_pill = (
+                "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;letter-spacing:0.4px;'>🔥 MAIN EVENT</span>"
+                if is_me else
+                f"<span style='font-size:10.5px;font-weight:800;color:#cbd5e1;letter-spacing:0.4px;'>BOUT {idx + 1}</span>"
+            )
             w_cls = re.sub(r"\[2X\]", "", str(bf.get("weight_class") or ""), flags=re.I).strip()
             t_inf = clean_title_text(bf.get("title_info"))
             meta_txt = " • ".join([x for x in [w_cls, t_inf] if x]) or bf.get("event_name", "")
@@ -135,11 +138,11 @@ if qp_view == "card":
             elif bf["status"] == "CANCELLED":
                 st_pill = "<span style='background:#1f2937;color:#9ca3af;border:1px solid #4b5563;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:800;'>🚫 OFF</span>"
             else:
-                st_pill = f"<span style='background:#1e1b11;color:#fde68a;border:1px solid rgba(212,175,55,0.5);border-radius:6px;padding:2px 7px;font-size:10px;font-weight:800;'>⏰ {format_fight_times(bf.get('lock_time'))}</span>"
+                st_pill = f"<span style='background:#121621;color:#cbd5e1;border:1px solid #262d40;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:700;'>⏰ {format_fight_times(bf.get('lock_time'))}</span>"
             st.markdown(
-                f"<div style='background:#0a0d13;border:1.5px solid {bd_col};border-radius:12px;padding:9px 11px;margin-bottom:7px;'>"
+                f"<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:12px;padding:9px 11px;margin-bottom:7px;'>"
                 f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;'>"
-                f"<span style='font-size:10.5px;font-weight:900;color:#e5c158;letter-spacing:0.4px;'>{role_lbl}</span>{st_pill}"
+                f"{role_pill}{st_pill}"
                 f"</div>"
                 f"<div class='bout-split' style='margin:2px 0 4px 0;'>"
                 f"<div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{bf['fighter_a']}</div></div>"
