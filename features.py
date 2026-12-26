@@ -26,7 +26,7 @@ from auth_db import (
     update_user_credentials_everywhere,
 )
 
-APP_SHARE_URL = st.secrets.get("APP_URL", os.environ.get("APP_URL", "https://finalbell.co.uk")).rstrip("/")
+APP_SHARE_URL = st.secrets.get("APP_URL", os.environ.get("APP_URL", "https://uk-boxing-predictor.streamlit.app")).rstrip("/")
 TIP_PROMOTER_URL = st.secrets.get("TIP_PROMOTER_URL", os.environ.get("TIP_PROMOTER_URL", "https://ko-fi.com"))
 TIP_PLAYER_URL = st.secrets.get("TIP_PLAYER_URL", os.environ.get("TIP_PLAYER_URL", TIP_PROMOTER_URL))
 
