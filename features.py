@@ -27,9 +27,16 @@ from auth_db import (
     update_user_credentials_everywhere,
 )
 
-APP_SHARE_URL = st.secrets.get("APP_URL", os.environ.get("APP_URL", "https://streamlit.app")).rstrip("/")
-TIP_PROMOTER_URL = st.secrets.get("TIP_PROMOTER_URL", os.environ.get("TIP_PROMOTER_URL", "https://ko-fi.com"))
-TIP_PLAYER_URL = st.secrets.get("TIP_PLAYER_URL", os.environ.get("TIP_PLAYER_URL", TIP_PROMOTER_URL))
+APP_SHARE_URL = "https://uk-boxing-predictor.streamlit.app/"
+TIP_JAR_URL = "https://ko-fi.com/freeboxingringsidepredictor"
+TIP_PROMOTER_URL = TIP_JAR_URL
+AMAZON_TITLE = "🥊 Train Like a Pro — Top Rated Boxing Gear"
+AMAZON_TEXT = "Shop Top-Rated Boxing Gloves, Hand Wraps & Punch Bags on Amazon UK"
+AMAZON_URL = "https://link.amazon/B05tGvjMn"
+AMAZON_URL_GLOVES = "https://link.amazon/B0hAd8FmG"
+AMAZON_URL_WRAPS = "https://link.amazon/B0a7zB6f8"
+AMAZON_URL_GUARDS = "https://link.amazon/B03BD0HBB"
+AMAZON_URL_BAGS = "https://link.amazon/B013uZa6z"
 
 def build_invite_link(league_code, invite_code):
     return f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': league_code, 'code': invite_code})}"
@@ -44,9 +51,23 @@ def build_social_urls(share_text, share_url=APP_SHARE_URL):
 
 def render_footer():
     st.divider()
-    f1, f2 = st.columns([2.4, 1.2])
-    f1.caption("🥊 **Final Bell** • Free Boxing Fight Night Programmes & Live Predictor • Built for Grassroots Gyms, Amateur Clubs & Fight Fans.")
-    f2.link_button("☕ Support Final Bell", TIP_PLAYER_URL, use_container_width=True)
+    st.markdown(
+        f"<div style='background:linear-gradient(90deg,#0f172a 0%,#1e1b18 100%);border:1px solid rgba(212,175,55,0.45);border-radius:12px;padding:12px 14px;margin-bottom:8px;text-align:center;'>"
+        f"<div style='font-size:13px;font-weight:900;color:#e5c158;margin-bottom:3px;'>{AMAZON_TITLE}</div>"
+        f"<div style='font-size:11.5px;color:#cbd5e1;'>{AMAZON_TEXT}</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+    g1, g2, g3, g4 = st.columns(4)
+    g1.link_button("🥊 Gloves", AMAZON_URL_GLOVES, use_container_width=True)
+    g2.link_button("🩹 Wraps", AMAZON_URL_WRAPS, use_container_width=True)
+    g3.link_button("🛡️ Guards", AMAZON_URL_GUARDS, use_container_width=True)
+    g4.link_button("🎒 Punch Bags", AMAZON_URL_BAGS, use_container_width=True)
+
+    f1, f2 = st.columns(2)
+    f1.link_button("🛒 Browse All Boxing Gear (Amazon UK)", AMAZON_URL, use_container_width=True)
+    f2.link_button("☕ Support Final Bell on Ko-fi", TIP_JAR_URL, use_container_width=True)
+    st.caption("As an Amazon Associate I earn from qualifying purchases • 100% Free Skill-Based Predictor (No Real-Money Gambling)")
 
 def generate_podium_recap_png_bytes(league_name, timeframe_lbl, df_lb, total_players, logo_b64="", spon_txt="", slogo_b64="", extra_sp=None):
     W, H = 900, 620
