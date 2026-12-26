@@ -197,24 +197,39 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
 
         if st.toggle("👀 Preview Sample Show Running Order Page", value=False, key=f"prev_tog_{key_prefix}"):
             demo_logo = get_default_brand_logo_b64()
+            sample_bouts = [
+                ("🔥 MAIN EVENT", "Tommy Miller", "Billy Carter", "Senior Welterweight • 3x3 Mins", True),
+                ("BOUT 2", "Jack Reed", "Ollie Shaw", "Middleweight • 3x2 Mins", False),
+                ("BOUT 3", "Alfie Cole", "Harry Webb", "Lightweight • 3x2 Mins", False),
+                ("BOUT 4", "Mason Price", "Leo Grant", "Junior Featherweight • 3x2 Mins", False),
+            ]
+            cards_html = ""
+            for b_lbl, f_red, f_blue, b_meta, is_me in sample_bouts:
+                pill_html = (
+                    "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:1px 7px;font-size:9.5px;font-weight:900;'>🔥 MAIN EVENT</span>"
+                    if is_me else
+                    f"<span style='font-size:10px;font-weight:800;color:#cbd5e1;letter-spacing:0.4px;'>{b_lbl}</span>"
+                )
+                cards_html += (
+                    f"<div style='background:#090c12;border:1px solid #1e2536;border-radius:10px;padding:8px 10px;margin-bottom:6px;'>"
+                    f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;'>{pill_html}"
+                    f"<span style='font-size:10px;color:#94a3b8;font-weight:600;'>{b_meta}</span></div>"
+                    f"<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;'>"
+                    f"<div style='border-left:3px solid #dc2626;padding-left:7px;'><div style='font-size:8.5px;color:#f87171;font-weight:800;'>🟥 RED CORNER</div><div style='font-size:13px;font-weight:900;color:#fff;'>{f_red}</div></div>"
+                    f"<div style='background:#161b26;color:#e5c158;border:1px solid rgba(212,175,55,0.45);border-radius:6px;padding:2px 6px;font-size:9.5px;font-weight:900;'>VS</div>"
+                    f"<div style='text-align:right;border-right:3px solid #2563eb;padding-right:7px;'><div style='font-size:8.5px;color:#60a5fa;font-weight:800;'>BLUE CORNER 🟦</div><div style='font-size:13px;font-weight:900;color:#fff;'>{f_blue}</div></div>"
+                    f"</div></div>"
+                )
             st.markdown(
-                "<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.55);border-radius:12px;padding:10px 12px;margin:6px 0 8px 0;'>"
-                "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;'>"
-                "<span style='font-size:11px;font-weight:900;color:#e5c158;'>🥊 YOURCLUBABC • OFFICIAL RUNNING ORDER</span>"
-                "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:1px 7px;font-size:10px;font-weight:900;'>🔥 MAIN EVENT</span>"
-                "</div>"
-                "<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:#090c12;border:1.5px solid #d4af37;border-radius:10px;padding:8px;margin-bottom:6px;'>"
-                "<div style='border-left:3px solid #dc2626;padding-left:7px;'><div style='font-size:9px;color:#f87171;font-weight:800;'>🟥 RED CORNER</div><div style='font-size:13.5px;font-weight:900;color:#fff;'>Tommy Miller</div></div>"
-                "<div style='background:#161b26;color:#e5c158;border:1px solid rgba(212,175,55,0.45);border-radius:6px;padding:3px 6px;font-size:10px;font-weight:900;'>VS</div>"
-                "<div style='text-align:right;border-right:3px solid #2563eb;padding-right:7px;'><div style='font-size:9px;color:#60a5fa;font-weight:800;'>BLUE CORNER 🟦</div><div style='font-size:13.5px;font-weight:900;color:#fff;'>Billy Carter</div></div>"
-                "</div>"
-                "<div style='background:#090c12;border:1px solid #1e2536;border-radius:9px;padding:6px 9px;margin-bottom:5px;display:flex;justify-content:space-between;font-size:12px;color:#e2e8f0;'>"
-                "<span><strong style='color:#e5c158;'>⭐ CO-MAIN:</strong> Jack Reed vs Ollie Shaw</span><span style='color:#94a3b8;font-size:10.5px;'>3x2 Mins</span></div>"
-                "<div style='background:#090c12;border:1px solid #1e2536;border-radius:9px;padding:6px 9px;margin-bottom:6px;display:flex;justify-content:space-between;font-size:12px;color:#e2e8f0;'>"
-                "<span><strong style='color:#94a3b8;'>BOUT 3:</strong> Alfie Cole vs Harry Webb</span><span style='color:#94a3b8;font-size:10.5px;'>3x2 Mins</span></div>"
-                "<div style='background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.4);border-radius:8px;padding:5px 9px;font-size:11.5px;color:#fff;'>"
-                "<span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL SHOW SPONSOR:</span> Your Local Business / Gym Sponsor Here"
-                "</div></div>",
+                f"<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.55);border-radius:12px;padding:10px 12px;margin:6px 0 8px 0;'>"
+                f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;'>"
+                f"<span style='font-size:11px;font-weight:900;color:#e5c158;'>🥊 YOURCLUBABC • OFFICIAL RUNNING ORDER</span>"
+                f"<span style='font-size:10px;color:#94a3b8;font-weight:700;'>DOORS 6:30PM • BELL 7:30PM</span>"
+                f"</div>"
+                f"{cards_html}"
+                f"<div style='background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.4);border-radius:8px;padding:6px 9px;margin-top:2px;font-size:11.5px;color:#fff;'>"
+                f"<span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL SHOW SPONSOR:</span> Your Local Business / Gym Sponsor Here"
+                f"</div></div>",
                 unsafe_allow_html=True,
             )
             sc1, sc2 = st.columns([2.2, 1])
