@@ -39,6 +39,7 @@ from features import (
 
 st.set_page_config(page_title="Final Bell • Boxing Fight Night Programme & Predictor", page_icon="🔔", layout="wide")
 inject_mobile_css()
+st.markdown("<style>@import url('https://googleapis.com');</style>", unsafe_allow_html=True)
 
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
 all_fights, all_leagues, all_picks = load_data()
@@ -109,20 +110,24 @@ if qp_view == "card":
         cd_info = l_live.get(cd_lg, {})
         cd_prize, cd_logo, cd_spon, cd_slogo, cd_ex, cd_hof = unpack_league_branding(cd_info.get("prize_note", ""))
         cd_badge_b64 = cd_logo or get_default_brand_logo_b64()
-        cd_title = f"{cd_lg} • OFFICIAL RUNNING ORDER" if cd_lg != "GLOBAL" else "FINAL BELL • FIGHT NIGHT PROGRAMME"
+        cd_title = f"FINAL BELL • {cd_lg}" if cd_lg != "GLOBAL" else "FINAL BELL"
         cd_sub = cd_prize if cd_prize else "LIVE SHOW PROGRAMME • MAIN EVENT AT TOP"
 
         raw_mem = str(cd_info.get("members") or "")
         live_notice = next((x.replace("LIVE:", "", 1) for x in reversed(raw_mem.split("|")) if x.startswith("LIVE:") and x.replace("LIVE:", "", 1).strip()), "")
 
-st.markdown(
-    f"<div style='display:flex;align-items:center;justify-content:center;gap:14px;background:linear-gradient(90deg,#0b0e14 0%,#1c160d 50%,#0b0e14 100%);border:1.5px solid rgba(212,175,55,0.55);border-radius:14px;padding:10px 16px;margin-bottom:8px;'>"
-    f"<img src='data:image/png;base64,{get_default_brand_logo_b64()}' style='height:48px;width:48px;object-fit:contain;border-radius:10px;border:1px solid #d4af37;background:#090c12;padding:3px;'/>"
-    f"<div style='font-family:\"Bebas Neue\",Cinzel,sans-serif;font-size:38px;font-weight:400;letter-spacing:3.5px;line-height:1;background:linear-gradient(180deg,#fff7d6 0%,#e5c158 55%,#b8860b 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;'>"
-    f"FINAL BELL"
-    f"</div></div>",
-    unsafe_allow_html=True,
-)
+        st.markdown(
+            f"<div style='display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px;padding:10px 14px;margin-bottom:8px;'>"
+            f"<img src='data:image/png;base64,{cd_badge_b64}' style='height:54px;width:54px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
+            f"<div style='min-width:0;flex:1;'>"
+            f"<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;'>"
+            f"<span style='background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:900;'>● LIVE</span>"
+            f"<span style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.5px;'>{cd_sub.upper()}</span>"
+            f"</div>"
+            f"<div style='font-family:\"Bebas Neue\",Cinzel,sans-serif;font-size:28px;letter-spacing:2.2px;color:#fff;line-height:1.05;margin-top:2px;'>{cd_title}</div>"
+            f"</div></div>",
+            unsafe_allow_html=True,
+        )
         if live_notice:
             st.markdown(
                 f"<div style='background:linear-gradient(90deg,#3b1212 0%,#1f1610 100%);border:1.5px solid #f59e0b;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center;font-size:12.5px;font-weight:900;color:#fde68a;'>"
@@ -206,7 +211,6 @@ st.markdown(
         st.rerun()
     render_footer()
     st.stop()
-
 if qp_view == "tv":
     tv_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
     tv_info = all_leagues.get(tv_lg, {})
@@ -218,13 +222,13 @@ if qp_view == "tv":
         st.session_state["tv_sig"] = get_tv_state_sig(tv_lg)
 
     t1, t2 = st.columns([4.5, 1])
-    tv_title = f"{tv_lg} FIGHT NIGHT" if tv_lg != "GLOBAL" else "FINAL BELL • MAIN PRO CARD"
+    tv_title = f"FINAL BELL • {tv_lg}" if tv_lg != "GLOBAL" else "FINAL BELL"
     t1.markdown(
         f"<div style='display:flex;align-items:center;gap:14px;background:linear-gradient(90deg,#121622 0%,#1f1910 100%);border:1px solid rgba(212,175,55,0.55);border-radius:14px;padding:10px 16px;margin-bottom:8px;'>"
         f"<img src='data:image/png;base64,{tv_badge_b64}' style='height:54px;width:54px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
         f"<div style='min-width:0;'>"
         f"<div style='display:flex;align-items:center;gap:8px;'><span style='background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;border-radius:6px;padding:1px 7px;font-size:10px;font-weight:900;letter-spacing:0.6px;'>● LIVE STANDINGS</span><span style='color:#94a3b8;font-size:11px;font-weight:700;'>AUTO-UPDATES RINGSIDE</span></div>"
-        f"<div style='font-family:Cinzel,serif;font-size:22px;font-weight:900;color:#e5c158;line-height:1.15;margin-top:3px;'>{tv_title}</div>"
+        f"<div style='font-family:\"Bebas Neue\",Cinzel,sans-serif;font-size:30px;letter-spacing:2.5px;color:#e5c158;line-height:1.1;margin-top:3px;'>{tv_title}</div>"
         f"</div></div>",
         unsafe_allow_html=True,
     )
@@ -350,7 +354,14 @@ active_user = st.session_state.get("active_user", "")
 active_league = st.session_state.get("active_league", "GLOBAL")
 
 logo_b64 = get_default_brand_logo_b64()
-st.markdown(f"<div class='hero-banner'><img src='data:image/png;base64,{logo_b64}' class='hero-logo'/><div class='hero-text'><h1>FINAL BELL <span>PREDICTOR</span></h1><p>Win <strong>+5</strong> • Method <strong>+3</strong> • Round Band <strong>+5</strong> • <strong>🔥 2X Main Events</strong></p></div></div>", unsafe_allow_html=True)
+st.markdown(
+    f"<div style='display:flex;align-items:center;justify-content:center;gap:14px;background:linear-gradient(90deg,#0b0e14 0%,#1c160d 50%,#0b0e14 100%);border:1.5px solid rgba(212,175,55,0.55);border-radius:14px;padding:10px 16px;margin-bottom:8px;'>"
+    f"<img src='data:image/png;base64,{logo_b64}' style='height:48px;width:48px;object-fit:contain;border-radius:10px;border:1px solid #d4af37;background:#090c12;padding:3px;'/>"
+    f"<div style='font-family:\"Bebas Neue\",Cinzel,sans-serif;font-size:40px;font-weight:400;letter-spacing:3.5px;line-height:1;background:linear-gradient(180deg,#fff7d6 0%,#e5c158 55%,#b8860b 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;'>"
+    f"FINAL BELL"
+    f"</div></div>",
+    unsafe_allow_html=True,
+)
 
 if not is_logged_in:
     if st.button("🔓 Log In / Register", use_container_width=True):
@@ -692,13 +703,13 @@ elif current_tab == "📋 Slip":
                             st.rerun()
                     else:
                         st.markdown(
-                        f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;background:#0a0d13;border:1px solid #1e2536;border-radius:8px;padding:5px 9px;margin-bottom:4px;line-height:1.25;'>"
-                        f"<div style='min-width:0;'><div style='font-size:12px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div>"
-                        f"<div style='font-size:11px;color:#cbd5e1;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div>"
-                        f"<span style='flex-shrink:0;background:#291d0b;color:#fde68a;border:1px solid #b45309;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;'>🔒 Locked</span>"
-                        f"</div>",
-                        unsafe_allow_html=True,
-                    )
+                            f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;background:#0a0d13;border:1px solid #1e2536;border-radius:8px;padding:5px 9px;margin-bottom:4px;line-height:1.25;'>"
+                            f"<div style='min-width:0;'><div style='font-size:12px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>{f['fighter_a']} vs {f['fighter_b']}</div>"
+                            f"<div style='font-size:11px;color:#cbd5e1;'>Pick: <strong style='color:#f3d98b;'>{p['pick_winner']}</strong> ({p.get('pick_method', '')}){r_txt}</div></div>"
+                            f"<span style='flex-shrink:0;background:#291d0b;color:#fde68a;border:1px solid #b45309;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;'>🔒 Locked</span>"
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
             else:
                 if not fin_rows:
                     st.info("No finished bouts on your slip yet — points appear here as fights end!")
@@ -728,7 +739,6 @@ elif current_tab == "📋 Slip":
             b2.link_button("𝕏 X", sx, use_container_width=True)
             b3.link_button("📘 Facebook", sfb, use_container_width=True)
             b4.link_button("✈️ Telegram", stg, use_container_width=True)
-
 elif current_tab == "🏆 Table":
     th1, th2 = st.columns([2.6, 1.3])
     th1.subheader(f"🏆 {active_league if active_league != 'GLOBAL' else 'Main Pro'} Standings")
@@ -801,7 +811,6 @@ elif current_tab == "🏆 Table":
                 st.dataframe(pd.DataFrame(breakdown_rows), use_container_width=True, hide_index=True)
     else:
         st.info("No points scored yet — standings update automatically as fights finish!")
-
 elif current_tab == "🏟️ Host":
     st.subheader("🏟️ Private Club, Pub & Mates Leagues")
     if is_logged_in and active_league != "GLOBAL" and all_leagues.get(active_league, {}).get("creator_username", "").lower() == active_user.lower():
