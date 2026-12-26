@@ -2,7 +2,7 @@ import os
 import re
 import json
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 import streamlit as st
 
@@ -39,6 +39,7 @@ def is_double_points_fight(fight_obj):
 def clean_title_text(raw_title):
     s = re.sub(r"\[2X\]", "", str(raw_title or ""), flags=re.IGNORECASE).strip()
     return s[:42]
+
 def _parse_iso_dt(dt_str):
     if not dt_str:
         return None
@@ -70,7 +71,6 @@ def get_tiered_date_bucket(iso_utc_str):
         dt_uk = datetime.fromisoformat(str(iso_utc_str).replace(" ", "T").replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/London"))
         now_uk = datetime.now(ZoneInfo("Europe/London"))
         days_diff = (dt_uk.date() - now_uk.date()).days
-
         if days_diff < 0:
             return "ARCHIVE", "🗄️ Past Cards"
         if days_diff <= 14:
@@ -78,16 +78,7 @@ def get_tiered_date_bucket(iso_utc_str):
         return dt_uk.strftime("%Y-%m"), f"🗓️ {dt_uk.strftime('%b %Y')}"
     except Exception:
         return "9999-12-31", "🗓️ TBC"
-    uk = dt.astimezone(ZoneInfo("Europe/London"))
-    now_uk = datetime.now(ZoneInfo("Europe/London"))
-    exact_d = uk.strftime("%Y-%m-%d")
-    if uk.year > now_uk.year:
-        return (f"Y-{uk.year}", f"📅 {uk.year} Schedule", exact_d)
-    if uk.year == now_uk.year and uk.month == now_uk.month:
-        return (f"D-{exact_d}", uk.strftime("%a %d %b"), exact_d)
-    ym = uk.strftime("%Y-%m")
-    icon = "📁" if ym < now_uk.strftime("%Y-%m") else "🗓️"
-    return (f"M-{ym}", f"{icon} {uk.strftime('%b %Y')}", exact_d)
+
 def get_countdown_badge(lock_time_str, status="OPEN"):
     st_up = str(status or "OPEN").upper()
     if st_up == "FINISHED":
@@ -142,6 +133,7 @@ def calculate_fight_points(pick_row, fight_obj):
     if is_double_points_fight(fight_obj):
         pts *= 2
     return pts, exact
+
 def compute_player_summary(user_rows, fight_lookup):
     pts_total, exact_cnt, wins_cnt, scored_cnt, streak = 0, 0, 0, 0, 0
     ordered = sorted(user_rows, key=lambda r: str((fight_lookup.get(r["fight_id"]) or {}).get("lock_time") or ""))
@@ -185,55 +177,88 @@ def render_crowd_bar(fight_obj, all_picks):
         f"</div></div>",
         unsafe_allow_html=True,
     )
-@st.cache_data(ttl=21600, show_spinner=False)
+
+@st.cache_data(ttl=43200, show_spinner=False)
 def fetch_live_boxing_odds_and_sync(_supabase_client=None):
     odds_map = {}
-    api_key = st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip()
-    if not api_key:
-        return odds_map, 0
     added_cnt = 0
+    existing_pairs = set()
+    if _supabase_client:
+        try:
+            cur = _supabase_client.table("fights").select("fighter_a,fighter_b").execute().data or []
+            for r in cur:
+                a, b = str(r.get("fighter_a") or "").strip().lower(), str(r.get("fighter_b") or "").strip().lower()
+                existing_pairs.update({f"{a}|{b}", f"{b}|{a}"})
+        except Exception:
+            pass
+
+    new_rows = []
+    base_ts = int(datetime.now(timezone.utc).timestamp())
+
     try:
-        host = "api.the-odds-api." + "com"
-        u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={api_key}&regions=uk,eu,us&markets=h2h&oddsFormat=decimal"
-        with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as resp:
-            rem = resp.headers.get("x-requests-remaining", "?")
-            events = json.loads(resp.read().decode("utf-8"))
-        st.session_state["odds_api_diag"] = {"ok": True, "events": len(events), "rem": rem, "err": ""}
-        existing_pairs = set()
-        if _supabase_client:
-            try:
-                cur = _supabase_client.table("fights").select("fighter_a,fighter_b").execute().data or []
-                for r in cur:
-                    a, b = str(r.get("fighter_a") or "").strip().lower(), str(r.get("fighter_b") or "").strip().lower()
-                    existing_pairs.update({f"{a}|{b}", f"{b}|{a}"})
-            except Exception:
-                pass
-        new_rows = []
-        base_ts = int(datetime.now(timezone.utc).timestamp())
-        for idx, ev in enumerate(events):
-            h_raw, a_raw = (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip()
-            h_team, a_team = h_raw.lower(), a_raw.lower()
-            commence, ev_title = (ev.get("commence_time") or "").strip(), (ev.get("sport_title") or "Pro Fight Night").strip()
-            bms = ev.get("bookmakers") or []
-            if bms:
-                by_key = {b.get("key"): b for b in bms}
-                pref = next((by_key[k] for k in ["bet365", "williamhill", "ladbrokes_uk", "coral", "paddypower", "skybet", "unibet_uk"] if k in by_key), bms[0])
-                outcomes = ((pref.get("markets") or [{}])[0].get("outcomes") or [])
-                prices = {o.get("name", "").strip().lower(): float(o.get("price", 0)) for o in outcomes if o.get("price")}
-                pa, pb = prices.get(h_team, 0.0), prices.get(a_team, 0.0)
-                if pa > 1.0 and pb > 1.0:
-                    imp_a = round((1.0 / pa) / ((1.0 / pa) + (1.0 / pb)) * 100)
-                    imp_b = 100 - imp_a
-                    odds_map[f"{h_team}|{a_team}"] = (pa, pb, imp_a, imp_b)
-                    odds_map[f"{a_team}|{h_team}"] = (pb, pa, imp_b, imp_a)
-            if _supabase_client and h_raw and a_raw and commence and f"{h_team}|{a_team}" not in existing_pairs:
-                new_rows.append({"id": f"odds_{base_ts}_{idx}", "event_name": ev_title, "fighter_a": h_raw, "fighter_b": a_raw, "weight_class": "", "lock_time": commence, "status": "OPEN", "league_scope": "GLOBAL"})
-                existing_pairs.update({f"{h_team}|{a_team}", f"{a_team}|{h_team}"})
-        if _supabase_client and new_rows:
+        espn_h = "site.api.espn." + "com"
+        now_utc = datetime.now(timezone.utc)
+        for wk in range(6):
+            s_dt = now_utc + timedelta(days=wk * 7)
+            e_dt = s_dt + timedelta(days=7)
+            eu = f"https://{espn_h}/apis/site/v2/sports/boxing/scoreboard?dates={s_dt.strftime('%Y%m%d')}-{e_dt.strftime('%Y%m%d')}&limit=100"
+            with urllib.request.urlopen(urllib.request.Request(eu, headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as eresp:
+                edata = json.loads(eresp.read().decode("utf-8"))
+            for ev in (edata.get("events") or []):
+                ev_title = (ev.get("shortName") or ev.get("name") or "Pro Fight Night").strip()
+                for comp in (ev.get("competitions") or []):
+                    st_nm = ((comp.get("status") or {}).get("type") or {}).get("name", "")
+                    if "FINAL" in st_nm.upper():
+                        continue
+                    comps = comp.get("competitors") or []
+                    if len(comps) >= 2:
+                        fa = (comps[0].get("athlete", {}).get("displayName") or "").strip()
+                        fb = (comps[1].get("athlete", {}).get("displayName") or "").strip()
+                        dt_s = (comp.get("date") or ev.get("date") or "").strip()
+                        wc = ((comp.get("notes") or [{}])[0].get("headline") or "").strip()
+                        if fa and fb and dt_s and f"{fa.lower()}|{fb.lower()}" not in existing_pairs:
+                            new_rows.append({"id": f"espn_{base_ts}_{len(new_rows)}", "event_name": ev_title, "fighter_a": fa, "fighter_b": fb, "weight_class": wc, "lock_time": dt_s, "status": "OPEN", "league_scope": "GLOBAL"})
+                            existing_pairs.update({f"{fa.lower()}|{fb.lower()}", f"{fb.lower()}|{fa.lower()}"})
+    except Exception:
+        pass
+
+    api_key = st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", "")).strip()
+    if api_key:
+        try:
+            host = "api.the-odds-api." + "com"
+            u = f"https://{host}/v4/sports/boxing_boxing/odds/?apiKey={api_key}&regions=uk&markets=h2h&oddsFormat=decimal"
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as resp:
+                rem = resp.headers.get("x-requests-remaining", "?")
+                events = json.loads(resp.read().decode("utf-8"))
+            st.session_state["odds_api_diag"] = {"ok": True, "events": len(events), "rem": rem, "err": ""}
+            for idx, ev in enumerate(events):
+                h_raw, a_raw = (ev.get("home_team") or "").strip(), (ev.get("away_team") or "").strip()
+                h_team, a_team = h_raw.lower(), a_raw.lower()
+                commence, ev_title = (ev.get("commence_time") or "").strip(), (ev.get("sport_title") or "Pro Fight Night").strip()
+                bms = ev.get("bookmakers") or []
+                if bms:
+                    by_key = {b.get("key"): b for b in bms}
+                    pref = next((by_key[k] for k in ["bet365", "williamhill", "ladbrokes_uk", "coral", "paddypower", "skybet", "unibet_uk"] if k in by_key), bms[0])
+                    outcomes = ((pref.get("markets") or [{}])[0].get("outcomes") or [])
+                    prices = {o.get("name", "").strip().lower(): float(o.get("price", 0)) for o in outcomes if o.get("price")}
+                    pa, pb = prices.get(h_team, 0.0), prices.get(a_team, 0.0)
+                    if pa > 1.0 and pb > 1.0:
+                        imp_a = round((1.0 / pa) / ((1.0 / pa) + (1.0 / pb)) * 100)
+                        imp_b = 100 - imp_a
+                        odds_map[f"{h_team}|{a_team}"] = (pa, pb, imp_a, imp_b)
+                        odds_map[f"{a_team}|{h_team}"] = (pb, pa, imp_b, imp_a)
+                if _supabase_client and h_raw and a_raw and commence and f"{h_team}|{a_team}" not in existing_pairs:
+                    new_rows.append({"id": f"odds_{base_ts}_{idx}", "event_name": ev_title, "fighter_a": h_raw, "fighter_b": a_raw, "weight_class": "", "lock_time": commence, "status": "OPEN", "league_scope": "GLOBAL"})
+                    existing_pairs.update({f"{h_team}|{a_team}", f"{a_team}|{h_team}"})
+        except Exception as e:
+            st.session_state["odds_api_diag"] = {"ok": False, "events": 0, "rem": "?", "err": str(e)[:90]}
+
+    if _supabase_client and new_rows:
+        try:
             _supabase_client.table("fights").insert(new_rows).execute()
             added_cnt = len(new_rows)
-    except Exception as e:
-        st.session_state["odds_api_diag"] = {"ok": False, "events": 0, "rem": "?", "err": str(e)[:90]}
+        except Exception:
+            pass
     return odds_map, added_cnt
 
 _UK_FRACS = [
@@ -277,6 +302,6 @@ def get_split_fighter_odds(fighter_a, fighter_b, odds_map):
         return "", ""
     pa, pb, imp_a, imp_b = hit
     fa_frac, fb_frac = _dec_to_frac(pa), _dec_to_frac(pb)
-    red_sub = f"<div style='font-size:11px;font-weight:700;color:#fca5a5;margin-top:3px;'>📊 {fa_frac} <span style='color:#94a3b8;font-weight:600;'>({pa:.2f} • {imp_a}%)</span></div>"
-    blue_sub = f"<div style='font-size:11px;font-weight:700;color:#93c5fd;margin-top:3px;'>📊 {fb_frac} <span style='color:#94a3b8;font-weight:600;'>({pb:.2f} • {imp_b}%)</span></div>"
+    red_sub = f"<div style='font-size:11px;font-weight:700;color:#fca5a5;margin-top:3px;'>📊 {fa_frac} ({pa:.2f} • {imp_a}%)</div>"
+    blue_sub = f"<div style='font-size:11px;font-weight:700;color:#93c5fd;margin-top:3px;'>📊 {fb_frac} ({pb:.2f} • {imp_b}%)</div>"
     return red_sub, blue_sub
