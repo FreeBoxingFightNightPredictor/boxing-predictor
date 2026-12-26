@@ -98,12 +98,13 @@ if qp_view == "card":
     cd_prize, cd_logo, cd_spon, cd_slogo, cd_ex, cd_hof = unpack_league_branding(cd_info.get("prize_note", ""))
     cd_badge_b64 = cd_logo or get_default_brand_logo_b64()
     cd_title = f"{cd_lg} • OFFICIAL RUNNING ORDER" if cd_lg != "GLOBAL" else "FINAL BELL • FIGHT NIGHT PROGRAMME"
+    cd_sub = cd_prize if cd_prize else "LIVE SHOW PROGRAMME • MAIN EVENT AT TOP"
 
     st.markdown(
         f"<div style='display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px;padding:10px 14px;margin-bottom:8px;'>"
-        f"<img src='data:image/png;base64,{cd_badge_b64}' style='height:52px;width:52px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
+        f"<img src='data:image/png;base64,{cd_badge_b64}' style='height:54px;width:54px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
         f"<div style='min-width:0;'>"
-        f"<div style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.6px;'>🥊 LIVE SHOW PROGRAMME & RUNNING ORDER</div>"
+        f"<div style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.6px;'>🥊 {cd_sub.upper()}</div>"
         f"<div style='font-family:Cinzel,serif;font-size:19px;font-weight:900;color:#fff;line-height:1.15;margin-top:2px;'>{cd_title}</div>"
         f"</div></div>",
         unsafe_allow_html=True,
@@ -123,7 +124,18 @@ if qp_view == "card":
     if not card_bouts:
         st.info("No bouts published on this show programme yet.")
     else:
+        open_indices = [i for i, b in enumerate(card_bouts) if b["status"] == "OPEN"]
+        next_up_idx = open_indices[-1] if (open_indices and len(open_indices) < len(card_bouts)) else None
+        mid_break = len(card_bouts) // 2 if len(card_bouts) >= 6 else -1
+
         for idx, bf in enumerate(card_bouts):
+            if idx == mid_break:
+                st.markdown(
+                    "<div style='background:linear-gradient(90deg,#1a150b 0%,#261c0d 100%);border:1px dashed rgba(212,175,55,0.55);border-radius:10px;padding:6px 10px;margin:6px 0;text-align:center;font-size:11px;font-weight:800;color:#fde68a;'>"
+                    "🛎️ 15-MIN INTERVAL • BAR & RINGSIDE RAFFLE DRAW"
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
             is_me = is_double_points_fight(bf)
             role_pill = (
                 "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;letter-spacing:0.4px;'>🔥 MAIN EVENT</span>"
@@ -134,11 +146,15 @@ if qp_view == "card":
             t_inf = clean_title_text(bf.get("title_info"))
             meta_txt = " • ".join([x for x in [w_cls, t_inf] if x]) or bf.get("event_name", "")
             if bf["status"] == "FINISHED":
-                st_pill = f"<span style='background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>✅ {bf.get('actual_winner', '')} ({bf.get('actual_method', '')})</span>"
+                rnd_s = f" R{bf['actual_round']}" if bf.get("actual_round") else ""
+                st_pill = f"<span style='background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>✅ {bf.get('actual_winner', '')} ({bf.get('actual_method', '')}{rnd_s})</span>"
             elif bf["status"] == "CANCELLED":
                 st_pill = "<span style='background:#1f2937;color:#9ca3af;border:1px solid #4b5563;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:800;'>🚫 OFF</span>"
+            elif idx == next_up_idx:
+                st_pill = "<span style='background:#78350f;color:#fde68a;border:1px solid #f59e0b;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>🔔 NEXT IN RING</span>"
             else:
                 st_pill = f"<span style='background:#121621;color:#cbd5e1;border:1px solid #262d40;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:700;'>⏰ {format_fight_times(bf.get('lock_time'))}</span>"
+
             st.markdown(
                 f"<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:12px;padding:9px 11px;margin-bottom:7px;'>"
                 f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;'>"
@@ -154,13 +170,16 @@ if qp_view == "card":
                 unsafe_allow_html=True,
             )
 
-    nav_c1, nav_c2 = st.columns(2)
-    if nav_c1.button("🥊 Play Predictor Game", type="primary", use_container_width=True):
+    card_url = f"{APP_SHARE_URL}/?view=card&league={cd_lg}"
+    share_msg = f"🥊 {cd_title}\nCheck out tonight's full bout running order & live results:\n{card_url}"
+    nav_c1, nav_c2, nav_c3 = st.columns(3)
+    nav_c1.link_button("📲 Share Card", build_whatsapp_url(share_msg), use_container_width=True)
+    if nav_c2.button("🥊 Play Predictor", type="primary", use_container_width=True):
         st.query_params.clear()
         if cd_lg != "GLOBAL":
             st.session_state["active_league"] = cd_lg
         st.rerun()
-    if nav_c2.button("📺 Venue TV Screen", use_container_width=True):
+    if nav_c3.button("📺 TV Screen", use_container_width=True):
         st.query_params["view"], st.query_params["league"] = "tv", cd_lg
         st.rerun()
     render_footer()
