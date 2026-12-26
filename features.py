@@ -163,19 +163,25 @@ def show_confirmation_modal(player_name, league_code, picks_rows, fight_lookup, 
     st.link_button("📲 Share My Fight Slip on WhatsApp", build_whatsapp_url(slip_txt), type="primary", use_container_width=True)
 
 def render_concierge_setup_box(all_leagues, key_prefix="top", show_banner=True):
+    open_key = f"open_concierge_{key_prefix}"
+    is_open = st.session_state.get(open_key, not show_banner)
+
     if show_banner:
         st.markdown(
-            "<div style='background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px;padding:11px 14px;margin:6px 0 8px 0;'>"
+            "<div style='background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px 14px 0 0;border-bottom:none;padding:11px 14px 8px 14px;margin-top:6px;'>"
             "<div style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.6px;'>🏟️ FOR BOXING GYMS, AMATEUR CLUBS & SHOW PROMOTERS</div>"
             "<div style='font-size:15px;font-weight:900;color:#fff;margin-top:2px;'>Get a Free QR Fight Night Running Order & Poster Pack</div>"
             "<div style='font-size:11.5px;color:#cbd5e1;margin-top:2px;'>Main Event pinned at the top • Live ringside results • A4 QR posters & table cards • Sponsor banners</div>"
             "</div>",
             unsafe_allow_html=True,
         )
+        btn_lbl = "✖ Close Show Pack Request Form" if is_open else "📋 Request Free Digital Fight Card & QR Pack"
+        if st.button(btn_lbl, key=f"tog_conc_{key_prefix}", type="primary" if not is_open else "secondary", use_container_width=True):
+            st.session_state[open_key] = not is_open
+            st.rerun()
 
-    with st.expander("📋 Request Free Digital Fight Card & QR Pack (Clubs & Promoters)", expanded=False):
-        if st.button("👀 Preview Live Spectator Running Order Demo", key=f"demo_btn_{key_prefix}", use_container_width=True):
-            st.session_state[f"show_demo_{key_prefix}"] = not st.session_state.get(f"show_demo_{key_prefix}", False)
+    if is_open:
+        with st.container(border=True):
 
         if st.session_state.get(f"show_demo_{key_prefix}"):
             demo_logo = get_default_brand_logo_b64()
