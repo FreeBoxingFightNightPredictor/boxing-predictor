@@ -185,84 +185,80 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
         st.markdown(
             "<div style='background:linear-gradient(90deg,#151924 0%,#261a0c 100%);border:1px solid rgba(212,175,55,0.55);border-radius:12px;padding:8px 12px;margin:4px 0 6px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;'>"
             "<div style='min-width:0;'>"
-            "<div style='font-size:11px;font-weight:900;color:#e5c158;letter-spacing:0.3px;'>🏟️ HOSTING A BOXING CLUB, PUB OR SHOW NIGHT?</div>"
-            "<div style='font-size:11.5px;color:#e2e8f0;margin-top:1px;'>Free branded league • Club & sponsor logos • Custom bout sheet • A4 QR poster, table cards & Live TV screen</div>"
+            "<div style='font-size:11px;font-weight:900;color:#e5c158;letter-spacing:0.3px;'>🥊 COACHES, GYMS & WHITE-COLLAR SHOWS</div>"
+            "<div style='font-size:11.5px;color:#e2e8f0;margin-top:1px;'>Custom Digital Fight Card & Running Order • Main Event at the top • Gym & sponsor logos • QR table cards & wall poster</div>"
             "</div>"
-            "<span style='flex-shrink:0;background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800;'>100% FREE</span>"
+            "<span style='flex-shrink:0;background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800;'>SHOW PACK</span>"
             "</div>",
             unsafe_allow_html=True,
         )
-    with st.expander("📋 Order Free Club & Pub Promoter Pack (Built & Emailed To You)", expanded=False):
-        st.caption("We build your branded fight night predictor, load your bouts & sponsors, and email your A4 QR wall poster, table cards & live TV screen link.")
+    with st.expander("📋 Order Custom Show Running Order & QR Programme (Coaches, Gyms & White-Collar)", expanded=False):
+        st.caption("We build your mobile fight programme showing the Main Event at the top and full bout running order, plus your A4 QR wall poster & table cards.")
 
-        if st.toggle("👀 Preview Sample Club / Show Night Page", value=False, key=f"prev_tog_{key_prefix}"):
+        if st.toggle("👀 Preview Sample Show Running Order Page", value=False, key=f"prev_tog_{key_prefix}"):
             demo_logo = get_default_brand_logo_b64()
             st.markdown(
                 "<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.55);border-radius:12px;padding:10px 12px;margin:6px 0 8px 0;'>"
                 "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;'>"
-                "<span style='font-size:11px;font-weight:800;color:#e5c158;'>🏠 LEAGUE: YOURCLUBABC • SAMPLE SHOW CARD</span>"
-                "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:1px 7px;font-size:10px;font-weight:900;'>🔥 2X MAIN EVENT</span>"
+                "<span style='font-size:11px;font-weight:900;color:#e5c158;'>🥊 YOURCLUBABC • OFFICIAL RUNNING ORDER</span>"
+                "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:1px 7px;font-size:10px;font-weight:900;'>🔥 MAIN EVENT</span>"
                 "</div>"
-                "<div style='background:#291f0d;border:1px solid #d4af37;border-radius:8px;padding:4px 9px;margin-bottom:7px;font-size:11px;color:#fde68a;font-weight:700;'>"
-                "🏆 <strong>YOURCLUBABC Prize:</strong> £50 Bar Tab / Signed Club Gloves <em>(Handled offline by host)</em>"
-                "</div>"
-                "<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:#090c12;border:1px solid #1e2536;border-radius:10px;padding:8px;'>"
+                "<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:#090c12;border:1.5px solid #d4af37;border-radius:10px;padding:8px;margin-bottom:6px;'>"
                 "<div style='border-left:3px solid #dc2626;padding-left:7px;'><div style='font-size:9px;color:#f87171;font-weight:800;'>🟥 RED CORNER</div><div style='font-size:13.5px;font-weight:900;color:#fff;'>Tommy Miller</div></div>"
                 "<div style='background:#161b26;color:#e5c158;border:1px solid rgba(212,175,55,0.45);border-radius:6px;padding:3px 6px;font-size:10px;font-weight:900;'>VS</div>"
                 "<div style='text-align:right;border-right:3px solid #2563eb;padding-right:7px;'><div style='font-size:9px;color:#60a5fa;font-weight:800;'>BLUE CORNER 🟦</div><div style='font-size:13.5px;font-weight:900;color:#fff;'>Billy Carter</div></div>"
                 "</div>"
-                "<div style='background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.4);border-radius:8px;padding:5px 9px;margin-top:7px;font-size:11.5px;color:#fff;'>"
-                "<span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL LOCAL SPONSOR:</span> Your Local Business / Gym Sponsor Here"
+                "<div style='background:#090c12;border:1px solid #1e2536;border-radius:9px;padding:6px 9px;margin-bottom:5px;display:flex;justify-content:space-between;font-size:12px;color:#e2e8f0;'>"
+                "<span><strong style='color:#e5c158;'>⭐ CO-MAIN:</strong> Jack Reed vs Ollie Shaw</span><span style='color:#94a3b8;font-size:10.5px;'>3x2 Mins</span></div>"
+                "<div style='background:#090c12;border:1px solid #1e2536;border-radius:9px;padding:6px 9px;margin-bottom:6px;display:flex;justify-content:space-between;font-size:12px;color:#e2e8f0;'>"
+                "<span><strong style='color:#94a3b8;'>BOUT 3:</strong> Alfie Cole vs Harry Webb</span><span style='color:#94a3b8;font-size:10.5px;'>3x2 Mins</span></div>"
+                "<div style='background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.4);border-radius:8px;padding:5px 9px;font-size:11.5px;color:#fff;'>"
+                "<span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL SHOW SPONSOR:</span> Your Local Business / Gym Sponsor Here"
                 "</div></div>",
                 unsafe_allow_html=True,
             )
             sc1, sc2 = st.columns([2.2, 1])
-            sc1.markdown(
-                "<div style='font-size:11px;font-weight:800;color:#e5c158;margin-bottom:4px;'>📺 LIVE VENUE TV LEADERBOARD PREVIEW</div>"
-                "<div style='background:#0a0d13;border:1px solid #d4af37;border-radius:9px;padding:7px 10px;margin-bottom:5px;display:flex;justify-content:space-between;'>"
-                "<span style='font-size:12.5px;font-weight:800;color:#fff;'>👑 #1 CoachDave</span><span style='font-size:13px;font-weight:900;color:#e5c158;'>36 PTS</span></div>"
-                "<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:9px;padding:7px 10px;margin-bottom:5px;display:flex;justify-content:space-between;'>"
-                "<span style='font-size:12.5px;font-weight:800;color:#fff;'>#2 SamB</span><span style='font-size:13px;font-weight:900;color:#e5c158;'>21 PTS</span></div>"
-                "<div style='background:#0a0d13;border:1px solid #1e2536;border-radius:9px;padding:7px 10px;margin-bottom:5px;display:flex;justify-content:space-between;'>"
-                "<span style='font-size:12.5px;font-weight:800;color:#fff;'>#3 LiamK</span><span style='font-size:13px;font-weight:900;color:#e5c158;'>13 PTS</span></div>",
-                unsafe_allow_html=True,
-            )
-            sc2.image(generate_qr_png_bytes(APP_SHARE_URL, demo_logo), caption="Sample Table QR", use_container_width=True)
-            sample_pdf = build_qr_flyer_pdf_bytes("YOURCLUBABC", "BOX-884210", APP_SHARE_URL, "£50 Bar Tab", demo_logo, "Your Local Sponsor")
-            st.download_button("🖨️ Download Sample A4 Wall Poster (.pdf)", sample_pdf, "sample-club-poster.pdf", "application/pdf", key=f"smp_pdf_{key_prefix}", use_container_width=True)
+            sc1.info("📱 **Instant QR Scan — No Login Needed:** Spectators scan the table card or wall poster to see the Main Event at the top, full bout order, live results & show sponsors.")
+            sc2.image(generate_qr_png_bytes(f"{APP_SHARE_URL}/?view=card", demo_logo), caption="Scan for Fight Order", use_container_width=True)
+            sample_pdf = build_qr_flyer_pdf_bytes("YOURCLUBABC", "SCAN-CARD", f"{APP_SHARE_URL}/?view=card", "Official Show Running Order", demo_logo, "Your Local Sponsor")
+            st.download_button("🖨️ Download Sample A4 Show Poster (.pdf)", sample_pdf, "sample-show-poster.pdf", "application/pdf", key=f"smp_pdf_{key_prefix}", use_container_width=True)
             st.divider()
 
         t1, t2 = st.columns([2.2, 1.3])
-        t1.markdown("<div style='font-size:11.5px;color:#f3d98b;padding-top:6px;'>💛 <strong>100% Free for Grassroots Clubs & Pubs</strong> — Supported by voluntary promoter & sponsor tips.</div>", unsafe_allow_html=True)
+        t1.markdown("<div style='font-size:11.5px;color:#f3d98b;padding-top:6px;'>💛 <strong>Free for Grassroots Gyms & Amateur Clubs</strong> — Supported by voluntary promoter & sponsor tips.</div>", unsafe_allow_html=True)
         t2.link_button("🛎️ Ringside Tip Jar", TIP_PROMOTER_URL, use_container_width=True)
 
         u1, u2 = st.columns(2)
-        up_club_logo = u1.file_uploader("🖼️ Club / Pub Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"prm_clg_{key_prefix}")
+        up_club_logo = u1.file_uploader("🖼️ Gym / Club / Show Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"prm_clg_{key_prefix}")
         up_spon_logo = u2.file_uploader("🤝 Main Sponsor Logo (Optional)", type=["png", "jpg", "jpeg", "webp"], key=f"prm_slg_{key_prefix}")
-        up_bout_sheet = st.file_uploader("📸 Upload Bout Sheet Photo, Poster or File (Optional)", type=["png", "jpg", "jpeg", "webp", "pdf", "csv", "txt", "xlsx", "docx"], key=f"prm_bs_{key_prefix}")
+        up_bout_sheet = st.file_uploader("📸 Upload Bout Sheet Photo, Poster or Running Order File (Optional)", type=["png", "jpg", "jpeg", "webp", "pdf", "csv", "txt", "xlsx", "docx"], key=f"prm_bs_{key_prefix}")
 
         with st.form(f"concierge_{key_prefix}"):
             c1, c2 = st.columns(2)
-            c_org = c1.text_input("Club / Pub / Show Name *", placeholder="e.g. Witham ABC / The Red Lion").strip()
-            v_type = c2.selectbox("Venue / Event Type", ["🥊 Amateur Boxing Club", "🍺 Pub / Sports Bar", "🔥 White-Collar / Dinner Show", "👥 Mates / Workplace League"])
+            c_org = c1.text_input("Gym / Club / Show Name *", placeholder="e.g. Witham ABC / White Collar Fight Night").strip()
+            v_type = c2.selectbox("Event Type", ["🥊 Amateur Boxing Club Show", "🔥 White-Collar / Dinner Show", "🏋️ Gym Inter-Club / Sparring Night", "🍺 Venue Fight Night"])
             c3, c4 = st.columns(2)
-            c_name = c3.text_input("Your Name *", placeholder="e.g. Coach Dave").strip()
+            c_name = c3.text_input("Coach / Promoter Name *", placeholder="e.g. Coach Dave").strip()
             c_email = c4.text_input("Your Email Address *", placeholder="e.g. dave@withamabc.co.uk").strip()
             c5, c6 = st.columns(2)
-            ev_dt_val = c5.date_input("Event Date *", value=datetime.now(ZoneInfo("Europe/London")).date(), format="DD/MM/YYYY")
-            c_prize = c6.text_input("Offline Prize (Optional)", placeholder="e.g. £50 Bar Tab / Club Hoodie").strip()
+            ev_dt_val = c5.date_input("Show Date *", value=datetime.now(ZoneInfo("Europe/London")).date(), format="DD/MM/YYYY")
+            c_prize = c6.text_input("Venue / Doors Time (Optional)", placeholder="e.g. Doors 6:30pm • First Bell 7:30pm").strip()
             c_date = ev_dt_val.strftime("%a %d %b %Y")
-            pkg_opts = st.multiselect("What would you like included?", ["📺 Pro TV Fight Card", "🥊 Home Show / Local Bout List", "🤝 Multi-Sponsor TV Rotation", "⚡ Live Show-Night Result Grading"], default=["📺 Pro TV Fight Card"])
-            c_spon = st.text_input("Sponsor Name(s) / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding • The Crown Pub").strip()
+            pkg_opts = st.multiselect(
+                "What would you like included?",
+                ["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards", "🤝 Local Sponsor Banner Rotation", "⚡ Live Show-Night Result Updates"],
+                default=["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards"],
+            )
+            c_spon = st.text_input("Show Sponsor(s) / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding • The Crown Pub").strip()
             c_note = st.text_area(
-                "🥊 Fight Card / Bouts & Special Instructions (Optional)",
-                height=130,
-                placeholder="Paste your bouts one per line (add [2X] for Double Points Main Event):\nTommy Fury vs Jake Paul [2X]\nBilly Smith vs Joe Bloggs\n\nOr upload a photo/PDF of your bout sheet above!",
+                "🥊 Bout Running Order (Main Event at Top, Followed by Undercard)",
+                height=140,
+                placeholder="List bouts in order (add [2X] on Main Event so it pins to #1 at the top):\nTommy Miller vs Billy Carter [2X]\nJack Reed vs Ollie Shaw\nAlfie Cole vs Harry Webb\n\nOr upload a photo/PDF of your bout sheet above!",
             ).strip()
-            tip_choice = st.selectbox("Optional Promoter Support:", ["🆓 Free Grassroots Setup", "🛎️ We left a tip in the Ringside Tip Jar", "🤝 Local Sponsor is covering a Tip"])
-            if st.form_submit_button("📩 Request Free Promoter Pack via Email", type="primary", use_container_width=True):
+            tip_choice = st.selectbox("Optional Promoter Support:", ["🆓 Free Grassroots Gym / Club Setup", "🛎️ We left a tip in the Ringside Tip Jar", "🤝 Local Sponsor is covering a Tip"])
+            if st.form_submit_button("📩 Request Digital Fight Card & QR Pack", type="primary", use_container_width=True):
                 if not c_org or not c_name or "@" not in c_email:
-                    st.error("⚠️ Please enter your Club/Pub Name, Your Name, and a valid Email Address.")
+                    st.error("⚠️ Please enter your Gym/Club/Show Name, Your Name, and a valid Email Address.")
                 else:
                     cl_b64 = encode_logo_to_b64(up_club_logo)
                     sp_b64 = encode_logo_to_b64(up_spon_logo)
@@ -285,13 +281,13 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                         }).execute()
                         clear_db_cache()
                     att_note = f"\n📎 Attached Bout Sheet File: {bs_fname}" if bs_fname else ""
-                    send_admin_alert_email(f"🏟️ Promoter Pack Request: {c_org}", f"Club: {c_org}\nType: {v_type}\nName: {c_name}\nEmail: {c_email}\nDate: {c_date}\nPrize: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}{att_note}\n\nBouts / Notes:\n{c_note}", extra_attachment=bs_att)
+                    send_admin_alert_email(f"🥊 Show Running Order Request: {c_org}", f"Show/Gym: {c_org}\nType: {v_type}\nCoach/Promoter: {c_name}\nEmail: {c_email}\nDate: {c_date}\nVenue/Doors: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}{att_note}\n\nRunning Order / Bouts:\n{c_note}", extra_attachment=bs_att)
                     send_admin_alert_email(
-                        f"🥊 We've Received Your {c_org} Promoter Pack Request!",
-                        f"Hi {c_name},\n\nThanks for requesting a free Final Bell Fight Night Promoter Pack for {c_org} ({v_type})!\n\nWe're building your custom branded league, A4 QR wall poster, table cards, and big-screen TV leaderboard now, and will email your full launch pack to you shortly.\n\nIf you have extra sponsor logos or bout sheets to add, just reply directly to this email.\n\nFinal Bell Predictor\n{APP_SHARE_URL}",
+                        f"🥊 We've Received Your {c_org} Show Programme Request!",
+                        f"Hi {c_name},\n\nThanks for requesting a Final Bell Digital Fight Card & QR Running Order Pack for {c_org} ({v_type})!\n\nWe're setting up your mobile fight programme (with the Main Event pinned at the top and full bout order below), A4 QR wall poster, and table cards now, and will email your full launch pack to you shortly.\n\nIf you have any late bout changes or extra sponsor logos, just reply directly to this email.\n\nFinal Bell Boxing\n{APP_SHARE_URL}",
                         to_override=c_email,
                     )
-                    st.success(f"✅ Promoter Pack Request Received! We've emailed a confirmation to **{c_email}** and will send your full A4 poster, table cards & TV link shortly.")
+                    st.success(f"✅ Show Programme Request Received! We've emailed a confirmation to **{c_email}** and will send your mobile running order link, A4 QR poster & table cards shortly.")
 
 def _fetch_espn_upcoming_bouts():
     found = []
@@ -556,9 +552,9 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
     elif adm_sec.startswith("🏟️ Packs"):
         if "prm_built_pack" in st.session_state:
             vp = st.session_state["prm_built_pack"]
-            st.markdown(f"### 👀 Preview Promoter Pack — `{vp['code']}`")
+            st.markdown(f"### 👀 Preview Show Running Order Pack — `{vp['code']}`")
             if vp.get("emailed"):
-                st.success(f"✅ Sent to **{vp['email']}** with A4 Poster PDF attached!")
+                st.success(f"✅ Sent to **{vp['email']}** with A4 Show Poster PDF attached!")
 
             pv1, pv2 = st.columns(2)
             with pv1:
@@ -566,9 +562,9 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 st.image(vp["tent"], use_container_width=True)
             with pv2:
                 st.caption("🔗 Links Included in Email")
-                st.text_input("Player Join Link:", value=vp["join_link"], disabled=True, key="pv_jlnk")
-                st.text_input("1-Tap Host Control Link:", value=vp["magic_link"], disabled=True, key="pv_mlnk")
-                st.text_input("Venue TV Leaderboard:", value=vp["tv_link"], disabled=True, key="pv_tvlnk")
+                st.text_input("Spectator Running Order Link (QR):", value=vp["join_link"], disabled=True, key="pv_jlnk")
+                st.text_input("1-Tap Coach / Host Control Link:", value=vp["magic_link"], disabled=True, key="pv_mlnk")
+                st.text_input("Venue TV Screen:", value=vp["tv_link"], disabled=True, key="pv_tvlnk")
                 d1, d2 = st.columns(2)
                 d1.download_button("🖨️ A4 Poster (.pdf)", vp["pdf"], f"{vp['code'].lower()}-poster.pdf", "application/pdf", use_container_width=True)
                 d2.download_button("🪧 Table Card (.png)", vp["tent"], f"{vp['code'].lower()}-table-card.png", "image/png", use_container_width=True)
@@ -600,7 +596,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 r_meta = {}
             req_email = r_meta.get("email") or r_meta.get("contact", "")
             req_name = r_meta.get("name") or r_row.get("creator_username", "Host")
-            bouts_preview = f"\n\n🥊 **Submitted Bouts / Notes:**\n{r_meta.get('bouts')}" if r_meta.get("bouts") else ""
+            bouts_preview = f"\n\n🥊 **Submitted Running Order / Bouts:**\n{r_meta.get('bouts')}" if r_meta.get("bouts") else ""
             st.info(f"**{r_meta.get('org', sel_req)}** ({r_meta.get('type', '')})\n\n📧 **{req_name}** • `{req_email}` • 📅 {r_meta.get('date', '')}\n\n📝 {r_meta.get('note', '')}{bouts_preview}")
             p1, p2, p3 = st.columns(3)
             if r_clogo:
@@ -616,12 +612,12 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
             sug_code = re.sub(r"[^A-Z0-9]", "", r_meta.get("org", "CLUB").upper())[:14] or "CLUBSHOW"
             with st.form("adm_1click_prm"):
                 vc1, vc2, vc3 = st.columns(3)
-                new_lg_code = vc1.text_input("League Code", value=sug_code).strip().upper()
-                new_host_u = vc2.text_input("Host Nickname", value=re.sub(r"[^a-zA-Z0-9_]", "", req_name.replace(" ", ""))[:15] or "ClubHost").strip()
+                new_lg_code = vc1.text_input("Show / Card Code", value=sug_code).strip().upper()
+                new_host_u = vc2.text_input("Coach / Host Nickname", value=re.sub(r"[^a-zA-Z0-9_]", "", req_name.replace(" ", ""))[:15] or "ClubHost").strip()
                 new_host_pin = vc3.text_input("Host PIN", value="2026").strip()
-                inc_dates = st.multiselect("Include Pro Fight Dates:", list(pro_dates.keys()), default=list(pro_dates.keys()), format_func=lambda k: pro_dates[k])
+                inc_dates = st.multiselect("Include Pro Fight Dates (Optional):", list(pro_dates.keys()), default=[], format_func=lambda k: pro_dates[k])
                 b_launch, b_del = st.columns(2)
-                if b_launch.form_submit_button("👀 Build & Preview Pack (Before Sending)", type="primary", use_container_width=True) and supabase:
+                if b_launch.form_submit_button("👀 Build & Preview Show Pack", type="primary", use_container_width=True) and supabase:
                     if new_lg_code and "GLOBAL" not in new_lg_code and new_lg_code not in all_leagues:
                         inv_c = generate_invite_code()
                         packed_pw = pack_pin_and_recovery(new_host_pin)
@@ -635,26 +631,27 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                                 ev_d = datetime.strptime(r_meta.get("date", ""), "%a %d %b %Y").date()
                             except Exception:
                                 ev_d = datetime.now(ZoneInfo("Europe/London")).date()
-                            base_iso = datetime.combine(ev_d, time(20, 0), tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
+                            base_dt = datetime.combine(ev_d, time(19, 30), tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc)
                             club_rows = []
                             for idx, bln in enumerate(b_lines):
-                                is_2x = "[2X]" in bln.upper()
+                                is_2x = ("[2X]" in bln.upper()) or (idx == 0 and not any("[2X]" in x.upper() for x in b_lines))
                                 cln = re.sub(r"\[2X\]", "", bln, flags=re.I).strip()
                                 pts = re.split(r"\bvs\.?\b", cln, maxsplit=1, flags=re.I)
                                 if len(pts) == 2 and pts[0].strip() and pts[1].strip():
-                                    club_rows.append({"id": f"{new_lg_code.lower()}_{int(datetime.now().timestamp())}_{idx}", "event_name": r_meta.get("org", new_lg_code), "fighter_a": pts[0].strip(), "fighter_b": pts[1].strip(), "weight_class": "[2X]" if is_2x else "", "lock_time": base_iso, "status": "OPEN", "league_scope": new_lg_code})
+                                    bout_iso = (base_dt + timedelta(minutes=idx * 15)).isoformat()
+                                    club_rows.append({"id": f"{new_lg_code.lower()}_{int(datetime.now().timestamp())}_{idx:02d}", "event_name": r_meta.get("org", new_lg_code), "fighter_a": pts[0].strip(), "fighter_b": pts[1].strip(), "weight_class": "[2X]" if is_2x else "", "lock_time": bout_iso, "status": "OPEN", "league_scope": new_lg_code})
                             if club_rows:
                                 supabase.table("fights").insert(club_rows).execute()
 
                         supabase.table("leagues").delete().eq("league_name", sel_req).execute()
                         clear_db_cache()
-                        join_lnk = build_invite_link(new_lg_code, inv_c)
+                        join_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'card', 'league': new_lg_code})}"
                         magic_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': new_lg_code, 'host': new_host_u, 'key': new_host_pin})}"
                         tv_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'tv', 'league': new_lg_code})}"
-                        subj = f"🥊 Your {r_meta.get('org', new_lg_code)} Fight Night Predictor & QR Poster Pack is Ready!"
-                        email_body = f"Hi {req_name},\n\nYour Final Bell Fight Night Predictor for {r_meta.get('org', new_lg_code)} is LIVE!\n\n1. PLAYER JOIN LINK:\n{join_lnk}\nLeague: {new_lg_code} | Code: {inv_c}\n\n2. HOST CONTROL LINK:\n{magic_lnk}\n\n3. VENUE TV LEADERBOARD:\n{tv_lnk}\n\nYour A4 QR Poster PDF is attached.\nFinal Bell Predictor"
-                        pdf_out = build_qr_flyer_pdf_bytes(new_lg_code, inv_c, join_lnk, r_prize, r_clogo, r_spon, r_slogo)
-                        tent_out = build_table_tent_png_bytes(new_lg_code, inv_c, join_lnk, r_prize, r_clogo, r_spon)
+                        subj = f"🥊 Your {r_meta.get('org', new_lg_code)} Fight Night Running Order & QR Poster Pack is Ready!"
+                        email_body = f"Hi {req_name},\n\nYour Final Bell Digital Fight Card & QR Running Order for {r_meta.get('org', new_lg_code)} is LIVE!\n\n1. SPECTATOR RUNNING ORDER LINK (QR Code Link — Main Event at Top):\n{join_lnk}\n\n2. COACH / HOST CONTROL LINK (Update Results & Add Bouts):\n{magic_lnk}\n\n3. VENUE TV SCREEN:\n{tv_lnk}\n\nYour A4 QR Poster PDF is attached.\nFinal Bell Boxing"
+                        pdf_out = build_qr_flyer_pdf_bytes(new_lg_code, "SCAN-CARD", join_lnk, r_prize, r_clogo, r_spon, r_slogo)
+                        tent_out = build_table_tent_png_bytes(new_lg_code, "SCAN-CARD", join_lnk, r_prize, r_clogo, r_spon)
                         st.session_state["prm_built_pack"] = {"code": new_lg_code, "email": req_email, "emailed": False, "subj": subj, "body": email_body, "join_link": join_lnk, "magic_link": magic_lnk, "tv_link": tv_lnk, "pdf": pdf_out, "tent": tent_out}
                         st.rerun()
                 if b_del.form_submit_button("🗑️ Dismiss Request", use_container_width=True) and supabase:
@@ -662,7 +659,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                     clear_db_cache()
                     st.rerun()
         elif "prm_built_pack" not in st.session_state:
-            st.info("No pending Promoter Pack requests right now.")
+            st.info("No pending Show Programme requests right now.")
 
     elif adm_sec == "🏢 Leagues":
         priv_lgs = [k for k in sorted(all_leagues.keys()) if "GLOBAL" not in k.upper() and not k.startswith("REQ_")]
