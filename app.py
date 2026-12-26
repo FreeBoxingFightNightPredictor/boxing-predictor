@@ -37,7 +37,7 @@ from features import (
     render_host_league_manager, render_full_admin_panel,
 )
 
-st.set_page_config(page_title="Final Bell • Boxing Fight Night Predictor", page_icon="🔔", layout="wide")
+st.set_page_config(page_title="Final Bell • Boxing Fight Night Programme & Predictor", page_icon="🔔", layout="wide")
 inject_mobile_css()
 
 ADMIN_PASSWORD = st.secrets.get("ADMIN_PASSWORD", os.environ.get("ADMIN_PASSWORD", "Promoter2026"))
@@ -65,6 +65,7 @@ def get_tv_state_sig(tv_lg):
         return hashlib.sha256(("|".join(f_s) + "||" + "|".join(p_s)).encode()).hexdigest()[:16]
     except Exception:
         return ""
+
 def render_league_branding(league_name, prize_txt="", logo_b64="", spon_txt="", slogo_b64="", extra_sp=None, hof_txt=""):
     if logo_b64 or prize_txt:
         if logo_b64:
@@ -90,6 +91,77 @@ if qp_league and qp_host and qp_key and qp_league in all_leagues and not st.sess
         st.session_state["active_user"], st.session_state["active_pw"], st.session_state["active_league"], st.session_state["active_invite"], st.session_state["profile_confirmed"], st.session_state["next_tab"] = qp_host, qp_key, qp_league, all_leagues[qp_league].get("invite_code", ""), True, "🏟️ Host"
         st.query_params.clear()
         st.rerun()
+
+if qp_view == "card":
+    cd_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
+    cd_info = all_leagues.get(cd_lg, {})
+    cd_prize, cd_logo, cd_spon, cd_slogo, cd_ex, cd_hof = unpack_league_branding(cd_info.get("prize_note", ""))
+    cd_badge_b64 = cd_logo or get_default_brand_logo_b64()
+    cd_title = f"{cd_lg} • OFFICIAL RUNNING ORDER" if cd_lg != "GLOBAL" else "FINAL BELL • FIGHT NIGHT PROGRAMME"
+
+    st.markdown(
+        f"<div style='display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px;padding:10px 14px;margin-bottom:8px;'>"
+        f"<img src='data:image/png;base64,{cd_badge_b64}' style='height:52px;width:52px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
+        f"<div style='min-width:0;'>"
+        f"<div style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.6px;'>🥊 LIVE SHOW PROGRAMME & RUNNING ORDER</div>"
+        f"<div style='font-family:Cinzel,serif;font-size:19px;font-weight:900;color:#fff;line-height:1.15;margin-top:2px;'>{cd_title}</div>"
+        f"</div></div>",
+        unsafe_allow_html=True,
+    )
+    if cd_spon or cd_slogo or cd_ex or cd_hof:
+        render_league_branding(cd_lg, "", "", cd_spon, cd_slogo, cd_ex, cd_hof)
+
+    if cd_lg == "GLOBAL":
+        card_bouts = [f for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and f["status"] in ["OPEN", "FINISHED"]]
+    else:
+        sel_toks = [x.strip() for x in (cd_info.get("selected_fights") or "").split(",") if x.strip()]
+        c_ids = {x for x in sel_toks if not x.startswith("DATE:")}
+        s_dts = {x.replace("DATE:", "", 1) for x in sel_toks if x.startswith("DATE:")}
+        card_bouts = [f for f in all_fights if ((f.get("league_scope") or "").upper() == cd_lg or f["id"] in c_ids or ((f.get("league_scope") or "GLOBAL").upper() == "GLOBAL" and get_tiered_date_bucket(f.get("lock_time"))[0] in s_dts))]
+
+    card_bouts.sort(key=lambda x: (0 if is_double_points_fight(x) else 1, str(x.get("lock_time") or ""), str(x.get("id") or "")))
+    if not card_bouts:
+        st.info("No bouts published on this show programme yet.")
+    else:
+        for idx, bf in enumerate(card_bouts):
+            is_me = is_double_points_fight(bf)
+            role_lbl = "🔥 MAIN EVENT" if is_me else ("⭐ CO-MAIN EVENT" if idx == 1 else f"BOUT {idx + 1}")
+            bd_col = "#d4af37" if is_me else "#1e2536"
+            w_cls = re.sub(r"\[2X\]", "", str(bf.get("weight_class") or ""), flags=re.I).strip()
+            t_inf = clean_title_text(bf.get("title_info"))
+            meta_txt = " • ".join([x for x in [w_cls, t_inf] if x]) or bf.get("event_name", "")
+            if bf["status"] == "FINISHED":
+                st_pill = f"<span style='background:#064e3b;color:#a7f3d0;border:1px solid #10b981;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:900;'>✅ {bf.get('actual_winner', '')} ({bf.get('actual_method', '')})</span>"
+            elif bf["status"] == "CANCELLED":
+                st_pill = "<span style='background:#1f2937;color:#9ca3af;border:1px solid #4b5563;border-radius:6px;padding:2px 7px;font-size:10px;font-weight:800;'>🚫 OFF</span>"
+            else:
+                st_pill = f"<span style='background:#1e1b11;color:#fde68a;border:1px solid rgba(212,175,55,0.5);border-radius:6px;padding:2px 7px;font-size:10px;font-weight:800;'>⏰ {format_fight_times(bf.get('lock_time'))}</span>"
+            st.markdown(
+                f"<div style='background:#0a0d13;border:1.5px solid {bd_col};border-radius:12px;padding:9px 11px;margin-bottom:7px;'>"
+                f"<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;'>"
+                f"<span style='font-size:10.5px;font-weight:900;color:#e5c158;letter-spacing:0.4px;'>{role_lbl}</span>{st_pill}"
+                f"</div>"
+                f"<div class='bout-split' style='margin:2px 0 4px 0;'>"
+                f"<div class='corner-red'><div class='corner-tag-r'>🟥 Red Corner</div><div class='fighter-name'>{bf['fighter_a']}</div></div>"
+                f"<div class='vs-badge'>VS</div>"
+                f"<div class='corner-blue'><div class='corner-tag-b'>Blue Corner 🟦</div><div class='fighter-name'>{bf['fighter_b']}</div></div>"
+                f"</div>"
+                f"<div style='font-size:11px;color:#94a3b8;text-align:center;'>{meta_txt}</div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+    nav_c1, nav_c2 = st.columns(2)
+    if nav_c1.button("🥊 Play Predictor Game", type="primary", use_container_width=True):
+        st.query_params.clear()
+        if cd_lg != "GLOBAL":
+            st.session_state["active_league"] = cd_lg
+        st.rerun()
+    if nav_c2.button("📺 Venue TV Screen", use_container_width=True):
+        st.query_params["view"], st.query_params["league"] = "tv", cd_lg
+        st.rerun()
+    render_footer()
+    st.stop()
 
 if qp_view == "tv":
     tv_lg = qp_league if (qp_league and qp_league in all_leagues) else "GLOBAL"
@@ -175,6 +247,7 @@ if qp_view == "tv":
 
     tv_live_board()
     st.stop()
+
 def _ensure_user_registered(username, packed_pw, target_lg, is_new_user=False):
     if not supabase or not username:
         return
