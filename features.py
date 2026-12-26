@@ -149,16 +149,16 @@ def render_ringside_corner(league_code, all_leagues, current_user=""):
                         st.rerun()
 
 def render_local_invite_kit(league_code, invite_code, key_suffix="", prize_note="", logo_b64="", spon_txt="", slogo_b64="", extra_sponsors=None):
-    link = build_invite_link(league_code, invite_code)
-    msg = f"🥊 Join my free {league_code} Boxing Predictor League!\nCode: {invite_code}\n{link}"
+    link = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'card', 'league': league_code})}"
+    msg = f"🥊 {league_code} Fight Night Running Order & Live Results:\n{link}"
     c1, c2 = st.columns([1.2, 2.2])
     c1.image(generate_qr_png_bytes(link, logo_b64 or get_default_brand_logo_b64()), use_container_width=True)
     with c2:
         st.code(link, language=None)
-        st.link_button("📲 Share Invite on WhatsApp", build_whatsapp_url(msg), use_container_width=True)
-        pdf_bytes = build_qr_flyer_pdf_bytes(league_code, invite_code, link, prize_note, logo_b64, spon_txt, slogo_b64, extra_sponsors)
+        st.link_button("📲 Share Running Order on WhatsApp", build_whatsapp_url(msg), use_container_width=True)
+        pdf_bytes = build_qr_flyer_pdf_bytes(league_code, "SCAN-CARD", link, prize_note, logo_b64, spon_txt, slogo_b64, extra_sponsors)
         st.download_button("🖨️ Download A4 Wall Poster (.pdf)", pdf_bytes, f"{league_code.lower()}-poster.pdf", "application/pdf", key=f"pdf_{league_code}_{key_suffix}", use_container_width=True)
-        tent_bytes = build_table_tent_png_bytes(league_code, invite_code, link, prize_note, logo_b64, spon_txt)
+        tent_bytes = build_table_tent_png_bytes(league_code, "SCAN-CARD", link, prize_note, logo_b64, spon_txt)
         st.download_button("🪧 Download Table / Bar Card (.png)", tent_bytes, f"{league_code.lower()}-table-card.png", "image/png", key=f"tnt_{league_code}_{key_suffix}", use_container_width=True)
 
 def build_share_slip_text(username, league_code, user_rows, fight_lookup, invite_code=""):
@@ -191,7 +191,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
             b1.markdown(
                 "<div style='min-width:0;padding-top:2px;'>"
                 "<div style='font-size:11px;font-weight:900;color:#e5c158;letter-spacing:0.3px;'>🥊 COACHES, GYMS & WHITE-COLLAR SHOWS</div>"
-                "<div style='font-size:11.5px;color:#e2e8f0;margin-top:2px;'>Custom Digital Fight Card & Running Order • Main Event at the top • Gym & sponsor logos • QR table cards & wall poster</div>"
+                "<div style='font-size:11.5px;color:#e2e8f0;margin-top:2px;'>Custom Digital Fight Card & Running Order • Main Event at the top • Live ringside control • QR table cards & wall poster</div>"
                 "</div>",
                 unsafe_allow_html=True,
             )
@@ -203,7 +203,7 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
     if st.session_state[open_key] or not show_banner:
         with st.container(border=True):
             st.markdown("#### 📋 Custom Show Running Order & QR Programme")
-            st.caption("We build your mobile fight programme showing the Main Event at the top and full bout running order, plus your A4 QR wall poster & table cards.")
+            st.caption("We build your mobile fight programme showing the Main Event at the top, full bout order, live results control, plus your A4 QR wall poster & table cards.")
 
             if st.toggle("👀 Preview Sample Show Running Order Page", value=True, key=f"prev_tog_{key_prefix}"):
                 demo_logo = get_default_brand_logo_b64()
@@ -284,8 +284,8 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                 c_date = ev_dt_val.strftime("%a %d %b %Y")
                 pkg_opts = st.multiselect(
                     "What would you like included?",
-                    ["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards", "🤝 Local Sponsor Banner Rotation", "⚡ Live Show-Night Result Updates"],
-                    default=["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards"],
+                    ["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards", "🤝 Local Sponsor Banner Rotation", "🎛️ Live Ringside Host Control Link"],
+                    default=["📱 Mobile Running Order Page (QR Scan)", "🖨️ A4 QR Wall Poster & Table Cards", "🎛️ Live Ringside Host Control Link"],
                 )
                 c_spon = st.text_input("Show Sponsor(s) / Shoutout (Optional)", placeholder="e.g. Smith & Co Scaffolding • The Crown Pub").strip()
                 c_note = st.text_area(
@@ -322,10 +322,10 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
                         send_admin_alert_email(f"🥊 Show Running Order Request: {c_org}", f"Show/Gym: {c_org}\nType: {v_type}\nCoach/Promoter: {c_name}\nEmail: {c_email}\nDate: {c_date}\nVenue/Doors: {c_prize}\nSponsor: {c_spon}\nOptions: {full_note}{att_note}\n\nRunning Order / Bouts:\n{c_note}", extra_attachment=bs_att)
                         send_admin_alert_email(
                             f"🥊 We've Received Your {c_org} Show Programme Request!",
-                            f"Hi {c_name},\n\nThanks for requesting a Final Bell Digital Fight Card & QR Running Order Pack for {c_org} ({v_type})!\n\nWe're setting up your mobile fight programme (with the Main Event pinned at the top and full bout order below), A4 QR wall poster, and table cards now, and will email your full launch pack to you shortly.\n\nIf you have any late bout changes or extra sponsor logos, just reply directly to this email.\n\nFinal Bell Boxing\n{APP_SHARE_URL}",
+                            f"Hi {c_name},\n\nThanks for requesting a Final Bell Digital Fight Card & QR Running Order Pack for {c_org} ({v_type})!\n\nWe're setting up your mobile fight programme (with the Main Event pinned at the top, full bout order below, and your 1-tap Live Ringside Control link), A4 QR wall poster, and table cards now, and will email your full launch pack to you shortly.\n\nIf you have any late bout changes or extra sponsor logos, just reply directly to this email.\n\nFinal Bell Boxing\n{APP_SHARE_URL}",
                             to_override=c_email,
                         )
-                        st.success(f"✅ Show Programme Request Received! We've emailed a confirmation to **{c_email}** and will send your mobile running order link, A4 QR poster & table cards shortly.")
+                        st.success(f"✅ Show Programme Request Received! We've emailed a confirmation to **{c_email}** and will send your mobile running order link, live host control link, A4 QR poster & table cards shortly.")
 
 def _fetch_espn_upcoming_bouts():
     found = []
@@ -356,51 +356,153 @@ def render_host_league_manager(league_code, active_user, all_fights, all_leagues
     lg = all_leagues.get(league_code, {})
     inv_code = lg.get("invite_code", "")
     prize, logo_b64, spon, slogo_b64, extra_sp, hof = unpack_league_branding(lg.get("prize_note", ""))
-    st.markdown(f"### 🎛️ Host Control Panel — `{league_code}` (Code: `{inv_code}`)")
-    render_local_invite_kit(league_code, inv_code, key_suffix="host_mgr", prize_note=prize, logo_b64=logo_b64, spon_txt=spon, slogo_b64=slogo_b64, extra_sponsors=extra_sp)
+    st.markdown(f"### 🎛️ Ringside Show & League Control — `{league_code}`")
 
-    with st.expander("🎨 Edit Prize, Sponsor, Logo & Hall of Fame", expanded=False):
-        up_logo = st.file_uploader("Update Club / Pub Logo", type=["png", "jpg", "jpeg", "webp"], key=f"h_lg_{league_code}")
-        up_slogo = st.file_uploader("Update Sponsor Logo", type=["png", "jpg", "jpeg", "webp"], key=f"h_slg_{league_code}")
-        with st.form(f"host_brand_{league_code}"):
-            np = st.text_input("Offline Prize Note", value=prize).strip()
-            ns = st.text_input("Sponsor Shoutout", value=spon).strip()
-            nh = st.text_input("Club Hall of Fame (Past Winners)", value=hof, placeholder="e.g. Dec 2026: BigDave (68 pts)").strip()
-            if st.form_submit_button("💾 Save League Branding", use_container_width=True) and supabase:
-                new_brand = pack_league_branding(np[:80], encode_logo_to_b64(up_logo) or logo_b64, ns[:90], encode_logo_to_b64(up_slogo) or slogo_b64, extra_sp, nh[:140])
-                supabase.table("leagues").update({"prize_note": new_brand}).eq("league_name", league_code).execute()
-                clear_db_cache()
-                st.rerun()
+    club_bouts = sorted(
+        [f for f in all_fights if (f.get("league_scope") or "").upper() == league_code],
+        key=lambda x: (0 if is_double_points_fight(x) else 1, str(x.get("lock_time") or ""), str(x.get("id") or "")),
+    )
 
-    with st.expander("📋 Select Pro Fight Dates for Your League Card", expanded=False):
-        pro_dates = {}
-        for f in all_fights:
-            if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL":
-                bk, bl, _ = get_tiered_date_bucket(f.get("lock_time"))
-                pro_dates[bk] = bl
-        cur_sel = [x.replace("DATE:", "", 1) for x in (lg.get("selected_fights") or "").split(",") if x.strip().startswith("DATE:")]
-        chosen_bks = st.multiselect("Include Pro Fight Dates:", list(pro_dates.keys()), default=[d for d in cur_sel if d in pro_dates], format_func=lambda k: pro_dates[k])
-        if st.button("💾 Save League Card Dates", use_container_width=True) and supabase:
-            tok_str = ",".join([f"DATE:{k}" for k in chosen_bks])
-            supabase.table("leagues").update({"selected_fights": tok_str}).eq("league_name", league_code).execute()
-            clear_db_cache()
-            st.rerun()
+    h_tabs = ["🏁 Live Results", "✏️ Edit / Add Bouts", "📢 Live Banner & Branding", "📲 QR & TV Links"]
+    h_sec = st.pills("Ringside Tool:", h_tabs, default=h_tabs[0], key=f"hm_nav_{league_code}", label_visibility="collapsed") or h_tabs[0]
 
-    with st.expander("➕ Add Custom Club / Amateur Bout", expanded=False):
+    if h_sec == "🏁 Live Results":
+        if not club_bouts:
+            st.info("No custom show bouts yet — tap **✏️ Edit / Add Bouts** to add your fight card!")
+        else:
+            st.caption("⚡ Every result you save updates the **Spectator Running Order**, **Venue TV**, and **Predictor Table** automatically within 8 seconds.")
+            open_b = [b for b in club_bouts if b["status"] == "OPEN"]
+            fin_b = [b for b in club_bouts if b["status"] in ["FINISHED", "CANCELLED"]]
+            if open_b:
+                sf = st.selectbox(
+                    "Select Bout to Grade Live:",
+                    open_b,
+                    format_func=lambda x: f"{'🔥 MAIN EVENT: ' if is_double_points_fight(x) else ''}{x['fighter_a']} vs {x['fighter_b']}",
+                    key=f"hm_gr_sel_{league_code}",
+                )
+                with st.form(f"hm_grade_form_{league_code}"):
+                    win = st.segmented_control("Winner:", [sf["fighter_a"], sf["fighter_b"], "Draw"], default=sf["fighter_a"]) or sf["fighter_a"]
+                    meth = st.segmented_control("Method:", ["KO/TKO", "Decision", "Draw"], default="Decision") or "Decision"
+                    rnd = st.number_input("Stoppage Round (if KO/TKO/RSC):", min_value=1, max_value=12, value=2)
+                    g1, g2 = st.columns(2)
+                    if g1.form_submit_button("✅ Publish Official Result", type="primary", use_container_width=True) and supabase:
+                        supabase.table("fights").update({
+                            "status": "FINISHED",
+                            "actual_winner": win,
+                            "actual_method": meth,
+                            "actual_round": int(rnd) if meth == "KO/TKO" else None,
+                        }).eq("id", sf["id"]).execute()
+                        clear_db_cache()
+                        st.rerun()
+                    if g2.form_submit_button("🚫 Scratch / Bout Off", use_container_width=True) and supabase:
+                        supabase.table("fights").update({"status": "CANCELLED"}).eq("id", sf["id"]).execute()
+                        clear_db_cache()
+                        st.rerun()
+            else:
+                st.success("🏆 All bouts on this show have been graded!")
+
+            if fin_b:
+                with st.expander(f"✅ Completed / Scratched Bouts ({len(fin_b)}) — Tap to Fix / Re-Open", expanded=False):
+                    rf = st.selectbox("Select Bout to Re-Open:", fin_b, format_func=lambda x: f"{x['fighter_a']} vs {x['fighter_b']} ({x['status']})", key=f"hm_reop_{league_code}")
+                    if st.button("↩️ Re-Open Bout (Reset to OPEN)", use_container_width=True, key=f"hm_reop_btn_{league_code}") and supabase:
+                        supabase.table("fights").update({"status": "OPEN", "actual_winner": None, "actual_method": None, "actual_round": None}).eq("id", rf["id"]).execute()
+                        clear_db_cache()
+                        st.rerun()
+
+    elif h_sec == "✏️ Edit / Add Bouts":
         uk_now = datetime.now(ZoneInfo("Europe/London"))
-        with st.form("host_add_bout"):
-            fa = st.text_input("Red Corner Boxer").strip()
-            fb = st.text_input("Blue Corner Boxer").strip()
-            ev = st.text_input("Show Name", value=f"{league_code} Fight Night").strip()
-            d_col, t_col = st.columns(2)
-            b_dt = d_col.date_input("Show Date", value=uk_now.date(), format="DD/MM/YYYY")
-            b_tm = t_col.time_input("Ringwalk Time (UK)", value=time(20, 0))
-            if st.form_submit_button("Add Bout to League", use_container_width=True) and fa and fb and supabase:
-                iso_utc = datetime.combine(b_dt, b_tm, tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
-                fid = f"{league_code.lower()}_{int(datetime.now().timestamp())}"
-                supabase.table("fights").insert({"id": fid, "event_name": ev, "fighter_a": fa, "fighter_b": fb, "lock_time": iso_utc, "status": "OPEN", "league_scope": league_code}).execute()
+        with st.expander("➕ Add New / Walk-In Bout", expanded=(len(club_bouts) == 0)):
+            with st.form(f"host_add_bout_{league_code}"):
+                c1, c2 = st.columns(2)
+                fa = c1.text_input("Red Corner Boxer (e.g. Tommy Miller • Witham ABC)").strip()
+                fb = c2.text_input("Blue Corner Boxer (e.g. Billy Carter • Essex)").strip()
+                w_in = st.text_input("Weight / Rounds (e.g. Welterweight • 3x2 Mins)").strip()
+                d_col, t_col, m_col = st.columns([1.3, 1.1, 1])
+                b_dt = d_col.date_input("Show Date", value=uk_now.date(), format="DD/MM/YYYY")
+                b_tm = t_col.time_input("Bell Time (UK)", value=time(20, 0))
+                is_me_new = m_col.checkbox("🔥 Main Event", value=(len(club_bouts) == 0))
+                if st.form_submit_button("➕ Add Bout to Running Order", type="primary", use_container_width=True) and fa and fb and supabase:
+                    iso_utc = datetime.combine(b_dt, b_tm, tzinfo=ZoneInfo("Europe/London")).astimezone(timezone.utc).isoformat()
+                    fid = f"{league_code.lower()}_{int(datetime.now().timestamp())}"
+                    wc_val = f"[2X] {w_in}".strip() if is_me_new else w_in
+                    supabase.table("fights").insert({"id": fid, "event_name": f"{league_code} Fight Night", "fighter_a": fa, "fighter_b": fb, "weight_class": wc_val, "lock_time": iso_utc, "status": "OPEN", "league_scope": league_code}).execute()
+                    clear_db_cache()
+                    st.rerun()
+
+        if club_bouts:
+            ef = st.selectbox("Select Existing Bout to Edit / Delete:", club_bouts, format_func=lambda x: f"{'🔥 [MAIN] ' if is_double_points_fight(x) else ''}{x['fighter_a']} vs {x['fighter_b']}", key=f"hm_ed_sel_{league_code}")
+            cur_me = is_double_points_fight(ef)
+            if st.button("❄️ Remove Main Event Tag" if cur_me else "🔥 Set as Main Event (Pins to Top)", use_container_width=True, key=f"hm_me_tog_{league_code}") and supabase:
+                raw_w = re.sub(r"\[2X\]", "", str(ef.get("weight_class") or ""), flags=re.I).strip()
+                supabase.table("fights").update({"weight_class": raw_w if cur_me else f"[2X] {raw_w}".strip()}).eq("id", ef["id"]).execute()
                 clear_db_cache()
                 st.rerun()
+
+            with st.form(f"hm_ed_form_{league_code}"):
+                ec1, ec2 = st.columns(2)
+                efa = ec1.text_input("Red Corner", value=ef["fighter_a"]).strip()
+                efb = ec2.text_input("Blue Corner", value=ef["fighter_b"]).strip()
+                ewc = st.text_input("Weight / Rounds ([2X] = Main Event)", value=ef.get("weight_class") or "").strip()
+                elt = st.text_input("Bell Time (ISO UTC — controls bout order)", value=str(ef.get("lock_time") or "")).strip()
+                sv_b, dl_b = st.columns(2)
+                if sv_b.form_submit_button("💾 Save Bout Changes", type="primary", use_container_width=True) and supabase:
+                    supabase.table("fights").update({"fighter_a": efa, "fighter_b": efb, "weight_class": ewc, "lock_time": elt}).eq("id", ef["id"]).execute()
+                    clear_db_cache()
+                    st.rerun()
+                if dl_b.form_submit_button("🗑️ Delete Bout", use_container_width=True) and supabase:
+                    supabase.table("picks").delete().eq("fight_id", ef["id"]).execute()
+                    supabase.table("fights").delete().eq("id", ef["id"]).execute()
+                    clear_db_cache()
+                    st.rerun()
+
+    elif h_sec == "📢 Live Banner & Branding":
+        raw_mem = str(lg.get("members") or "")
+        cur_live = next((x.replace("LIVE:", "", 1) for x in reversed(raw_mem.split("|")) if x.startswith("LIVE:") and x.replace("LIVE:", "", 1).strip()), "")
+        with st.form(f"hm_live_banner_{league_code}"):
+            lb_txt = st.text_input("📢 Live Ringside Announcement Banner (Shows at top of spectator programme):", value=cur_live, placeholder="e.g. 🛎️ 15-MIN INTERVAL • RAFFLE TICKETS ON SALE NOW!").strip()[:120]
+            b_pub, b_clr = st.columns(2)
+            if b_pub.form_submit_button("📢 Publish Live Banner", type="primary", use_container_width=True) and supabase:
+                cleaned = "|".join([t for t in raw_mem.split("|") if t and not t.startswith("LIVE:")])
+                updated = (cleaned + "|" if cleaned else "") + f"LIVE:{lb_txt}"
+                supabase.table("leagues").update({"members": updated}).eq("league_name", league_code).execute()
+                clear_db_cache()
+                st.rerun()
+            if b_clr.form_submit_button("✖ Clear Banner", use_container_width=True) and supabase:
+                cleaned = "|".join([t for t in raw_mem.split("|") if t and not t.startswith("LIVE:")])
+                supabase.table("leagues").update({"members": cleaned}).eq("league_name", league_code).execute()
+                clear_db_cache()
+                st.rerun()
+
+        with st.expander("🎨 Edit Doors/Tagline, Sponsor, Logos & Hall of Fame", expanded=False):
+            up_logo = st.file_uploader("Update Club / Show Logo", type=["png", "jpg", "jpeg", "webp"], key=f"h_lg_{league_code}")
+            up_slogo = st.file_uploader("Update Sponsor Logo", type=["png", "jpg", "jpeg", "webp"], key=f"h_slg_{league_code}")
+            with st.form(f"host_brand_{league_code}"):
+                np = st.text_input("Show Tagline / Prize Note", value=prize).strip()
+                ns = st.text_input("Sponsor Shoutout", value=spon).strip()
+                nh = st.text_input("Hall of Fame / Past Winners", value=hof).strip()
+                if st.form_submit_button("💾 Save Show Branding", use_container_width=True) and supabase:
+                    new_brand = pack_league_branding(np[:80], encode_logo_to_b64(up_logo) or logo_b64, ns[:90], encode_logo_to_b64(up_slogo) or slogo_b64, extra_sp, nh[:140])
+                    supabase.table("leagues").update({"prize_note": new_brand}).eq("league_name", league_code).execute()
+                    clear_db_cache()
+                    st.rerun()
+
+        with st.expander("📋 Optional: Include Pro Fight Dates on Predictor Card", expanded=False):
+            pro_dates = {get_tiered_date_bucket(f.get("lock_time"))[0]: get_tiered_date_bucket(f.get("lock_time"))[1] for f in all_fights if (f.get("league_scope") or "GLOBAL").upper() == "GLOBAL"}
+            cur_sel = [x.replace("DATE:", "", 1) for x in (lg.get("selected_fights") or "").split(",") if x.strip().startswith("DATE:")]
+            chosen_bks = st.multiselect("Include Pro Fight Dates:", list(pro_dates.keys()), default=[d for d in cur_sel if d in pro_dates], format_func=lambda k: pro_dates[k])
+            if st.button("💾 Save Pro Fight Dates", use_container_width=True) and supabase:
+                supabase.table("leagues").update({"selected_fights": ",".join([f"DATE:{k}" for k in chosen_bks])}).eq("league_name", league_code).execute()
+                clear_db_cache()
+                st.rerun()
+
+    else:
+        card_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'card', 'league': league_code})}"
+        tv_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'tv', 'league': league_code})}"
+        st.caption("📱 **Spectator Running Order Link (QR Code — Auto-Updates Live):**")
+        st.code(card_lnk, language=None)
+        st.caption("📺 **Venue Big-Screen TV Link:**")
+        st.code(tv_lnk, language=None)
+        render_local_invite_kit(league_code, inv_code, key_suffix="host_mgr", prize_note=prize, logo_b64=logo_b64, spon_txt=spon, slogo_b64=slogo_b64, extra_sponsors=extra_sp)
 
 def render_full_admin_panel(all_fights, all_leagues, all_picks):
     open_cnt = sum(1 for f in all_fights if (f.get("status") or "").upper() == "OPEN")
@@ -586,7 +688,6 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 st.rerun()
         else:
             st.info("No open events available to shift.")
-
     elif adm_sec.startswith("🏟️ Packs"):
         if "prm_built_pack" in st.session_state:
             vp = st.session_state["prm_built_pack"]
@@ -687,7 +788,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                         magic_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'league': new_lg_code, 'host': new_host_u, 'key': new_host_pin})}"
                         tv_lnk = f"{APP_SHARE_URL}/?{urllib.parse.urlencode({'view': 'tv', 'league': new_lg_code})}"
                         subj = f"🥊 Your {r_meta.get('org', new_lg_code)} Fight Night Running Order & QR Poster Pack is Ready!"
-                        email_body = f"Hi {req_name},\n\nYour Final Bell Digital Fight Card & QR Running Order for {r_meta.get('org', new_lg_code)} is LIVE!\n\n1. SPECTATOR RUNNING ORDER LINK (QR Code Link — Main Event at Top):\n{join_lnk}\n\n2. COACH / HOST CONTROL LINK (Update Results & Add Bouts):\n{magic_lnk}\n\n3. VENUE TV SCREEN:\n{tv_lnk}\n\nYour A4 QR Poster PDF is attached.\nFinal Bell Boxing"
+                        email_body = f"Hi {req_name},\n\nYour Final Bell Digital Fight Card & QR Running Order for {r_meta.get('org', new_lg_code)} is LIVE!\n\n1. SPECTATOR RUNNING ORDER LINK (QR Code Link — Auto-Updates Live):\n{join_lnk}\n\n2. COACH / HOST LIVE CONTROL LINK (Grade Bouts, Edit Card & Live Banner):\n{magic_lnk}\n\n3. VENUE TV SCREEN:\n{tv_lnk}\n\nYour A4 QR Poster PDF is attached.\nFinal Bell Boxing"
                         pdf_out = build_qr_flyer_pdf_bytes(new_lg_code, "SCAN-CARD", join_lnk, r_prize, r_clogo, r_spon, r_slogo)
                         tent_out = build_table_tent_png_bytes(new_lg_code, "SCAN-CARD", join_lnk, r_prize, r_clogo, r_spon)
                         st.session_state["prm_built_pack"] = {"code": new_lg_code, "email": req_email, "emailed": False, "subj": subj, "body": email_body, "join_link": join_lnk, "magic_link": magic_lnk, "tv_link": tv_lnk, "pdf": pdf_out, "tent": tent_out}
@@ -728,7 +829,7 @@ def render_full_admin_panel(all_fights, all_leagues, all_picks):
                 users_map.setdefault(cu.lower(), cu)
             for t in re.split(r"[|,]", str(lg.get("members") or "")):
                 t = t.strip()
-                if not t or t.startswith(("NOTE:", "PRMREQ:")):
+                if not t or t.startswith(("NOTE:", "PRMREQ:", "LIVE:")):
                     continue
                 if t.startswith("AUTH:"):
                     parts = t.split(":", 2)
