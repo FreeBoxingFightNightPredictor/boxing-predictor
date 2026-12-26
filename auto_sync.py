@@ -45,6 +45,7 @@ def extract_weight_and_titles(row_text):
         belt_lbl = "/".join(belts)
         title_str = f"{belt_lbl} {'Interim ' if 'interim' in low else ''}World Title" if any(b in belts for b in ["WBA", "WBC", "IBF", "WBO", "The Ring"]) else f"{belt_lbl} Title"
     return weight_found, title_str
+
 def fetch_flashscore_bouts():
     bouts, seen_pairs = [], set()
     uk_now = datetime.now(ZoneInfo("Europe/London"))
@@ -97,10 +98,11 @@ def fetch_flashscore_bouts():
         print(f"Flashscore Boxing error: {e}")
     print(f"Flashscore parsed {len(bouts)} bouts.")
     return bouts
+
 def fetch_espn_bouts():
     bouts, seen_ids, now_utc = [], set(), datetime.now(timezone.utc)
     url = f"https://{ESPN_API_HOST}/apis/site/v2/sports/boxing/scoreboard"
-    for wk in range(4):
+    for wk in range(6):
         s_dt = now_utc - timedelta(days=2) + timedelta(days=wk * 7)
         e_dt = s_dt + timedelta(days=7)
         try:
@@ -158,6 +160,7 @@ def fetch_espn_bouts():
             print(f"ESPN week {wk} error: {e}")
     print(f"ESPN API parsed {len(bouts)} bouts.")
     return bouts
+
 def calc_implied_pct(dec_odds):
     try:
         val = float(dec_odds)
@@ -166,22 +169,24 @@ def calc_implied_pct(dec_odds):
         return ""
 
 def sync_upcoming_odds(existing_map):
-    sport_keys = ["boxing_boxing"]
+    if not ODDS_API_KEY:
+        print("ODDS_API_KEY not set — skipping Odds API.")
+        return
     try:
-        sp_res = requests.get(f"https://{ODDS_HOST}/v4/sports", params={"apiKey": ODDS_API_KEY}, timeout=15)
-        if sp_res.status_code == 200:
-            found_keys = [s["key"] for s in (sp_res.json() or []) if "boxing" in (s.get("key", "") + s.get("group", "")).lower() and s.get("active")]
-            if found_keys:
-                sport_keys = found_keys
-            print(f"Active boxing sport keys: {sport_keys}")
-    except Exception:
-        pass
-    raw_events = []
-    for sk in sport_keys:
-        res = requests.get(f"https://{ODDS_HOST}/v4/sports/{sk}/odds", params={"apiKey": ODDS_API_KEY, "regions": "uk,us,eu,au", "markets": "h2h", "oddsFormat": "decimal"}, timeout=20)
-        print(f"Odds API ({sk}) status: {res.status_code} | Remaining credits: {res.headers.get('x-requests-remaining', '?')}")
-        if res.status_code == 200:
-            raw_events.extend(res.json() or [])
+        res = requests.get(
+            f"https://{ODDS_HOST}/v4/sports/boxing_boxing/odds",
+            params={"apiKey": ODDS_API_KEY, "regions": "uk", "markets": "h2h", "oddsFormat": "decimal"},
+            timeout=20,
+        )
+        rem_raw = res.headers.get("x-requests-remaining", "?")
+        print(f"Odds API status: {res.status_code} | Remaining credits: {rem_raw}")
+        if res.status_code != 200:
+            return
+        raw_events = res.json() or []
+    except Exception as e:
+        print(f"Odds API skipped: {e}")
+        return
+
     cutoff_utc = datetime.now(timezone.utc) - timedelta(hours=2)
     existing_by_pair = {frozenset([normalize_name(r.get("fighter_a")), normalize_name(r.get("fighter_b"))]): r for r in existing_map.values() if (r.get("league_scope") or "GLOBAL") == "GLOBAL"}
     upserted = 0
@@ -194,8 +199,8 @@ def sync_upcoming_odds(existing_map):
                 continue
         except Exception:
             continue
-        prices_a = [float(o["price"]) for bm in ev.get("bookmakers", []) for m in bm.get("markets", []) if m.get("key") == "h2h" for o in m.get("outcomes", []) if o.get("name") == fa and o.get("price")]
-        prices_b = [float(o["price"]) for bm in ev.get("bookmakers", []) for m in bm.get("markets", []) if m.get("key") == "h2h" for o in m.get("outcomes", []) if o.get("name") == fb and o.get("price")]
+        prices_a = [float(o["price"]) for bm in (ev.get("bookmakers") or []) for m in (bm.get("markets") or []) if m.get("key") == "h2h" for o in (m.get("outcomes") or []) if o.get("name") == fa and o.get("price")]
+        prices_b = [float(o["price"]) for bm in (ev.get("bookmakers") or []) for m in (bm.get("markets") or []) if m.get("key") == "h2h" for o in (m.get("outcomes") or []) if o.get("name") == fb and o.get("price")]
         pair_k = frozenset([normalize_name(fa), normalize_name(fb)])
         old_row = existing_map.get(fid) or existing_by_pair.get(pair_k) or {}
         if old_row.get("status") in ["FINISHED", "CANCELLED"]:
@@ -250,8 +255,8 @@ def sync_external_bouts(existing_map, bouts_list, source_label="ESPN"):
     print(f"{source_label} Sync: added {added} extra bouts, graded {graded} completed bouts.")
 
 if __name__ == "__main__":
-    if supabase and ODDS_API_KEY:
+    if supabase:
         existing_map = {r["id"]: r for r in (supabase.table("fights").select("*").execute().data or [])}
-        sync_upcoming_odds(existing_map)
         sync_external_bouts(existing_map, fetch_espn_bouts(), "ESPN")
         sync_external_bouts(existing_map, fetch_flashscore_bouts(), "Flashscore")
+        sync_upcoming_odds(existing_map)
