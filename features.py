@@ -207,38 +207,51 @@ def render_concierge_setup_box(all_leagues, key_prefix="", show_banner=True):
 
             if st.toggle("👀 Preview Sample Show Running Order Page", value=True, key=f"prev_tog_{key_prefix}"):
                 demo_logo = get_default_brand_logo_b64()
+                pv_mode = st.segmented_control("Preview State:", ["📋 Pre-Show Card", "🔴 Live Show Night"], default="🔴 Live Show Night", key=f"pvm_{key_prefix}", label_visibility="collapsed") or "🔴 Live Show Night"
+                is_live_pv = pv_mode.startswith("🔴")
                 sample_bouts = [
-                    ("🔥 MAIN EVENT", "Tommy Miller", "Billy Carter", "Senior Welterweight • 3x3 Mins", True),
-                    ("BOUT 2", "Jack Reed", "Ollie Shaw", "Middleweight • 3x2 Mins", False),
-                    ("BOUT 3", "Alfie Cole", "Harry Webb", "Lightweight • 3x2 Mins", False),
-                    ("BOUT 4", "Mason Price", "Leo Grant", "Junior Featherweight • 3x2 Mins", False),
+                    ("🔥 MAIN EVENT", "Tommy Miller", "Witham ABC • 8-1", "Billy Carter", "Chelmsford ABC • 7-2", "Senior Welterweight • 3x3 Mins", True, "⏰ 9:45 PM", "#121621", "#cbd5e1", "#262d40"),
+                    ("BOUT 2", "Jack Reed", "Brentwood • 4-0", "Ollie Shaw", "Colchester • 5-1", "Middleweight • 3x2 Mins", False, "🔔 NEXT IN RING" if is_live_pv else "⏰ 9:15 PM", "#78350f" if is_live_pv else "#121621", "#fde68a" if is_live_pv else "#cbd5e1", "#f59e0b" if is_live_pv else "#262d40"),
+                    ("BOUT 3", "Alfie Cole", "Witham ABC • 3-1", "Harry Webb", "Southend • 3-2", "Lightweight • 3x2 Mins", False, "✅ Alfie Cole (PTS)" if is_live_pv else "⏰ 8:30 PM", "#064e3b" if is_live_pv else "#121621", "#a7f3d0" if is_live_pv else "#cbd5e1", "#10b981" if is_live_pv else "#262d40"),
+                    ("BOUT 4", "Mason Price", "Maldon ABC • 2-0", "Leo Grant", "Basildon • 1-1", "Junior Featherweight • 3x2 Mins", False, "✅ Mason Price (RSC R2)" if is_live_pv else "⏰ 8:00 PM", "#064e3b" if is_live_pv else "#121621", "#a7f3d0" if is_live_pv else "#cbd5e1", "#10b981" if is_live_pv else "#262d40"),
                 ]
                 cards_html = ""
-                for b_lbl, f_red, f_blue, b_meta, is_me in sample_bouts:
+                for idx, (b_lbl, f_red, r_sub, f_blue, b_sub, b_meta, is_me, st_txt, st_bg, st_fg, st_bd) in enumerate(sample_bouts):
+                    if idx == 2:
+                        cards_html += (
+                            "<div style='background:linear-gradient(90deg,#1a150b 0%,#261c0d 100%);border:1px dashed rgba(212,175,55,0.55);border-radius:8px;padding:5px 8px;margin:6px 0;text-align:center;font-size:10px;font-weight:800;color:#fde68a;'>"
+                            "🛎️ 15-MIN INTERVAL • BAR & RINGSIDE RAFFLE DRAW"
+                            "</div>"
+                        )
                     pill_html = (
                         "<span style='background:#7f1d1d;color:#fde68a;border:1px solid #d4af37;border-radius:6px;padding:1px 7px;font-size:9.5px;font-weight:900;'>🔥 MAIN EVENT</span>"
                         if is_me else
                         f"<span style='font-size:10px;font-weight:800;color:#cbd5e1;letter-spacing:0.4px;'>{b_lbl}</span>"
                     )
+                    st_pill = f"<span style='background:{st_bg};color:{st_fg};border:1px solid {st_bd};border-radius:6px;padding:1px 6px;font-size:9.5px;font-weight:800;'>{st_txt}</span>"
                     cards_html += (
                         f"<div style='background:#090c12;border:1px solid #1e2536;border-radius:10px;padding:8px 10px;margin-bottom:6px;'>"
-                        f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;'>{pill_html}"
-                        f"<span style='font-size:10px;color:#94a3b8;font-weight:600;'>{b_meta}</span></div>"
+                        f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;'>{pill_html}{st_pill}</div>"
                         f"<div style='display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;'>"
-                        f"<div style='border-left:3px solid #dc2626;padding-left:7px;'><div style='font-size:8.5px;color:#f87171;font-weight:800;'>🟥 RED CORNER</div><div style='font-size:13px;font-weight:900;color:#fff;'>{f_red}</div></div>"
+                        f"<div style='border-left:3px solid #dc2626;padding-left:7px;'><div style='font-size:8.5px;color:#f87171;font-weight:800;'>🟥 RED CORNER</div><div style='font-size:13px;font-weight:900;color:#fff;'>{f_red}</div><div style='font-size:9.5px;color:#94a3b8;'>{r_sub}</div></div>"
                         f"<div style='background:#161b26;color:#e5c158;border:1px solid rgba(212,175,55,0.45);border-radius:6px;padding:2px 6px;font-size:9.5px;font-weight:900;'>VS</div>"
-                        f"<div style='text-align:right;border-right:3px solid #2563eb;padding-right:7px;'><div style='font-size:8.5px;color:#60a5fa;font-weight:800;'>BLUE CORNER 🟦</div><div style='font-size:13px;font-weight:900;color:#fff;'>{f_blue}</div></div>"
-                        f"</div></div>"
+                        f"<div style='text-align:right;border-right:3px solid #2563eb;padding-right:7px;'><div style='font-size:8.5px;color:#60a5fa;font-weight:800;'>BLUE CORNER 🟦</div><div style='font-size:13px;font-weight:900;color:#fff;'>{f_blue}</div><div style='font-size:9.5px;color:#94a3b8;'>{b_sub}</div></div>"
+                        f"</div>"
+                        f"<div style='font-size:9.5px;color:#64748b;text-align:center;margin-top:4px;'>{b_meta}</div>"
+                        f"</div>"
                     )
                 st.markdown(
                     f"<div style='background:#0b0e14;border:1.5px solid rgba(212,175,55,0.55);border-radius:12px;padding:10px 12px;margin:6px 0 8px 0;'>"
-                    f"<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;'>"
-                    f"<span style='font-size:11px;font-weight:900;color:#e5c158;'>🥊 YOURCLUBABC • OFFICIAL RUNNING ORDER</span>"
-                    f"<span style='font-size:10px;color:#94a3b8;font-weight:700;'>DOORS 6:30PM • BELL 7:30PM</span>"
-                    f"</div>"
+                    f"<div style='display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1px solid rgba(212,175,55,0.45);border-radius:10px;padding:7px 10px;margin-bottom:8px;'>"
+                    f"<img src='data:image/png;base64,{demo_logo}' style='height:38px;width:38px;border-radius:8px;border:1px solid #d4af37;background:#090c12;padding:2px;'/>"
+                    f"<div style='min-width:0;flex:1;'>"
+                    f"<div style='font-size:9.5px;font-weight:900;color:#e5c158;letter-spacing:0.4px;'>DOORS 6:30PM • FIRST BELL 7:30PM</div>"
+                    f"<div style='font-size:13px;font-weight:900;color:#fff;'>🥊 YOURCLUBABC • OFFICIAL RUNNING ORDER</div>"
+                    f"</div></div>"
                     f"{cards_html}"
-                    f"<div style='background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.4);border-radius:8px;padding:6px 9px;margin-top:2px;font-size:11.5px;color:#fff;'>"
-                    f"<span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL SHOW SPONSOR:</span> Your Local Business / Gym Sponsor Here"
+                    f"<div style='display:flex;align-items:center;gap:9px;background:linear-gradient(90deg,#111622 0%,#1d170d 100%);border:1px solid rgba(212,175,55,0.45);border-radius:8px;padding:6px 9px;margin-top:2px;'>"
+                    f"<img src='data:image/png;base64,{demo_logo}' style='height:26px;width:26px;border-radius:5px;'/>"
+                    f"<div style='font-size:11px;color:#fff;'><span style='color:#e5c158;font-weight:800;'>🤝 OFFICIAL SHOW SPONSOR:</span> Your Local Business / Gym Sponsor Here</div>"
                     f"</div></div>",
                     unsafe_allow_html=True,
                 )
