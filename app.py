@@ -115,18 +115,14 @@ if qp_view == "card":
         raw_mem = str(cd_info.get("members") or "")
         live_notice = next((x.replace("LIVE:", "", 1) for x in reversed(raw_mem.split("|")) if x.startswith("LIVE:") and x.replace("LIVE:", "", 1).strip()), "")
 
-        st.markdown(
-            f"<div style='display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#121622 0%,#26180d 100%);border:1.5px solid rgba(212,175,55,0.6);border-radius:14px;padding:10px 14px;margin-bottom:8px;'>"
-            f"<img src='data:image/png;base64,{cd_badge_b64}' style='height:54px;width:54px;object-fit:contain;border-radius:10px;background:#0b0e14;padding:4px;border:1px solid #d4af37;'/>"
-            f"<div style='min-width:0;flex:1;'>"
-            f"<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;'>"
-            f"<span style='background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;border-radius:5px;padding:1px 6px;font-size:9.5px;font-weight:900;'>● LIVE</span>"
-            f"<span style='font-size:10px;font-weight:900;color:#e5c158;letter-spacing:0.5px;'>{cd_sub.upper()}</span>"
-            f"</div>"
-            f"<div style='font-family:Cinzel,serif;font-size:19px;font-weight:900;color:#fff;line-height:1.15;margin-top:2px;'>{cd_title}</div>"
-            f"</div></div>",
-            unsafe_allow_html=True,
-        )
+st.markdown(
+    f"<div style='display:flex;align-items:center;justify-content:center;gap:14px;background:linear-gradient(90deg,#0b0e14 0%,#1c160d 50%,#0b0e14 100%);border:1.5px solid rgba(212,175,55,0.55);border-radius:14px;padding:10px 16px;margin-bottom:8px;'>"
+    f"<img src='data:image/png;base64,{get_default_brand_logo_b64()}' style='height:48px;width:48px;object-fit:contain;border-radius:10px;border:1px solid #d4af37;background:#090c12;padding:3px;'/>"
+    f"<div style='font-family:\"Bebas Neue\",Cinzel,sans-serif;font-size:38px;font-weight:400;letter-spacing:3.5px;line-height:1;background:linear-gradient(180deg,#fff7d6 0%,#e5c158 55%,#b8860b 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;'>"
+    f"FINAL BELL"
+    f"</div></div>",
+    unsafe_allow_html=True,
+)
         if live_notice:
             st.markdown(
                 f"<div style='background:linear-gradient(90deg,#3b1212 0%,#1f1610 100%);border:1.5px solid #f59e0b;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center;font-size:12.5px;font-weight:900;color:#fde68a;'>"
